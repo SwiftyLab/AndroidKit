@@ -1,0 +1,156 @@
+import Rasterizer
+
+/// A device-space clip: a rounded rectangle (`minX, minY, maxX, maxY` in pixels).
+public struct Clip: Equatable, Sendable {
+    public var rect: SIMD4<Float>
+    public var radius: Float
+
+    public init(rect: SIMD4<Float>, radius: Float = 0) {
+        self.rect = rect
+        self.radius = radius
+    }
+
+    public func intersected(_ other: Clip) -> Clip {
+        let r = SIMD4(max(rect.x, other.rect.x), max(rect.y, other.rect.y), min(rect.z, other.rect.z), min(rect.w, other.rect.w))
+        // Only one radius fits the shader: keep the rounded clip that the result still touches.
+        let radius = r == other.rect ? other.radius : (r == rect ? self.radius : max(self.radius, other.radius))
+        return Clip(rect: r, radius: radius)
+    }
+
+    public var isEmpty: Bool { rect.x >= rect.z || rect.y >= rect.w }
+}
+
+/// One quad for a backend: a rounded rectangle filled with a color, a texture or a blurred shadow,
+/// or the ring of its border.
+public struct DrawItem: Sendable {
+    public enum Fill: Sendable {
+        case color
+        /// The texture, tinted by `color` (premultiplied opacity), over `uv`.
+        case texture(Texture, uv: SIMD4<Float>)
+        /// A Gaussian-blurred rounded rectangle, standard deviation in local units.
+        case shadow(sigma: Float)
+        /// What's already drawn under the rounded rectangle, blurred (standard deviation in local units) and
+        /// with its saturation scaled; `color`'s alpha fades it in.
+        case backdrop(sigma: Float, saturation: Float)
+    }
+
+    /// Maps local points to device pixels.
+    public var transform: Matrix4
+    /// `x, y, width, height` in local points.
+    public var rect: SIMD4<Float>
+    /// Corner radii: top-left, top-right, bottom-right, bottom-left.
+    public var radii: SIMD4<Float>
+    /// Premultiplied, with opacity applied.
+    public var color: Color
+    /// When positive, only the border ring of this width is drawn.
+    public var borderWidth: Float
+    public var fill: Fill
+    public var clip: Clip?
+
+    public init(transform: Matrix4, rect: SIMD4<Float>, radii: SIMD4<Float> = .zero, color: Color,
+                borderWidth: Float = 0, fill: Fill = .color, clip: Clip? = nil) {
+        self.transform = transform
+        self.rect = rect
+        self.radii = radii
+        self.color = color
+        self.borderWidth = borderWidth
+        self.fill = fill
+        self.clip = clip
+    }
+
+    /// The area the quad has to cover locally: the rect, grown by a shadow's blur.
+    public var coveredRect: SIMD4<Float> {
+        guard case .shadow(let sigma) = fill else { return rect }
+        let grow = sigma * 3
+        return SIMD4(rect.x - grow, rect.y - grow, rect.z + 2 * grow, rect.w + 2 * grow)
+    }
+}
+
+/// Turns a render tree into the draw list a backend renders, back to front.
+public enum DrawList {
+    /// - Parameters:
+    ///   - root: the window's layer tree, in points.
+    ///   - scale: device pixels per point.
+    ///   - viewport: the surface's size in pixels.
+    public static func make(_ root: RenderNode, scale: Float, viewport: SIMD2<Float>) -> [DrawItem] {
+        var items: [DrawItem] = []
+        let screen = Clip(rect: SIMD4(0, 0, viewport.x, viewport.y))
+        visit(root, parent: .scale(scale, scale), opacity: 1, clip: screen, tint: nil, into: &items)
+        return items
+    }
+
+    /// A line one pixel thin (a separator) moved onto the pixel grid, where it would otherwise blur over two
+    /// rows or columns and look lighter than its neighbours. It stays inside the clip it was in: a row's
+    /// separator at the row's fractional end would be cut off there.
+    private static func hairline(_ rect: SIMD4<Float>, _ m: Matrix4, in clip: Clip) -> SIMD4<Float> {
+        guard m.isAxisAligned, m.m[0] > 0, m.m[5] > 0 else { return rect }
+        func snapped(_ start: Float, from low: Float, to high: Float) -> Float {
+            let whole = start.rounded()
+            let inside = max(min(whole, high.rounded(.down) - 1), low.rounded(.up))
+            return abs(inside - start) < 1.5 ? inside : whole
+        }
+        var r = rect
+        let width = rect.z * m.m[0], height = rect.w * m.m[5]
+        if height > 0.5, height < 1.5, width > 2 {
+            r.y = (snapped(rect.y * m.m[5] + m.m[13], from: clip.rect.y, to: clip.rect.w) - m.m[13]) / m.m[5]
+            r.w = 1 / m.m[5]
+        } else if width > 0.5, width < 1.5, height > 2 {
+            r.x = (snapped(rect.x * m.m[0] + m.m[12], from: clip.rect.x, to: clip.rect.z) - m.m[12]) / m.m[0]
+            r.z = 1 / m.m[0]
+        }
+        return r
+    }
+
+    /// - Parameter tint: the color multipliers above the node, premultiplied (`colorMultiplier`).
+    private static func visit(_ node: RenderNode, parent: Matrix4, opacity: Float, clip: Clip, tint parentTint: SIMD4<Float>?,
+                              into items: inout [DrawItem]) {
+        var tint = parentTint
+        if let c = node.colorMultiplier {
+            // Straight (r, g, b, a) multiplies premultiplied colors by (r a, g a, b a, a).
+            let k = SIMD4(c.x * c.w, c.y * c.w, c.z * c.w, c.w)
+            tint = (tint ?? SIMD4(repeating: 1)) * k
+        }
+        let alpha = opacity * node.opacity
+        guard alpha > 0.001, (tint?.w ?? 1) > 0.001 else { return }
+        let m = node.transform.concat(parent)
+        let radii = node.radii
+        func colored(_ c: Color) -> Color {
+            guard let t = tint else { return c }
+            return Color(r: c.r * t.x, g: c.g * t.y, b: c.b * t.z, a: c.a * t.w)
+        }
+
+        if let s = node.shadow, s.color.a > 0 {
+            let rect = SIMD4(s.rect.x + s.offset.x, s.rect.y + s.offset.y, s.rect.z, s.rect.w)
+            items.append(DrawItem(transform: m, rect: rect, radii: SIMD4(repeating: s.cornerRadius),
+                                  color: colored(s.color.scaled(alpha)), fill: .shadow(sigma: max(s.radius / 2, 0.01)), clip: clip))
+        }
+        if let b = node.backdrop, b.radius > 0.01 || abs(b.saturation - 1) > 0.001 {
+            items.append(DrawItem(transform: m, rect: node.bounds, radii: radii, color: Color(r: alpha, g: alpha, b: alpha, a: alpha),
+                                  fill: .backdrop(sigma: max(b.radius / 2, 0), saturation: b.saturation), clip: clip))
+        }
+        if let bg = node.backgroundColor, bg.a > 0 {
+            items.append(DrawItem(transform: m, rect: hairline(node.bounds, m, in: clip), radii: radii, color: colored(bg.scaled(alpha)), clip: clip))
+        }
+
+        var inner = clip
+        if node.masksToBounds {
+            let r = m.bounds(of: node.bounds)
+            let own = Clip(rect: r, radius: m.isAxisAligned ? node.cornerRadius * m.approximateScale : 0)
+            inner = clip.intersected(own)
+        }
+        if let c = node.contents, !inner.isEmpty {
+            // Contents follow the corner radius only when the layer masks to its bounds.
+            let contentRadii = (node.masksToBounds || c.rounded) && c.frame == node.bounds ? radii : .zero
+            items.append(DrawItem(transform: m, rect: c.frame, radii: contentRadii, color: colored(Color(r: alpha, g: alpha, b: alpha, a: alpha)),
+                                  fill: .texture(c.texture, uv: c.uv), clip: inner))
+        }
+        if !inner.isEmpty {
+            for child in node.children { visit(child, parent: m, opacity: alpha, clip: inner, tint: tint, into: &items) }
+        }
+        // The border goes above the contents and sublayers.
+        if node.borderWidth > 0, node.borderColor.a > 0 {
+            items.append(DrawItem(transform: m, rect: node.bounds, radii: radii, color: colored(node.borderColor.scaled(alpha)),
+                                  borderWidth: node.borderWidth, clip: clip))
+        }
+    }
+}

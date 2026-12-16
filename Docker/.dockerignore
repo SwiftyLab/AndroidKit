@@ -1,0 +1,6 @@
+# `make builder` sends this folder to Docker as the build context. Send only what the Dockerfile copies: not
+# the rest of cache/ (the Vulkan validation layer that `make apk VALIDATION=1` downloads, and anything else).
+*
+!Dockerfile
+!android-build.sh
+!cache/swift-*-RELEASE_android.artifactbundle.tar.gz

@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: swift
+    directory: /Tools/UIKitStubGen
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: 'chore(Deps): '
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: 'ci(Deps): '

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's NativeActivity loads lib/arm64-v8a/libmain.so and calls ANativeActivity_onCreate, which
+     AndroidKit provides and which runs the app's @main. hasCode="true" packages AndroidKit's Java
+     classes: the accessibility bridge that shows UIKit's views to TalkBack, the text input bridge that
+     gives the keyboard an input connection, and the helpers for text services, pickers, printing,
+     notifications and web views. With hasCode="false" the app still runs, TalkBack sees the
+     window as one view, and the keyboard sends key events only (and the activity must then be
+     android.app.NativeActivity itself). UIKitActivity is NativeActivity plus onNewIntent, so with
+     launchMode="singleTask" a URL opened while the app runs reaches it instead of starting a second activity. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.soumyamahunt.hellouikit"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <!-- Lets UIFeedbackGenerator fall back to the vibrator when the view's haptic feedback is unavailable. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- UILocalNotification: posting notifications (asked for at run time on Android 13 and later). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- UIWebView loading web pages. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- What UIApplication.canOpenURL may ask about (Android 11's package visibility, like iOS's
+         LSApplicationQueriesSchemes). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+    </queries>
+    <application
+        android:label="HelloUIKit"
+        android:hasCode="true"
+        android:extractNativeLibs="false"
+        android:theme="@style/Theme.UIKit">
+        <activity
+            android:name="com.soumyamahunt.androidkit.UIKitActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|density|uiMode|navigation|fontScale|fontWeightAdjustment"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data android:name="android.app.lib_name" android:value="main" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- hellouikit:// URLs open the app (UIApplication's launch options and scene URL contexts). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hellouikit" />
+            </intent-filter>
+        </activity>
+        <!-- Hands the app's files to other apps as content:// URLs (document interaction, sharing files and
+             images, the camera's output). The authority is the package name plus ".uikit.files". -->
+        <provider
+            android:name="com.soumyamahunt.androidkit.UIKitFileProvider"
+            android:authorities="com.soumyamahunt.hellouikit.uikit.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <!-- Fires UILocalNotifications scheduled with AlarmManager. -->
+        <receiver
+            android:name="com.soumyamahunt.androidkit.UIKitNotificationReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

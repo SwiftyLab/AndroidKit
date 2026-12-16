@@ -1,0 +1,986 @@
+import Foundation
+import CoreGraphics
+import UIKitFoundationShims
+import FoundationNetworking
+import QuartzCore
+import CoreImage
+import CoreData
+import CoreLocation
+import CoreText
+import LinkPresentation
+import UniformTypeIdentifiers
+import UserNotifications
+import Symbols
+import DeveloperToolsSupport
+
+/// A navigation bar, drawn with iOS's metrics: a 44-point row (32 in compact height) with the back button,
+/// the bar button items and the title, an optional prompt row above it, and under it the large title and the
+/// search bar, which a navigation controller collapses as its content scrolls.
+///
+/// A navigation controller's bar extends its background up behind the status bar, as on iOS; its frame is
+/// the part below. A bar used on its own lays its rows out from the top of its bounds.
+@MainActor open class UINavigationBar: UIView, UIBarPositioning, _BarItemHost {
+    weak var _controller: UINavigationController?
+    let _background = _BarBackgroundView()
+    private let _largeTitleClip = UIView()
+    private let _searchClip = UIView()
+    private let _promptLabel = UILabel()
+    private var _items: [UINavigationItem] = []
+    /// The views for the top item, and while a transition runs, those for the item it replaces.
+    private(set) var _content: _NavigationBarContent?
+    private var _outgoing: _NavigationBarContent?
+    private var _transitionPush = true
+
+    public override init(frame: CGRect) {
+        super.init(frame: frame)
+        _barSetup()
+    }
+
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        _barSetup()
+    }
+
+    private func _barSetup() {
+        addSubview(_background)
+        _largeTitleClip.clipsToBounds = true
+        _searchClip.clipsToBounds = true
+        addSubview(_largeTitleClip)
+        addSubview(_searchClip)
+        _promptLabel.font = .systemFont(ofSize: 13)
+        _promptLabel.textAlignment = .center
+        _promptLabel.isHidden = true
+        addSubview(_promptLabel)
+        _watch(_standardAppearance)
+        _applyAppearance()
+    }
+
+    open weak var delegate: (any UINavigationBarDelegate)?
+
+    open var barPosition: UIBarPosition {
+        if _controller != nil { return .topAttached }
+        if let delegate, let p = _OptionalRequirement.probe({ delegate.position(for: self) }) { return p == .any ? .top : p }
+        return .top
+    }
+
+    // MARK: Items
+
+    open var items: [UINavigationItem]? {
+        get { _items.isEmpty ? nil : _items }
+        set { setItems(newValue, animated: false) }
+    }
+    open var topItem: UINavigationItem? { _items.last }
+    open var backItem: UINavigationItem? { _items.count > 1 ? _items[_items.count - 2] : nil }
+
+    open func setItems(_ items: [UINavigationItem]?, animated: Bool) {
+        let new = items ?? []
+        let push = new.count >= _items.count
+        _setItems(new, animated: animated, push: push)
+    }
+
+    open func pushItem(_ item: UINavigationItem, animated: Bool) {
+        if _controller == nil, let delegate, _OptionalRequirement.probe({ delegate.navigationBar(self, shouldPush: item) }) == false { return }
+        _setItems(_items + [item], animated: animated, push: true)
+        if _controller == nil { delegate?.navigationBar(self, didPush: item) }
+    }
+
+    @discardableResult
+    open func popItem(animated: Bool) -> UINavigationItem? {
+        guard let last = _items.last else { return nil }
+        if _controller == nil, let delegate, _OptionalRequirement.probe({ delegate.navigationBar(self, shouldPop: last) }) == false { return nil }
+        _setItems(Array(_items.dropLast()), animated: animated, push: false)
+        if _controller == nil { delegate?.navigationBar(self, didPop: last) }
+        return last
+    }
+
+    /// Shows `items`, cross-fading the top item's views when animated.
+    func _setItems(_ items: [UINavigationItem], animated: Bool = false, push: Bool = true) {
+        if animated && window != nil && !UIAccessibility.isReduceMotionEnabled {
+            _beginTransition(to: items, push: push)
+            UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseInOut], animations: {
+                self._updateTransition(progress: 1)
+            }, completion: { _ in self._endTransition(completed: true) })
+        } else {
+            _replaceItems(items)
+            _rebuild()
+        }
+    }
+
+    private func _replaceItems(_ items: [UINavigationItem]) {
+        for item in _items where item._bar === self { item._bar = nil }
+        _items = items
+        for item in items { item._bar = self }
+    }
+
+    // MARK: Transitions (driven by the navigation controller, or `_setItems(_:animated:)`)
+
+    /// Starts showing `items`: the new top item's views start transparent, offset toward where they come from.
+    func _beginTransition(to items: [UINavigationItem], push: Bool) {
+        if _outgoing != nil { _endTransition(completed: true) }
+        UIView.performWithoutAnimation {
+            _outgoing = _content
+            _content = nil
+            _transitionPush = push
+            _replaceItems(items)
+            _rebuild(keepingOutgoing: true)
+            _updateTransition(progress: 0)
+        }
+    }
+
+    /// Positions the views `progress` (0 to 1) of the way through the transition.
+    func _updateTransition(progress p: CGFloat) {
+        let shift: CGFloat = 40 * (_transitionPush ? 1 : -1)
+        _content?.setAlpha(p, titleOffset: shift * (1 - p))
+        _outgoing?.setAlpha(1 - p, titleOffset: -shift * p)
+    }
+
+    /// Ends the transition: the outgoing views go, or, when it was cancelled, come back.
+    func _endTransition(completed: Bool) {
+        guard let outgoing = _outgoing else { return }
+        _outgoing = nil
+        if completed {
+            outgoing.remove(keeping: _content)
+            _content?.setAlpha(1, titleOffset: 0)
+        } else {
+            _content?.remove(keeping: outgoing)
+            _content = outgoing
+            outgoing.setAlpha(1, titleOffset: 0)
+            if let i = _items.firstIndex(where: { $0 === outgoing.item }) { _replaceItems(Array(_items[...i])) } else {
+                _replaceItems(_items + [outgoing.item])
+            }
+            // The back button's title depends on the item below.
+            _rebuild()
+        }
+        setNeedsLayout()
+    }
+
+    /// The items as they were before a cancelled transition (used by the navigation controller).
+    func _restoreItems(_ items: [UINavigationItem]) {
+        _replaceItems(items)
+        _rebuild()
+    }
+
+    // MARK: Appearance
+
+    private var _standardAppearance = UINavigationBarAppearance()
+    open var standardAppearance: UINavigationBarAppearance {
+        get { _standardAppearance }
+        set {
+            _standardAppearance = newValue.copy(); _watch(_standardAppearance); _appearanceChanged()
+            _appearanceDidSet(.navigationBarStandard, \UINavigationBar.standardAppearance)
+        }
+    }
+    open var compactAppearance: UINavigationBarAppearance? {
+        didSet {
+            if let a = compactAppearance { compactAppearance = a.copy(); _watch(compactAppearance) }; _appearanceChanged()
+            _appearanceDidSet(.navigationBarCompact, \UINavigationBar.compactAppearance)
+        }
+    }
+    open var scrollEdgeAppearance: UINavigationBarAppearance? {
+        didSet {
+            if let a = scrollEdgeAppearance { scrollEdgeAppearance = a.copy(); _watch(scrollEdgeAppearance) }; _appearanceChanged()
+            _appearanceDidSet(.navigationBarScrollEdge, \UINavigationBar.scrollEdgeAppearance)
+        }
+    }
+    open var compactScrollEdgeAppearance: UINavigationBarAppearance? {
+        didSet {
+            if let a = compactScrollEdgeAppearance { compactScrollEdgeAppearance = a.copy(); _watch(compactScrollEdgeAppearance) }
+            _appearanceChanged()
+            _appearanceDidSet(.navigationBarCompactScrollEdge, \UINavigationBar.compactScrollEdgeAppearance)
+        }
+    }
+
+    /// The bar's own copies are watched: changing one in place (`bar.standardAppearance.backgroundColor = x`)
+    /// restyles the bar at its next layout, as on iOS.
+    private func _watch(_ appearance: UINavigationBarAppearance?) {
+        appearance?._onChange = { [weak self] in self?._appearanceNeedsUpdate() }
+    }
+
+    private var _appearanceDirty = false
+
+    /// An appearance the bar shows changed in place: restyle at the next layout (once for several changes).
+    func _appearanceNeedsUpdate() {
+        _appearanceDirty = true
+        setNeedsLayout()
+    }
+
+    open var prefersLargeTitles = false {
+        didSet {
+            if prefersLargeTitles != oldValue { _contentChanged() }
+            _appearanceDidSet(.navigationBarLargeTitles, \UINavigationBar.prefersLargeTitles)
+        }
+    }
+
+    // Legacy customization, which iOS applies to the standard appearance.
+
+    open var barStyle: UIBarStyle = .default {
+        didSet {
+            let dark = barStyle != .default
+            if dark { _standardAppearance.backgroundColor = UIColor(white: 0.07, alpha: isTranslucent ? 0.9 : 1) }
+            else if barTintColor == nil { _legacyBackground() }
+            var attributes = _standardAppearance.titleTextAttributes
+            attributes[.foregroundColor] = dark ? UIColor.white : nil
+            _standardAppearance.titleTextAttributes = attributes
+            var large = _standardAppearance.largeTitleTextAttributes
+            large[.foregroundColor] = dark ? UIColor.white : nil
+            _standardAppearance.largeTitleTextAttributes = large
+            _appearanceChanged()
+            _appearanceDidSet(.navigationBarStyle, \UINavigationBar.barStyle)
+        }
+    }
+    open var isTranslucent = true {
+        didSet {
+            if barTintColor == nil && barStyle == .default { _legacyBackground() }
+            _appearanceChanged()
+            _controller?.viewIfLoaded?.setNeedsLayout()
+            _appearanceDidSet(.navigationBarTranslucent, \UINavigationBar.isTranslucent)
+        }
+    }
+    open var barTintColor: UIColor? {
+        didSet {
+            if let barTintColor { _standardAppearance.backgroundColor = barTintColor; _standardAppearance._usesMaterial = false }
+            else { _legacyBackground() }
+            _appearanceChanged()
+            _appearanceDidSet(.navigationBarTint, \UINavigationBar.barTintColor)
+        }
+    }
+    private func _legacyBackground() {
+        if isTranslucent { _standardAppearance.backgroundColor = nil; _standardAppearance._usesMaterial = true }
+        else { _standardAppearance.backgroundColor = .systemBackground; _standardAppearance._usesMaterial = false }
+    }
+    open var titleTextAttributes: [NSAttributedString.Key: Any]? {
+        didSet {
+            _standardAppearance.titleTextAttributes = titleTextAttributes ?? [:]; _appearanceChanged()
+            _appearanceDidSet(.navigationBarTitleAttributes, \UINavigationBar.titleTextAttributes)
+        }
+    }
+    open var largeTitleTextAttributes: [NSAttributedString.Key: Any]? {
+        didSet {
+            _standardAppearance.largeTitleTextAttributes = largeTitleTextAttributes ?? [:]; _appearanceChanged()
+            _appearanceDidSet(.navigationBarLargeTitleAttributes, \UINavigationBar.largeTitleTextAttributes)
+        }
+    }
+    open var shadowImage: UIImage? {
+        didSet {
+            _standardAppearance.shadowImage = shadowImage; _appearanceChanged()
+            _appearanceDidSet(.navigationBarShadowImage, \UINavigationBar.shadowImage)
+        }
+    }
+    open var backIndicatorImage: UIImage? {
+        didSet {
+            _standardAppearance.setBackIndicatorImage(backIndicatorImage, transitionMaskImage: backIndicatorTransitionMaskImage ?? backIndicatorImage)
+            _appearanceChanged()
+            _appearanceDidSet(.navigationBarBackIndicatorImage, \UINavigationBar.backIndicatorImage)
+        }
+    }
+    open var backIndicatorTransitionMaskImage: UIImage? {
+        didSet {
+            _standardAppearance.setBackIndicatorImage(backIndicatorImage, transitionMaskImage: backIndicatorTransitionMaskImage ?? backIndicatorImage)
+            _appearanceChanged()
+            _appearanceDidSet(.navigationBarBackIndicatorMask, \UINavigationBar.backIndicatorTransitionMaskImage)
+        }
+    }
+    private var _backgroundImages: [String: UIImage] = [:]
+    private var _titleAdjustments: [Int: CGFloat] = [:]
+
+    open func setBackgroundImage(_ backgroundImage: UIImage?, for barMetrics: UIBarMetrics) {
+        setBackgroundImage(backgroundImage, for: .any, barMetrics: barMetrics)
+    }
+
+    open func setBackgroundImage(_ backgroundImage: UIImage?, for barPosition: UIBarPosition, barMetrics: UIBarMetrics) {
+        _backgroundImages["\(barPosition.rawValue)/\(barMetrics.rawValue)"] = backgroundImage
+        if barMetrics == .default || barMetrics == .defaultPrompt, barPosition == .any || barPosition == .topAttached || barPosition == .top {
+            _standardAppearance.backgroundImage = backgroundImage
+            // As on iOS, a background image replaces the translucent material.
+            if backgroundImage != nil { _standardAppearance._usesMaterial = false } else if barTintColor == nil { _legacyBackground() }
+        }
+        if barMetrics == .compact || barMetrics == .compactPrompt {
+            let compact = compactAppearance ?? _standardAppearance.copy()
+            compact.backgroundImage = backgroundImage
+            _withoutAppearanceTracking { compactAppearance = compact }
+        }
+        _appearanceChanged()
+        _appearanceDidSet(_AppearanceKey(slot: .navigationBarBackgroundImage, a: barPosition.rawValue, b: barMetrics.rawValue)) {
+            ($0 as? UINavigationBar)?.setBackgroundImage(backgroundImage, for: barPosition, barMetrics: barMetrics)
+        }
+    }
+
+    @discardableResult open func backgroundImage(for barMetrics: UIBarMetrics) -> UIImage? { backgroundImage(for: .any, barMetrics: barMetrics) }
+    @discardableResult open func backgroundImage(for barPosition: UIBarPosition, barMetrics: UIBarMetrics) -> UIImage? {
+        _backgroundImages["\(barPosition.rawValue)/\(barMetrics.rawValue)"]
+    }
+
+    open func setTitleVerticalPositionAdjustment(_ adjustment: CGFloat, for barMetrics: UIBarMetrics) {
+        _titleAdjustments[barMetrics.rawValue] = adjustment
+        setNeedsLayout()
+        _appearanceDidSet(_AppearanceKey(slot: .navigationBarTitleAdjustment, a: barMetrics.rawValue)) {
+            ($0 as? UINavigationBar)?.setTitleVerticalPositionAdjustment(adjustment, for: barMetrics)
+        }
+    }
+    @discardableResult open func titleVerticalPositionAdjustment(for barMetrics: UIBarMetrics) -> CGFloat { _titleAdjustments[barMetrics.rawValue] ?? 0 }
+
+    open var preferredBehavioralStyle: UIBehavioralStyle = .automatic
+    /// Always the iPad (touch) style: there's no Mac idiom here.
+    open var behavioralStyle: UIBehavioralStyle { .pad }
+    /// There's no Mac toolbar.
+    open var currentNSToolbarSection: UINavigationBar.NSToolbarSection { .none }
+
+    /// Whether the content under the bar is scrolled to its top: the bar then uses its scroll edge appearance.
+    var _atScrollEdge = true {
+        didSet { if _atScrollEdge != oldValue { _applyAppearance(animated: window != nil) } }
+    }
+
+    private var _isCompact: Bool { traitCollection.verticalSizeClass == .compact }
+
+    /// The appearance the bar shows now, as iOS picks it: the top item's over the bar's, compact ones in
+    /// compact height, and at the scroll edge the scroll edge appearance, which by default is the standard
+    /// one with a transparent background (as since iOS 15). An opaque bar stays opaque.
+    func _resolvedAppearance() -> UINavigationBarAppearance {
+        let item = topItem
+        var standard = item?.standardAppearance ?? _standardAppearance
+        if _isCompact, let compact = item?.compactAppearance ?? compactAppearance { standard = compact }
+        guard _atScrollEdge else { return standard }
+        if _isCompact, let edge = item?.compactScrollEdgeAppearance ?? compactScrollEdgeAppearance { return edge }
+        if let edge = item?.scrollEdgeAppearance ?? scrollEdgeAppearance { return edge }
+        if !isTranslucent { return standard }
+        let transparent: UINavigationBarAppearance = standard.copy()
+        transparent.configureWithTransparentBackground()
+        return transparent
+    }
+
+    private(set) var _appliedAppearance: UINavigationBarAppearance?
+
+    private func _appearanceChanged() {
+        _appearanceDirty = false
+        _applyAppearance(animated: false)
+        _rebuild()
+    }
+
+    func _applyAppearance(animated: Bool = false, rebuilding: Bool = true) {
+        let appearance = _resolvedAppearance()
+        let textChanged = _appliedAppearance.map { !Self._sameText($0, appearance) } ?? false
+        _appliedAppearance = appearance
+        if animated && !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction]) { self._background.apply(appearance) }
+        } else {
+            UIView.performWithoutAnimation { _background.apply(appearance) }
+        }
+        if textChanged && rebuilding { _rebuild() }
+    }
+
+    /// Whether two appearances style the title and buttons alike (so switching needs no rebuild).
+    private static func _sameText(_ a: UINavigationBarAppearance, _ b: UINavigationBarAppearance) -> Bool {
+        func same(_ x: [NSAttributedString.Key: Any], _ y: [NSAttributedString.Key: Any]) -> Bool {
+            NSDictionary(dictionary: x).isEqual(to: y)
+        }
+        return same(a.titleTextAttributes, b.titleTextAttributes) && same(a.largeTitleTextAttributes, b.largeTitleTextAttributes)
+            && same(a.buttonAppearance.normal.titleTextAttributes, b.buttonAppearance.normal.titleTextAttributes)
+            && same(a.prominentButtonAppearance.normal.titleTextAttributes, b.prominentButtonAppearance.normal.titleTextAttributes)
+            && a.backIndicatorImage === b.backIndicatorImage && a.titlePositionAdjustment == b.titlePositionAdjustment
+    }
+
+    // MARK: Geometry
+
+    /// The heights of the bar's parts. A navigation controller sets them as its content scrolls; a bar on
+    /// its own works them out from its bounds.
+    struct _Geometry: Equatable {
+        var prompt: CGFloat = 0
+        var row: CGFloat = 44
+        /// The large title area: how much shows, and its full height.
+        var large: CGFloat = 0
+        var largeFull: CGFloat = 0
+        /// The search bar area, likewise.
+        var search: CGFloat = 0
+        var searchFull: CGFloat = 0
+        /// How far the background reaches above the bar (behind the status bar).
+        var extendsUp: CGFloat = 0
+        /// While a search is active and the bar hides for it, only the search bar shows.
+        var rowHidden = false
+
+        var height: CGFloat { prompt + (rowHidden ? 0 : row) + large + search }
+    }
+
+    var _geometry: _Geometry? { didSet { if _geometry != oldValue { setNeedsLayout() } } }
+
+    static let _promptHeight: CGFloat = 30
+    static let _largeTitleHeight: CGFloat = 52
+    static let _largeSubtitleHeight: CGFloat = 20
+    static let _searchHeight: CGFloat = 52
+
+    /// The row's height: 44 points, or 32 in compact height on a phone.
+    var _rowHeight: CGFloat { _isCompact && traitCollection.userInterfaceIdiom != .pad ? 32 : 44 }
+
+    /// Whether `item` shows a large title in this bar, given the items below it.
+    func _wantsLargeTitle(for item: UINavigationItem?, below: [UINavigationItem]) -> Bool {
+        guard prefersLargeTitles, !_isCompact, let item else { return false }
+        switch item.largeTitleDisplayMode {
+        case .always: return true
+        case .never, .inline: return false
+        case .automatic:
+            // Like the item below it; the first item shows one.
+            guard let previous = below.last else { return true }
+            return _wantsLargeTitle(for: previous, below: Array(below.dropLast()))
+        @unknown default: return true
+        }
+    }
+
+    /// The full height of the large title area for `item`.
+    func _largeTitleAreaHeight(for item: UINavigationItem?, below: [UINavigationItem]) -> CGFloat {
+        guard let item, _wantsLargeTitle(for: item, below: below) else { return 0 }
+        return Self._largeTitleHeight + (item._displayLargeSubtitle != nil || item.largeSubtitleView != nil ? Self._largeSubtitleHeight : 0)
+    }
+
+    /// The geometry of a bar laid out on its own, from its bounds.
+    private func _standaloneGeometry() -> _Geometry {
+        var g = _Geometry()
+        g.prompt = topItem?.prompt != nil ? Self._promptHeight : 0
+        g.row = _rowHeight
+        g.largeFull = _largeTitleAreaHeight(for: topItem, below: Array(_items.dropLast()))
+        g.large = g.largeFull > 0 ? max(0, bounds.height - g.prompt - g.row) : 0
+        return g
+    }
+
+    open override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let g = _geometry ?? {
+            var g = _standaloneGeometry()
+            g.large = g.largeFull
+            return g
+        }()
+        return CGSize(width: size.width, height: g.height)
+    }
+
+    open override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: sizeThatFits(.zero).height) }
+
+    // MARK: Building the item views
+
+    /// Something about the items changed that may change the bar's size: tell the controller.
+    private func _contentChanged() {
+        _rebuild()
+        _controller?._barNeedsLayout()
+        invalidateIntrinsicContentSize()
+    }
+
+    /// An item changed: rebuild its views if it shows (it, or the item below, whose title the back button shows).
+    func _itemDidChange(_ item: UINavigationItem, animated: Bool) {
+        guard item === topItem || item === backItem else { return }
+        // The item's own appearances may have changed; the rebuild below restyles its text.
+        if item === topItem && _outgoing == nil { _applyAppearance(animated: animated, rebuilding: false) }
+        if animated && window != nil, _outgoing == nil, item === topItem {
+            // Cross-fade to the item's new look.
+            let old = _content
+            _content = nil
+            _rebuild(keepingOutgoing: true)
+            let new = _content
+            new?.setAlpha(0, titleOffset: 0)
+            UIView.animate(withDuration: 0.25, animations: {
+                old?.setAlpha(0, titleOffset: 0)
+                new?.setAlpha(1, titleOffset: 0)
+            }, completion: { _ in
+                // Keeping what the bar shows by now: the item may have changed again while this ran.
+                if old !== self._content && old !== self._outgoing { old?.remove(keeping: self._content) }
+            })
+        } else {
+            // During a push or pop the outgoing item's views keep fading out.
+            _rebuild(keepingOutgoing: _outgoing != nil)
+        }
+        _controller?._barNeedsLayout()
+        invalidateIntrinsicContentSize()
+    }
+
+    func _barItemDidChange(_ item: UIBarButtonItem) {
+        guard let content = _content, content.contains(item) else { return }
+        _rebuild(keepingOutgoing: _outgoing != nil)
+    }
+
+    /// Recreates the top item's views. With `keepingOutgoing`, the outgoing views (in a transition) stay.
+    func _rebuild(keepingOutgoing: Bool = false) {
+        if !keepingOutgoing, let outgoing = _outgoing {
+            outgoing.remove(keeping: nil)
+            _outgoing = nil
+        }
+        let old = _content
+        _content = nil
+        let appearance = _appliedAppearance ?? _resolvedAppearance()
+        _promptLabel.text = topItem?.prompt
+        _promptLabel.isHidden = topItem?.prompt == nil
+        _promptLabel.textColor = appearance.titleTextAttributes[.foregroundColor] as? UIColor ?? .label
+        guard let item = topItem else {
+            old?.remove(keeping: nil)
+            return
+        }
+        let content = _NavigationBarContent(item: item, backItem: backItem, bar: self, appearance: appearance,
+                                            largeTitle: _wantsLargeTitle(for: item, below: Array(_items.dropLast())),
+                                            dark: traitCollection.userInterfaceStyle == .dark,
+                                            largeTitleClip: _largeTitleClip, searchClip: _searchClip)
+        old?.remove(keeping: content)
+        _content = content
+        // A view the old content shared (a custom view, a title view) may have been fading out with it.
+        if !keepingOutgoing { UIView.performWithoutAnimation { content.setAlpha(1, titleOffset: 0) } }
+        setNeedsLayout()
+    }
+
+    func _backButtonTapped() {
+        if let action = topItem?.backAction {
+            action._perform(sender: self)
+            return
+        }
+        if let controller = _controller {
+            controller._popFromBackButton()
+        } else {
+            popItem(animated: true)
+        }
+    }
+
+    // MARK: Layout
+
+    open override func layoutSubviews() {
+        super.layoutSubviews()
+        if _appearanceDirty { _appearanceChanged() }
+        var g = _geometry ?? _standaloneGeometry()
+        // A bar on its own reaches up behind the status bar when its delegate attaches it to the top.
+        if _geometry == nil { g.extendsUp = barPosition == .topAttached ? max(0, frame.minY) : 0 }
+        _background.frame = CGRect(x: 0, y: -g.extendsUp, width: bounds.width, height: bounds.height + g.extendsUp)
+        let width = bounds.width
+        _promptLabel.frame = CGRect(x: 0, y: 4, width: width, height: max(0, g.prompt - 8))
+        let rowY = g.prompt
+        let rowHeight = g.rowHidden ? 0 : g.row
+        let largeY = rowY + rowHeight
+        _largeTitleClip.frame = CGRect(x: 0, y: largeY, width: width, height: g.large)
+        _searchClip.frame = CGRect(x: 0, y: largeY + g.large, width: width, height: g.search)
+        let adjustment = titleVerticalPositionAdjustment(for: _isCompact ? .compact : .default)
+        for content in [_outgoing, _content].compactMap({ $0 }) {
+            content.layout(in: self, rowY: rowY, rowHeight: g.row, rowHidden: g.rowHidden, large: g.large, largeFull: g.largeFull,
+                           search: g.search, searchFull: g.searchFull, titleAdjustment: adjustment)
+        }
+    }
+
+    open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _applyAppearance(animated: false)
+        _rebuild()
+    }
+
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { _applyAppearance(animated: false) }
+        if window != nil, _BarItemAppearance.isUsed { _rebuild() }
+    }
+
+    /// A right-to-left bar mirrors its row: the back button and left items start at the right edge.
+    open override var semanticContentAttribute: UISemanticContentAttribute {
+        didSet { if semanticContentAttribute != oldValue { setNeedsLayout() } }
+    }
+
+    /// The bar's own touch-free background parts don't take touches; the rest of the bar does, so taps on it
+    /// don't reach the content behind.
+    open override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard !isHidden, alpha > 0.01, isUserInteractionEnabled, self.point(inside: point, with: event) else { return nil }
+        return super.hitTest(point, with: event) ?? self
+    }
+
+    // MARK: @generated stubs begin UINavigationBar
+    // MARK: @generated stubs end
+}
+
+// MARK: - The views for one item
+
+/// The views a navigation bar shows for its top item: the back button, the bar button items, the title (or
+/// title view) with its subtitle, the large title and the search bar.
+@MainActor final class _NavigationBarContent {
+    let item: UINavigationItem
+    private(set) var backButton: _BackButton?
+    private(set) var leftViews: [(UIView?, CGFloat)] = []
+    private(set) var rightViews: [(UIView?, CGFloat)] = []
+    let titleLabel = UILabel()
+    private(set) var subtitleLabel: UILabel?
+    private(set) var titleView: UIView?
+    private(set) var subtitleView: UIView?
+    let largeTitleLabel = UILabel()
+    private(set) var largeSubtitleLabel: UILabel?
+    private(set) var largeSubtitleView: UIView?
+    private(set) var searchBar: UIView?
+    private let showsLargeTitle: Bool
+    private var items: [UIBarButtonItem] = []
+    private var backTitles: [String?] = []
+    private var titleOffset: CGFloat = 0
+    /// Whether the small title is showing (it hides while the large title is out).
+    private var showsSmallTitle = true
+    /// The alpha a transition gave the views.
+    private var contentAlpha: CGFloat = 1
+    /// The row's views that an active search hid.
+    private var hiddenForSearch: [UIView]?
+    /// Whether the bar lays out right to left.
+    private var mirrored = false
+    // The labels' natural widths, measured once: their text doesn't change, and the bar lays out at every
+    // step of a collapse. The labels are framed to their text (a label doesn't align attributed text).
+    private lazy var titleWidth = titleLabel.intrinsicContentSize.width.rounded(.up)
+    private lazy var subtitleWidth = (subtitleLabel?.intrinsicContentSize.width ?? 0).rounded(.up)
+    private lazy var largeTitleWidth = largeTitleLabel.intrinsicContentSize.width.rounded(.up)
+    private lazy var largeSubtitleWidth = (largeSubtitleLabel?.intrinsicContentSize.width ?? 0).rounded(.up)
+
+    private weak var host: UINavigationBar?
+
+    init(item: UINavigationItem, backItem: UINavigationItem?, bar: UINavigationBar, appearance: UINavigationBarAppearance,
+         largeTitle: Bool, dark: Bool, largeTitleClip: UIView, searchClip: UIView) {
+        self.item = item
+        host = bar
+        showsLargeTitle = largeTitle
+
+        // Title
+        var titleAttributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold),
+                                                              .foregroundColor: UIColor.label]
+        titleAttributes.merge(appearance.titleTextAttributes) { _, new in new }
+        titleLabel.attributedText = NSAttributedString(string: item._displayTitle ?? "", attributes: titleAttributes)
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.textAlignment = .center
+        titleLabel.accessibilityTraits = [.staticText, .header]
+        if let tv = item.titleView {
+            titleView = tv
+            titleLabel.isHidden = true
+            bar.addSubview(tv)
+        } else {
+            bar.addSubview(titleLabel)
+            _NavigationItemRename.attach(to: titleLabel, item: item)
+        }
+        if let sv = item.subtitleView {
+            subtitleView = sv
+            bar.addSubview(sv)
+        } else if let subtitle = item._displaySubtitle, item.titleView == nil {
+            let label = UILabel()
+            var attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: UIColor.secondaryLabel]
+            attributes.merge(appearance.subtitleTextAttributes) { _, new in new }
+            label.attributedText = NSAttributedString(string: subtitle, attributes: attributes)
+            label.textAlignment = .center
+            label.lineBreakMode = .byTruncatingTail
+            subtitleLabel = label
+            bar.addSubview(label)
+        }
+
+        // Large title
+        var largeAttributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 34, weight: .bold),
+                                                              .foregroundColor: UIColor.label]
+        largeAttributes.merge(appearance.largeTitleTextAttributes) { _, new in new }
+        largeTitleLabel.attributedText = NSAttributedString(string: item._displayLargeTitle ?? "", attributes: largeAttributes)
+        largeTitleLabel.lineBreakMode = .byTruncatingTail
+        largeTitleLabel.adjustsFontSizeToFitWidth = false
+        largeTitleLabel.accessibilityTraits = [.staticText, .header]
+        if largeTitle {
+            largeTitleClip.addSubview(largeTitleLabel)
+            if let v = item.largeSubtitleView {
+                largeSubtitleView = v
+                largeTitleClip.addSubview(v)
+            } else if let subtitle = item._displayLargeSubtitle {
+                let label = UILabel()
+                var attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.secondaryLabel]
+                attributes.merge(appearance.largeSubtitleTextAttributes) { _, new in new }
+                label.attributedText = NSAttributedString(string: subtitle, attributes: attributes)
+                largeSubtitleLabel = label
+                largeTitleClip.addSubview(label)
+            }
+        }
+
+        // Back button
+        let leading = item._leadingItems
+        if let back = backItem, !item.hidesBackButton, leading.isEmpty || item.leftItemsSupplementBackButton {
+            let button = _BackButton(type: .system)
+            let explicit = back.backBarButtonItem?.title ?? back.backButtonTitle
+            let full: String?
+            // Like the back title, the display mode is the back item's (the controller the button returns to).
+            switch back.backButtonDisplayMode {
+            case .minimal: full = nil
+            case .generic: full = explicit ?? "Back"
+            default: full = explicit ?? back._displayTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Back"
+            }
+            // iOS shortens a back title that doesn't fit to "Back", then to the chevron alone.
+            backTitles = [full, full == nil || full == "Back" || back.backButtonDisplayMode == .generic ? nil : "Back", nil]
+            backTitles = backTitles.enumerated().filter { $0.offset == 0 || $0.element != backTitles[$0.offset - 1] }.map(\.element)
+            if let t = full, t.isEmpty { backTitles = [nil] }
+            var backAttributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 17)]
+            backAttributes.merge(appearance.backButtonAppearance._titleAttributes(for: .normal)) { _, new in new }
+            // A back button is a bar button item too, for its class's appearance proxies.
+            let backItem = back.backBarButtonItem ?? UIBarButtonItem()
+            backAttributes.merge(backItem._appearanceTitleAttributes(for: .normal, in: bar)) { _, new in new }
+            if let own = back.backBarButtonItem?.titleTextAttributes(for: .normal) { backAttributes.merge(own) { _, new in new } }
+            button._titleAttributes = backAttributes
+            button._indicator = appearance.backIndicatorImage
+            if let tint = backItem.tintColor ?? backItem._appearanceValue(in: bar, { (proxy: UIBarButtonItem) in proxy.tintColor }) { button.tintColor = tint }
+            button._titleAdjustment = backItem._shownBackButtonTitleAdjustment(in: bar) ?? appearance.backButtonAppearance.normal.titlePositionAdjustment
+            for state in [UIControl.State.normal, .highlighted, .disabled] {
+                if let image = backItem._shownBackButtonBackgroundImage(for: state, in: bar) { button.setBackgroundImage(image, for: state) }
+            }
+            button._setTitle(backTitles.first ?? nil)
+            button.addAction(UIAction { [weak bar] _ in bar?._backButtonTapped() }, for: .touchUpInside)
+            button.accessibilityLabelBlock = { [weak button] in
+                // As on iOS: the title, without the chevron; "Back" for the chevron alone.
+                let t = button?._title ?? ""
+                return t.isEmpty ? (full ?? "Back") : t
+            }
+            backButton = button
+            bar.addSubview(button)
+        }
+
+        // Bar button items
+        func views(_ items: [UIBarButtonItem]) -> [(UIView?, CGFloat)] {
+            // Hidden items stay hosted, so showing one again rebuilds the bar.
+            for barItem in items {
+                self.items.append(barItem)
+                barItem._host = bar
+            }
+            return items.filter { !$0.isHidden }.map { barItem in
+                if barItem._isSpace { return (nil, barItem._isFixedSpace ? barItem.width : 0) }
+                let buttonAppearance = barItem.style == .prominent ? appearance.prominentButtonAppearance : appearance.buttonAppearance
+                let v = barItem._makeView(appearance: buttonAppearance, dark: dark)
+                bar.addSubview(v)
+                return (v, 0)
+            }
+        }
+        leftViews = views(leading)
+        rightViews = views(item._trailingItems)
+
+        // Search
+        if let controller = item.searchController {
+            let sb = controller.searchBar
+            searchBar = sb
+            searchClip.addSubview(sb)
+        }
+    }
+
+    func contains(_ barItem: UIBarButtonItem) -> Bool { items.contains { $0 === barItem } }
+
+    private var allViews: [UIView] {
+        var v: [UIView] = [titleLabel, largeTitleLabel]
+        v += [backButton, subtitleLabel, titleView, subtitleView, largeSubtitleLabel, largeSubtitleView].compactMap { $0 }
+        v += leftViews.compactMap(\.0) + rightViews.compactMap(\.0)
+        return v
+    }
+
+    /// Fades the views; the titles slide by `titleOffset` as they fade.
+    func setAlpha(_ alpha: CGFloat, titleOffset: CGFloat) {
+        contentAlpha = alpha
+        for v in allViews where v !== titleLabel && v !== subtitleLabel && v !== titleView { v.alpha = alpha }
+        let small = showsSmallTitle ? alpha : 0
+        titleLabel.alpha = small
+        subtitleLabel?.alpha = small
+        titleView?.alpha = alpha
+        searchBar?.alpha = alpha
+        let dx = (titleOffset - self.titleOffset) * (mirrored ? -1 : 1)
+        self.titleOffset = titleOffset
+        for v in [titleLabel, largeTitleLabel] + [subtitleLabel, titleView, largeSubtitleLabel].compactMap({ $0 }) {
+            v.center.x += dx
+        }
+    }
+
+    /// Takes the views out of the bar, except those `other` uses too (a custom view or title view shared by two items).
+    func remove(keeping other: _NavigationBarContent?) {
+        let kept = other.map { Set($0.allViews.map(ObjectIdentifier.init) + ($0.searchBar.map { [ObjectIdentifier($0)] } ?? [])) } ?? []
+        for v in allViews + (searchBar.map { [$0] } ?? []) where !kept.contains(ObjectIdentifier(v)) {
+            if v.superview != nil { v.removeFromSuperview() }
+        }
+        for barItem in items where barItem._host === host && !(other?.contains(barItem) ?? false) {
+            barItem._host = nil
+        }
+    }
+
+    func layout(in bar: UINavigationBar, rowY: CGFloat, rowHeight: CGFloat, rowHidden: Bool, large: CGFloat, largeFull: CGFloat,
+                search: CGFloat, searchFull: CGFloat, titleAdjustment: CGFloat) {
+        let width = bar.bounds.width
+        // Laid out left to right, then mirrored for a right-to-left bar (so the safe area's sides swap first).
+        mirrored = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        var safe = bar.safeAreaInsets
+        if mirrored { swap(&safe.left, &safe.right) }
+        let margin = _BarLayout.margin(width: width)
+        // While search hides the row, its views hide (and come back as they were).
+        if rowHidden && hiddenForSearch == nil {
+            let row = allViews.filter { $0.superview === bar && !$0.isHidden }
+            for v in row { v.isHidden = true }
+            hiddenForSearch = row
+        } else if !rowHidden, let hidden = hiddenForSearch {
+            for v in hidden { v.isHidden = false }
+            hiddenForSearch = nil
+        }
+
+        // The title's natural width decides how much room the back button has.
+        let titleSize: CGSize = titleView.map { _BarLayout.fittingSize(of: $0, height: rowHeight) }
+            ?? CGSize(width: max(titleWidth, subtitleWidth), height: rowHeight)
+        let leading = item.style != .navigator || item.titleAlignment == .leading
+
+        // Right items, from the trailing edge.
+        var right = width - safe.right - margin
+        for (v, space) in rightViews {
+            if let v {
+                right = _BarLayout.place(v, at: right, leftwards: true, y: rowY, height: rowHeight) - _BarLayout.itemSpacing
+            } else {
+                right -= space
+            }
+        }
+        if rightViews.contains(where: { $0.0 != nil }) { right += _BarLayout.itemSpacing }
+
+        // Back button, then left items.
+        var left = safe.left + margin
+        if let back = backButton {
+            let x = safe.left + 8
+            let room = leading ? width / 2 : (width - titleSize.width) / 2 - x - 6
+            var chosen = backTitles.last ?? nil
+            for t in backTitles where back._width(for: t) <= room { chosen = t; break }
+            back._setTitle(chosen)
+            back.frame = CGRect(x: x, y: rowY, width: back._width(for: chosen), height: rowHeight)
+            left = back.frame.maxX + (leftViews.isEmpty ? 6 : 8)
+        }
+        for (v, space) in leftViews {
+            if let v {
+                left = _BarLayout.place(v, at: left, leftwards: false, y: rowY, height: rowHeight) + _BarLayout.itemSpacing
+            } else {
+                left += space
+            }
+        }
+        if leftViews.contains(where: { $0.0 != nil }) { left -= _BarLayout.itemSpacing - 8 }
+        if backButton == nil && leftViews.isEmpty { left = safe.left + margin }
+
+        // Title: centered in the bar unless that overlaps the items, then in the room between them.
+        let room = max(0, right - 8 - left)
+        let w = min(titleSize.width, room)
+        var x = leading ? left + (backButton == nil && leftViews.isEmpty ? 0 : 8) : (width - w) / 2
+        if !leading { x = min(max(x, left), right - 8 - w) }
+        let y = rowY + titleAdjustment
+        if let tv = titleView {
+            let h = min(titleSize.height, rowHeight)
+            let subtitleHeight: CGFloat = subtitleView.map { _BarLayout.fittingSize(of: $0, height: 20).height } ?? 0
+            tv.frame = CGRect(x: x, y: y + (rowHeight - h - subtitleHeight) / 2, width: w, height: h)
+            if let sv = subtitleView { sv.frame = CGRect(x: x, y: tv.frame.maxY, width: w, height: subtitleHeight) }
+        } else {
+            // Each line is as wide as its text: centered over the other, or both from the leading edge.
+            func line(_ natural: CGFloat, y: CGFloat, height: CGFloat) -> CGRect {
+                let lw = min(natural, w)
+                return CGRect(x: leading ? x : x + (w - lw) / 2, y: y, width: lw, height: height)
+            }
+            if let sub = subtitleLabel {
+                titleLabel.frame = line(titleWidth, y: y + rowHeight / 2 - 19, height: 21)
+                sub.frame = line(subtitleWidth, y: y + rowHeight / 2 + 2, height: 16)
+            } else if let sv = subtitleView {
+                let s = _BarLayout.fittingSize(of: sv, height: 20)
+                titleLabel.frame = line(titleWidth, y: y + rowHeight / 2 - 19, height: 21)
+                sv.frame = CGRect(x: x + (w - s.width) / 2, y: titleLabel.frame.maxY, width: s.width, height: s.height)
+            } else {
+                titleLabel.frame = line(titleWidth, y: y, height: rowHeight)
+            }
+        }
+        // Titles keep the transition's offset.
+        if titleOffset != 0 {
+            for v in [titleLabel] + [subtitleLabel, titleView].compactMap({ $0 }) { v.center.x += titleOffset }
+        }
+
+        // Large title: bottom-aligned in its area, sliding up as the area collapses.
+        if showsLargeTitle {
+            let subtitleHeight = largeFull > UINavigationBar._largeTitleHeight ? UINavigationBar._largeSubtitleHeight : 0
+            let top = large - largeFull
+            let available = max(0, width - safe.left - safe.right - 2 * margin)
+            largeTitleLabel.frame = CGRect(x: safe.left + margin + titleOffset, y: top + 1,
+                                           width: min(largeTitleWidth, available), height: 41)
+            if let label = largeSubtitleLabel ?? largeSubtitleView {
+                label.frame = CGRect(x: largeTitleLabel.frame.minX, y: largeTitleLabel.frame.maxY - 2,
+                                     width: largeSubtitleLabel != nil ? min(largeSubtitleWidth, available) : available,
+                                     height: subtitleHeight)
+            }
+        }
+        backButton?._isMirrored = mirrored
+        if mirrored {
+            for v in allViews where v.superview != nil { v.frame.origin.x = width - v.frame.maxX }
+        }
+        // The small title shows once the large one has scrolled away (or while search hides the bar).
+        let wantsSmall = !showsLargeTitle || large <= 0.5
+        if wantsSmall != showsSmallTitle {
+            showsSmallTitle = wantsSmall
+            let target: CGFloat = wantsSmall ? contentAlpha : 0
+            if bar.window != nil {
+                UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) {
+                    self.titleLabel.alpha = target
+                    self.subtitleLabel?.alpha = target
+                }
+            } else {
+                titleLabel.alpha = target
+                subtitleLabel?.alpha = target
+            }
+        }
+
+        // Search bar: fills its area, fading as it collapses.
+        if let sb = searchBar, sb.superview != nil {
+            let top = search - searchFull
+            sb.frame = CGRect(x: safe.left + 8, y: top, width: max(0, width - safe.left - safe.right - 16), height: searchFull)
+            sb.alpha = searchFull > 0 ? max(0, min(1, (search - searchFull / 2) / (searchFull / 2))) : 0
+        }
+    }
+}
+
+/// The back button: the back indicator (iOS's chevron) and the previous item's title.
+final class _BackButton: UIButton {
+    var _indicator: UIImage = _BarGlyphs.backChevron { didSet { widths = [:] } }
+    var _titleAttributes: [NSAttributedString.Key: Any] = [:] { didSet { widths = [:] } }
+    /// The widths measured for the titles tried: the bar asks for them at every layout as it collapses.
+    private var widths: [String: CGFloat] = [:]
+    private(set) var _title: String?
+    /// Moves the title, without changing the button's width.
+    var _titleAdjustment = UIOffset.zero
+    /// In a right-to-left bar the chevron points right and sits at the button's right end.
+    var _isMirrored = false { didSet { if _isMirrored != oldValue { setNeedsLayout() } } }
+    private let indicatorView = UIImageView()
+    private let label = UILabel()
+    private static let gap: CGFloat = 6
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addSubview(indicatorView)
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { super.init(coder: coder) }
+
+    func _setTitle(_ title: String?) {
+        guard title != _title || indicatorView.image == nil else { return }
+        _title = title
+        indicatorView.image = _indicator.renderingMode == .alwaysOriginal ? _indicator : _indicator.withRenderingMode(.alwaysTemplate)
+        label.attributedText = title.map { NSAttributedString(string: $0, attributes: _titleAttributes) }
+        label.isHidden = title == nil
+        setNeedsLayout()
+    }
+
+    /// The button's width with `title`.
+    func _width(for title: String?) -> CGFloat {
+        let indicator = _indicator.size.width
+        guard let title else { return indicator + 8 }
+        if let known = widths[title] { return known }
+        let text = NSAttributedString(string: title, attributes: _titleAttributes).size().width.rounded(.up)
+        widths[title] = indicator + Self.gap + text + 4
+        return indicator + Self.gap + text + 4
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = _indicator.size
+        // By bounds and center: mirrored, the chevron is flipped by its transform.
+        indicatorView.bounds = CGRect(origin: .zero, size: size)
+        indicatorView.center = CGPoint(x: _isMirrored ? bounds.width - size.width / 2 : size.width / 2, y: bounds.height / 2)
+        indicatorView.transform = _isMirrored ? CGAffineTransform(scaleX: -1, y: 1) : .identity
+        let labelWidth = max(0, bounds.width - size.width - Self.gap)
+        // The button is 4 points wider than its content; mirrored, that slack is on the left of the title.
+        let slack = _isMirrored ? min(4, labelWidth) : 0
+        label.frame = CGRect(x: (_isMirrored ? slack : size.width + Self.gap) + _titleAdjustment.horizontal, y: _titleAdjustment.vertical, width: labelWidth - slack, height: bounds.height)
+        let color = isEnabled ? tintColor : UIColor.tertiaryLabel
+        indicatorView.tintColor = color
+        if _titleAttributes[.foregroundColor] == nil { label.textColor = color }
+        let alpha: CGFloat = isHighlighted ? 0.2 : 1
+        indicatorView.alpha = alpha
+        label.alpha = alpha
+    }
+
+    override func _controlStateDidChange() {
+        super._controlStateDidChange()
+        setNeedsLayout()
+    }
+
+    override func tintColorDidChange() {
+        super.tintColorDidChange()
+        setNeedsLayout()
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize { CGSize(width: _width(for: _title), height: 44) }
+}

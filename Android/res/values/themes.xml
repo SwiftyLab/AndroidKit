@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The activity theme for AndroidKit apps (android:theme="@style/Theme.UIKit"). UIKit draws the whole
+     window, bars included, so the system bars are transparent; their icons are dark on light, as with
+     UIStatusBarStyle.default, and light in dark mode (values-night). -->
+<resources>
+    <style name="Theme.UIKit" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>

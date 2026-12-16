@@ -1,0 +1,22 @@
+*.xcodeproj
+*.xcworkspace
+Derived/
+.build/
+build/
+xcuserdata/
+.DS_Store
+.swiftpm/
+# Secrets
+.env
+*.p8
+
+# The Swift Android SDK download that `make builder` puts in the image's build context.
+Docker/cache/
+
+# Packaged apps and their signature files.
+*.apk
+*.idsig
+
+# Core dumps from crashed host or container runs.
+/core
+/core.[0-9]*
