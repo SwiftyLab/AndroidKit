@@ -34,7 +34,7 @@ extension UIButton {
         }
     }
 
-    private var _tint: UIColor { tintAdjustmentMode == .dimmed ? .systemGray : (tintColor ?? .systemBlue) }
+    private var _tint: UIColor { tintAdjustmentMode == .dimmed ? .systemGray : (tintColor ?? .tintColor) }
 
     /// Puts the resolved text, colors and image into the subviews, creating them as needed.
     private func _prepareConfiguration() -> _Resolved? {
@@ -46,7 +46,8 @@ extension UIButton {
         if let plain = title(for: state), classicAttributedTitle == nil { c.title = plain }
         if let image = image(for: state) { c.image = image }
         let traits = traitCollection
-        let foreground = c._foregroundColor(tint: _tint).resolvedColor(with: traits)
+        let style = traits.theme._control(\.button), colors = c._colors(tint: _tint, traits: traits)
+        let foreground = colors.foreground.resolvedColor(with: traits), titleFont = c._titleFont(style)
 
         func text(_ plain: String?, _ attributed: AttributedString?, font: UIFont,
                   transformer: UIConfigurationTextAttributesTransformer?) -> NSAttributedString? {
@@ -61,10 +62,10 @@ extension UIButton {
             return NSAttributedString(string: plain ?? "", attributes: attributes)
         }
 
-        var title = text(c.title, c.attributedTitle, font: c._titleFont, transformer: c.titleTextAttributesTransformer)
+        var title = text(c.title, c.attributedTitle, font: titleFont, transformer: c.titleTextAttributesTransformer)
         if let classicAttributedTitle {
             // The classic attributed title keeps its own attributes; the configuration's fill in the rest.
-            let defaults = text(" ", nil, font: c._titleFont, transformer: c.titleTextAttributesTransformer)?
+            let defaults = text(" ", nil, font: titleFont, transformer: c.titleTextAttributesTransformer)?
                 .attributes(at: 0, effectiveRange: nil) ?? [:]
             let merged = classicAttributedTitle._ownCopy()
             let whole = NSRange(location: 0, length: merged.length)
@@ -87,11 +88,10 @@ extension UIButton {
             _configBackground = background
         }
         if background.superview !== self { insertSubview(background, at: 0) }
-        let fill = c._backgroundFill(tint: _tint)
-        _assign(fill?.resolvedColor(with: traits), to: \.backgroundColor, of: background)
+        _assign(colors.fill?.resolvedColor(with: traits), to: \.backgroundColor, of: background)
         if background.layer.borderWidth != c.background.strokeWidth { background.layer.borderWidth = c.background.strokeWidth }
         let stroke = c.background.strokeWidth > 0
-            ? c.background.resolvedStrokeColor(for: foreground).resolvedColor(with: traits).cgColor : nil
+            ? c.background.resolvedStrokeColor(for: colors.outline).resolvedColor(with: traits).cgColor : nil
         if background.layer.borderColor != stroke { background.layer.borderColor = stroke }
         if !background.clipsToBounds { background.clipsToBounds = true }
         if let image = c.background.image {
@@ -109,6 +109,9 @@ extension UIButton {
         } else if c.background.customView == nil {
             for v in background.subviews where v !== _configBackgroundImageView { v.removeFromSuperview() }
         }
+
+        // A button that shows only what the app makes of its state has no state layer.
+        _updateStateLayer(above: background, isShown: automaticallyUpdatesConfiguration, color: foreground)
 
         // Image or activity indicator.
         var imageSize = CGSize.zero
@@ -158,7 +161,7 @@ extension UIButton {
         if _indicatorKind(c) == .popup {
             let view = _configIndicator ?? UIImageView()
             _configIndicator = view
-            let symbol = UIImage.SymbolConfiguration(font: c._titleFont.withSize(c._titleFont.pointSize * 0.75)).applying(UIImage.SymbolConfiguration(weight: .semibold))
+            let symbol = UIImage.SymbolConfiguration(font: titleFont.withSize(titleFont.pointSize * 0.75)).applying(UIImage.SymbolConfiguration(weight: .semibold))
             let image = UIImage(systemName: "chevron.up.chevron.down", withConfiguration: symbol)
             if view.image !== image { view.image = image }
             _assign((c.indicatorColorTransformer?(foreground) ?? foreground).resolvedColor(with: traits), to: \.tintColor, of: view)
@@ -209,7 +212,7 @@ extension UIButton {
         let imageSlot = CGSize(width: horizontal ? max(r.imageSize.width, r.hasImage || c.imageReservation > 0 ? c.imageReservation : 0) : r.imageSize.width,
                                height: horizontal ? r.imageSize.height : max(r.imageSize.height, r.hasImage ? c.imageReservation : 0))
         let hasImageSlot = imageSlot.width > 0 || imageSlot.height > 0
-        let imagePad = hasImageSlot && hasText ? c.imagePadding : 0
+        let imagePad = hasImageSlot && hasText ? c._imagePadding ?? traitCollection.theme._control(\.button).size(c.buttonSize).imagePadding : 0
         var textWidth = CGFloat.greatestFiniteMagnitude
         if let width { textWidth = max(0, horizontal ? width - imageSlot.width - imagePad : width) }
         func measure(_ label: UILabel?, _ present: Bool) -> CGSize {
@@ -264,7 +267,7 @@ extension UIButton {
     }
 
     private func _insets(_ c: UIButton.Configuration) -> UIEdgeInsets {
-        let d = c.contentInsets
+        let d = c._contentInsets ?? c._defaultInsets(traitCollection.theme._control(\.button))
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
         return UIEdgeInsets(top: d.top, left: rtl ? d.trailing : d.leading, bottom: d.bottom, right: rtl ? d.leading : d.trailing)
     }
@@ -284,7 +287,8 @@ extension UIButton {
         guard let r = _prepareConfiguration() else { return .zero }
         let insets = _insets(r.configuration)
         let content = _configurationFrames(r, width: width.map { max(0, $0 - insets.left - insets.right) }).size
-        return CGSize(width: ceil(content.width + insets.left + insets.right), height: ceil(content.height + insets.top + insets.bottom))
+        let minimum = r.configuration._contentInsets == nil ? traitCollection.theme._control(\.button).size(r.configuration.buttonSize).height : 0
+        return CGSize(width: ceil(content.width + insets.left + insets.right), height: max(minimum, ceil(content.height + insets.top + insets.bottom)))
     }
 
     func _layoutConfiguration() {
@@ -329,8 +333,19 @@ extension UIButton {
             let b = c.background.backgroundInsets
             let bgInsets = UIEdgeInsets(top: b.top, left: rtl ? b.trailing : b.leading, bottom: b.bottom, right: rtl ? b.leading : b.trailing)
             let frame = bounds.inset(by: bgInsets).insetBy(dx: -c.background.strokeOutset, dy: -c.background.strokeOutset)
-            background.frame = frame
-            background.layer.cornerRadius = min(c._cornerRadius(height: frame.height), frame.height / 2, frame.width / 2)
+            let theme = traitCollection.theme, style = theme._control(\.button)
+            let radius = min(c._cornerRadius(for: frame.size, theme: theme), frame.height / 2, frame.width / 2)
+            let place = { [_stateLayer] in
+                background.frame = frame
+                background.layer.cornerRadius = radius
+                _stateLayer?.layout(frame, cornerRadius: radius)
+            }
+            // The corners move when a state changes them, not with the button's size or look.
+            if window != nil, background.frame == frame, background.layer.cornerRadius != radius, style.medium.pressedCorner != nil {
+                _animate(\.buttonShape, options: [.beginFromCurrentState, .allowUserInteraction], animations: place)
+            } else {
+                place()
+            }
             _configBackgroundImageView?.frame = background.bounds
             c.background.customView?.frame = background.bounds
         }
@@ -347,6 +362,7 @@ extension UIButton {
         _configActivityIndicator = nil
         _configIndicator?.removeFromSuperview()
         _configIndicator = nil
+        _removeStateLayer()
         setNeedsLayout()
     }
 }

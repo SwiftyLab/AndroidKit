@@ -191,8 +191,7 @@ extension UIPageControl {
             for f in fill {
                 if let dot = f.superview as? UIImageView, dot.image == nil {
                     let isCurrent = dots.indices.contains(current) && dots[current] === dot
-                    dot.backgroundColor = (isCurrent ? currentPageIndicatorTintColor ?? .label : pageIndicatorTintColor ?? .tertiaryLabel)
-                        .resolvedColor(with: traitCollection)
+                    dot.backgroundColor = _dotColor(isCurrent: isCurrent)
                 }
                 f.removeFromSuperview()
             }
@@ -216,9 +215,8 @@ extension UIPageControl {
         if vertical { frame = frame.insetBy(dx: 0, dy: -stretch / 2) } else { frame = frame.insetBy(dx: -stretch / 2, dy: 0) }
         dot.frame = frame
         dot.clipsToBounds = true
-        let traits = traitCollection
-        let filled = (currentPageIndicatorTintColor ?? .label).resolvedColor(with: traits)
-        dot.backgroundColor = (pageIndicatorTintColor ?? .tertiaryLabel).resolvedColor(with: traits)
+        let filled = _dotColor(isCurrent: true)
+        dot.backgroundColor = _dotColor(isCurrent: false)
         let f = fill.first ?? {
             let f = _UIPageControlProgressFill()
             f.isUserInteractionEnabled = false

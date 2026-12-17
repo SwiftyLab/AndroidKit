@@ -432,7 +432,24 @@ import DeveloperToolsSupport
     /// A new content size category lays the items out again (self-sizing items measure their new size).
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        guard traitCollection.preferredContentSizeCategory != previousTraitCollection?.preferredContentSizeCategory else { return }
+        guard traitCollection.preferredContentSizeCategory != previousTraitCollection?.preferredContentSizeCategory
+            else {
+                if _look != nil, _ListLook.of(self) !== _look { setNeedsLayout() }
+                return
+            }
+        _remeasure()
+    }
+
+    /// The theme's list style at the last layout.
+    private var _look: _ListLook?
+
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil, _look != nil, _ListLook.of(self) !== _look { setNeedsLayout() }
+    }
+
+    /// Items have other sizes in another text size or theme.
+    private func _remeasure() {
         _sizeCache = [:]
         _supplementarySizes = [:]
         _layout.invalidateLayout()
@@ -441,6 +458,11 @@ import DeveloperToolsSupport
 
     open override func layoutSubviews() {
         super.layoutSubviews()
+        let look = _ListLook.of(self)
+        if look !== _look {
+            if _look != nil { _remeasure() }
+            _look = look
+        }
         UIView._deferringResigns {
             _prepareIfNeeded()
             // A batch update's layout: the layout hears about the update items after preparing, and is told

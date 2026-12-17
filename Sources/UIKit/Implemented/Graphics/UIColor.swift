@@ -217,30 +217,34 @@ open class UIColor: NSObject {
     open class var systemGray5: UIColor { _system((229, 229, 234, 1), (44, 44, 46, 1)) }
     open class var systemGray6: UIColor { _system((242, 242, 247, 1), (28, 28, 30, 1)) }
 
-    open class var tintColor: UIColor { systemBlue }
-    open class var link: UIColor { _system((0, 122, 255, 1), (9, 132, 255, 1)) }
+    // Semantic colors, from the theme (Theme/UITheme.swift).
 
-    open class var label: UIColor { _system((0, 0, 0, 1), (255, 255, 255, 1)) }
-    open class var secondaryLabel: UIColor { _system((60, 60, 67, 0.6), (235, 235, 245, 0.6)) }
-    open class var tertiaryLabel: UIColor { _system((60, 60, 67, 0.3), (235, 235, 245, 0.3)) }
-    open class var quaternaryLabel: UIColor { _system((60, 60, 67, 0.18), (235, 235, 245, 0.16)) }
-    open class var placeholderText: UIColor { _system((60, 60, 67, 0.3), (235, 235, 245, 0.3)) }
+    open class var tintColor: UIColor { _tintColor }
+    /// One object, so that controls can tell the theme's tint from an app's.
+    private static let _tintColor = _themed(\.primary)
+    open class var link: UIColor { _themed(\.link) }
 
-    open class var systemBackground: UIColor { _system((255, 255, 255, 1), (0, 0, 0, 1), elevated: (28, 28, 30, 1)) }
-    open class var secondarySystemBackground: UIColor { _system((242, 242, 247, 1), (28, 28, 30, 1), elevated: (44, 44, 46, 1)) }
-    open class var tertiarySystemBackground: UIColor { _system((255, 255, 255, 1), (44, 44, 46, 1), elevated: (58, 58, 60, 1)) }
-    open class var systemGroupedBackground: UIColor { _system((242, 242, 247, 1), (0, 0, 0, 1), elevated: (28, 28, 30, 1)) }
-    open class var secondarySystemGroupedBackground: UIColor { _system((255, 255, 255, 1), (28, 28, 30, 1), elevated: (44, 44, 46, 1)) }
-    open class var tertiarySystemGroupedBackground: UIColor { _system((242, 242, 247, 1), (44, 44, 46, 1), elevated: (58, 58, 60, 1)) }
+    open class var label: UIColor { _themed(\.label) }
+    open class var secondaryLabel: UIColor { _themed(\.secondaryLabel) }
+    open class var tertiaryLabel: UIColor { _themed(\.tertiaryLabel) }
+    open class var quaternaryLabel: UIColor { _themed(\.quaternaryLabel) }
+    open class var placeholderText: UIColor { _themed(\.placeholderText) }
+
+    open class var systemBackground: UIColor { _themed(\.systemBackground) }
+    open class var secondarySystemBackground: UIColor { _themed(\.secondarySystemBackground) }
+    open class var tertiarySystemBackground: UIColor { _themed(\.tertiarySystemBackground) }
+    open class var systemGroupedBackground: UIColor { _themed(\.systemGroupedBackground) }
+    open class var secondarySystemGroupedBackground: UIColor { _themed(\.secondarySystemGroupedBackground) }
+    open class var tertiarySystemGroupedBackground: UIColor { _themed(\.tertiarySystemGroupedBackground) }
     open class var groupTableViewBackground: UIColor { systemGroupedBackground }
 
-    open class var systemFill: UIColor { _system((120, 120, 128, 0.2), (120, 120, 128, 0.36)) }
-    open class var secondarySystemFill: UIColor { _system((120, 120, 128, 0.16), (120, 120, 128, 0.32)) }
-    open class var tertiarySystemFill: UIColor { _system((118, 118, 128, 0.12), (118, 118, 128, 0.24)) }
-    open class var quaternarySystemFill: UIColor { _system((116, 116, 128, 0.08), (118, 118, 128, 0.18)) }
+    open class var systemFill: UIColor { _themed(\.systemFill) }
+    open class var secondarySystemFill: UIColor { _themed(\.secondarySystemFill) }
+    open class var tertiarySystemFill: UIColor { _themed(\.tertiarySystemFill) }
+    open class var quaternarySystemFill: UIColor { _themed(\.quaternarySystemFill) }
 
-    open class var separator: UIColor { _system((60, 60, 67, 0.29), (84, 84, 88, 0.6)) }
-    open class var opaqueSeparator: UIColor { _system((198, 198, 200, 1), (56, 56, 58, 1)) }
+    open class var separator: UIColor { _themed(\.separator) }
+    open class var opaqueSeparator: UIColor { _themed(\.opaqueSeparator) }
 
     // MARK: HDR, prominence, archives, assets (UIColor+Extras.swift)
 

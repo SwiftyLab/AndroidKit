@@ -97,11 +97,13 @@ import DeveloperToolsSupport
 
     private func _updateAccessoryStates(animated: Bool) {
         let shown = _shownAccessories()
+        let activeContent = _activeContent
         let visible = Set((shown.leading + shown.trailing).map(ObjectIdentifier.init))
         for v in _accessoryViews {
             let show = visible.contains(ObjectIdentifier(v))
             v.isExpanded = _isExpanded
             v.isCellSelected = isSelected
+            v.activeContent = activeContent
             if show == (v.alpha > 0 && !v.isHidden) { continue }
             if show { v.isHidden = false }
             let apply = { v.alpha = show ? 1 : 0 }
@@ -122,15 +124,28 @@ import DeveloperToolsSupport
 
     override func _stateChanged() {
         super._stateChanged()
+        let activeContent = _activeContent
         for v in _accessoryViews {
             v.isExpanded = _isExpanded
             v.isCellSelected = isSelected
+            v.activeContent = activeContent
         }
     }
 
     override func _listInfoDidChange() {
         super._listInfoDidChange()
         for v in _accessoryViews { v.setNeedsDisplay() }
+        setNeedsLayout()
+    }
+
+    private var _activeContent: UITheme.StyleColor? { _look.content(isSelected: isSelected, isDragged: _isReordering) }
+
+    override func _lookDidChange() {
+        let activeContent = _activeContent
+        for v in _accessoryViews {
+            v.activeContent = activeContent
+            v.lookDidChange()
+        }
         setNeedsLayout()
     }
 
@@ -226,16 +241,17 @@ import DeveloperToolsSupport
         }
         for v in _accessoryViews where v.isHidden == false { bringSubviewToFront(v) }
 
-        _layoutSeparator(contentMinX: content.minX, flip: flip)
-        _applyCorners()
+        let look = _look
+        _layoutSeparator(contentMinX: content.minX, thickness: look.style.separatorThickness, flip: flip)
+        _applyCorners(look)
     }
 
     /// The bottom separator: hidden for the last item of grouped sections and wherever the list hides it;
     /// it starts at the text (past the image), unless the list's separator configuration says otherwise.
-    private func _layoutSeparator(contentMinX: CGFloat, flip: (CGRect) -> CGRect) {
+    private func _layoutSeparator(contentMinX: CGFloat, thickness: CGFloat, flip: (CGRect) -> CGRect) {
         let b = bounds
         let scale = window?.screen.scale ?? UIScreen.main.scale
-        let h = 1 / scale
+        let h = thickness > 0 ? thickness : 1 / scale
         var textX = contentMinX + 16
         if let list = _contentConfigurationView as? UIListContentView { textX = contentMinX + list._textMinX() }
         var leading = textX, trailing: CGFloat = 0
@@ -263,7 +279,15 @@ import DeveloperToolsSupport
 
     /// Inset-grouped sections round the corners of their first and last items: the cell's layer (for a
     /// `backgroundColor`) and its background configuration's view.
-    private func _applyCorners() {
+    private func _applyCorners(_ look: _ListLook) {
+        if let info = _listInfo, info.role == .cell, info.appearance == .insetGrouped, look.style.segments != nil {
+            let radii = look.corners(isFirst: info.isFirst, isLast: info.isLast, isActive: isSelected || isHighlighted || _isReordering, isJoined: info.separator != nil)
+            layer._setListCorners(radii)
+            _backgroundConfigurationView?._listRadii = radii
+            return
+        }
+        layer._setListCorners(nil)
+        _backgroundConfigurationView?._listRadii = nil
         guard let info = _listInfo, info.appearance == .insetGrouped || info.appearance == .sidebar else {
             if layer.cornerRadius != 0 { layer.cornerRadius = 0 }
             _backgroundConfigurationView?._listCorners = nil
@@ -276,15 +300,15 @@ import DeveloperToolsSupport
             if info.isFirst { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
             if info.isLast { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
         }
-        let radius: CGFloat = corners.isEmpty ? 0 : 10
+        let radius: CGFloat = corners.isEmpty ? 0 : info.appearance == .sidebar ? look.style.sidebar == nil ? 10 : look.sidebarRadius : look.groupRadius
         let masked: CACornerMask = corners.isEmpty ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner] : corners
         if layer.cornerRadius != radius { layer.cornerRadius = radius }
         if layer.maskedCorners != masked { layer.maskedCorners = masked }
         _backgroundConfigurationView?._listCorners = (radius, masked)
     }
 
-    /// The content's height at the width left between the accessories; list rows are at least 44 points
-    /// tall (sidebar rows 44 too; headers and footers fit their text).
+    /// The content's height at the width left between the accessories; list rows are at least as
+    /// tall as the theme says (44 points on iOS; headers and footers fit their text).
     open override func sizeThatFits(_ size: CGSize) -> CGSize {
         let widths = _accessoryWidths(_shownAccessories())
         let contentWidth = max(0, size.width - widths.leading - widths.trailing)
@@ -297,7 +321,10 @@ import DeveloperToolsSupport
                                                                                          verticalFittingPriority: .fittingSizeLevel).height
         }
         for v in _accessoryViews where v.accessory._isDisplayed(editing: _isEditing) { height = max(height, v.naturalSize.height + 8) }
-        if _listInfo?.role ?? .cell == .cell { height = max(height, 44) }
+        if _listInfo?.role ?? .cell == .cell {
+            let lines = (_contentConfigurationView as? UIListContentView)?._lineCount(width: contentWidth) ?? 1
+            height = max(height, _look.height(lines: lines))
+        }
         return CGSize(width: size.width, height: ceil(height))
     }
 

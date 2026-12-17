@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// making a PDF and printing it, sharing with a custom activity, a paste control, a local notification and a
 /// web view.
 final class DocumentsDemoViewController: UIViewController, UIDocumentPickerDelegate, UIImagePickerControllerDelegate,
-    UINavigationControllerDelegate, UIDocumentBrowserViewControllerDelegate, UIDocumentInteractionControllerDelegate, SelectorPerforming {
+    UINavigationControllerDelegate, UIDocumentBrowserViewControllerDelegate, UIDocumentInteractionControllerDelegate {
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
     private let statusLabel = UILabel()
@@ -200,14 +200,21 @@ final class DocumentsDemoViewController: UIViewController, UIDocumentPickerDeleg
         UIImageWriteToSavedPhotosAlbum(image, self, "image:didFinishSavingWithError:contextInfo:", nil)
     }
 
-    /// The save-to-Photos callback: the error (or nil) comes as the sender.
-    func perform(_ selector: Selector, with sender: Any?) {
-        if let error = sender as? NSError {
+    private func photoSaved(_ error: NSError?) {
+        if let error {
             status("Couldn't save: \(error.localizedDescription)")
         } else {
             status("Saved to Photos (Pictures/HelloUIKit)")
         }
     }
+
+    #if !os(Android)
+    /// The save-to-Photos callback.
+    @objc(image:didFinishSavingWithError:contextInfo:)
+    private func image(_ image: UIImage, didFinishSavingWithError error: NSError?, contextInfo: UnsafeMutableRawPointer?) {
+        photoSaved(error)
+    }
+    #endif
 
     static func sampleImage() -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 240, height: 160)).image { ctx in
@@ -402,3 +409,10 @@ private final class PasteTargetLabel: UILabel {
         onPaste?(text)
     }
 }
+
+#if os(Android)
+extension DocumentsDemoViewController: SelectorPerforming {
+    /// The save-to-Photos callback: the error (or nil) comes as the sender.
+    func perform(_ selector: Selector, with sender: Any?) { photoSaved(sender as? NSError) }
+}
+#endif

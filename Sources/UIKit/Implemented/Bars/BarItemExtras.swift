@@ -155,7 +155,7 @@ extension UIBarButtonItem {
             return
         }
         let view = button._badgeView ?? _BarBadgeView()
-        view.apply(badge)
+        view.apply(badge, style: button._style.badge)
         if view.superview !== button { button.addSubview(view) }
         button._badgeView = view
         button.setNeedsLayout()
@@ -165,7 +165,8 @@ extension UIBarButtonItem {
 /// The badge on a bar button: a capsule with the text, or a dot.
 final class _BarBadgeView: UIView {
     private let label = UILabel()
-    private var isDot = false
+    private(set) var isDot = false
+    private var style = UITheme.iOS._control(\.navigationBar.buttons.badge)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -178,10 +179,11 @@ final class _BarBadgeView: UIView {
 
     var text: String? { label.text }
 
-    func apply(_ badge: UIBarButtonItem.Badge) {
-        backgroundColor = badge.backgroundColor ?? .systemRed
-        label.textColor = badge.foregroundColor ?? .white
-        label.font = badge.font ?? .systemFont(ofSize: 13, weight: .semibold)
+    func apply(_ badge: UIBarButtonItem.Badge, style: UITheme.Controls.Badge) {
+        self.style = style
+        backgroundColor = badge.backgroundColor ?? style.color.dynamic
+        label.textColor = badge.foregroundColor ?? (badge.backgroundColor == nil ? style.content.dynamic : .white)
+        label.font = badge.font ?? style.title._font
         label.text = badge.stringValue
         isDot = badge.stringValue == nil
         label.isHidden = isDot
@@ -192,10 +194,11 @@ final class _BarBadgeView: UIView {
     }
 
     override var intrinsicContentSize: CGSize {
-        if isDot { return CGSize(width: 10, height: 10) }
+        if isDot { return CGSize(width: style.dotSize, height: style.dotSize) }
         let text = label.intrinsicContentSize
-        let height = max(18, text.height + 2)
-        return CGSize(width: max(height, text.width.rounded(.up) + 10), height: height)
+        // Material's is as high as its label's line.
+        let height = max(style.height, text.height + (style.overlap == nil ? 2 : 0))
+        return CGSize(width: max(height, text.width.rounded(.up) + 2 * style.padding), height: height)
     }
 
     override func layoutSubviews() {
@@ -212,6 +215,14 @@ extension _BarButton {
         let size = badge.intrinsicContentSize
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let cornerX = rtl ? pad : bounds.width - pad
+        if let overlap = badge.isDot ? _style.badge.dotOverlap : _style.badge.overlap {
+            // Over the top corner of the content, which is as high as an icon.
+            let top = bounds.midY - 12
+            badge.frame = CGRect(x: rtl ? cornerX + overlap.width - size.width : cornerX - overlap.width, y: max(0, top + overlap.height - size.height),
+                                 width: size.width, height: size.height)
+            bringSubviewToFront(badge)
+            return
+        }
         let contentTop = max(0, bounds.midY - 13)
         badge.frame = CGRect(x: cornerX - size.width / 2, y: contentTop - size.height / 2 + 2, width: size.width, height: size.height)
         bringSubviewToFront(badge)

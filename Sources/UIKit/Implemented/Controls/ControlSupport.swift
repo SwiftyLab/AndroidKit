@@ -51,11 +51,24 @@ extension UIColor {
                        blue: a._b + (b._b - a._b) * f, alpha: a._a + (b._a - a._a) * f)
     }
 
+    /// Black or white, whichever reads better on the color.
+    var _contrasting: UIColor {
+        let c = _resolved
+        return 0.299 * c._r + 0.587 * c._g + 0.114 * c._b > 0.6 ? .black : .white
+    }
+
     /// The color resolved for `traits`, as components.
     func _resolved(for traits: UITraitCollection) -> UIColor { resolvedColor(with: traits) }
 
     /// The selected segment's and switch thumb's color: white, or iOS's raised gray in dark mode.
     static var _raisedControlFill: UIColor { _system((255, 255, 255, 1), (99, 99, 102, 1)) }
+}
+
+extension UIView {
+    /// Takes a new theme's size, with the top left corner where it was. A scaled or rotated control keeps its center.
+    func _resize(to size: CGSize) {
+        if transform.isIdentity { frame.size = size } else { bounds.size = size }
+    }
 }
 
 extension UIControl {
@@ -64,7 +77,7 @@ extension UIControl {
 
     /// The tint color as it should show: dimmed (gray) when `tintAdjustmentMode` asks for it.
     var _effectiveTint: UIColor {
-        let tint: UIColor = tintColor ?? .systemBlue
+        let tint: UIColor = tintColor ?? .tintColor
         return tintAdjustmentMode == .dimmed ? .systemGray : tint
     }
 }

@@ -90,8 +90,9 @@ import DeveloperToolsSupport
             cancelButton.frame = CGRect(x: 16, y: 0, width: w, height: 52)
             y += 52
         }
-        search.frame = CGRect(x: 8, y: y, width: b.width - 16, height: 44)
-        y += 48
+        let searchHeight = max(44, traitCollection.theme._control(\.searchBar).fieldHeight)
+        search.frame = CGRect(x: 8, y: y, width: b.width - 16, height: searchHeight)
+        y += searchHeight + 4
         table.frame = CGRect(x: 0, y: y, width: b.width, height: b.height - y)
     }
 

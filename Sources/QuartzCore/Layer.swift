@@ -90,7 +90,7 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
             if bounds.size != oldValue.size {
                 if needsDisplayOnBoundsChange { setNeedsDisplay() }
                 setNeedsLayout()
-                superlayer?.setNeedsLayout()
+                superlayer?._sublayersDidChange()
             }
             CALayer.markDirty()
         }
@@ -149,9 +149,12 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
     open func insertSublayer(_ layer: CALayer, at idx: UInt32) {
         if layer.superlayer === self, let i = _sublayers.firstIndex(where: { $0 === layer }) {
             _sublayers.remove(at: i)
-        } else {
-            layer.removeFromSuperlayer()
+            _sublayers.insert(layer, at: min(Int(idx), _sublayers.count))
+            _sublayersDidChange()
+            CALayer.markDirty()
+            return
         }
+        layer.removeFromSuperlayer()
         _sublayers.insert(layer, at: min(Int(idx), _sublayers.count))
         layer.superlayer = self
         setNeedsLayout()
@@ -322,6 +325,12 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
         _needsLayout = true
         CALayer.markDirty()
     }
+    /// A sublayer's size or place in the order changed. A change the layout makes itself doesn't ask for another one: a
+    /// layout that sizes a view twice, as a subclass's does after `super`, or orders its subviews would never come to rest.
+    private func _sublayersDidChange() {
+        if !_isLayingOut { setNeedsLayout() }
+    }
+    private var _isLayingOut = false
     open func needsLayout() -> Bool { _needsLayout }
     open func layoutIfNeeded() {
         // Lay out from the topmost ancestor that needs it, then down.
@@ -332,7 +341,10 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
     func _layoutTree() {
         if _needsLayout {
             _needsLayout = false
+            let wasLayingOut = _isLayingOut
+            _isLayingOut = true
             layoutSublayers()
+            _isLayingOut = wasLayingOut
         }
         for s in _sublayers { s._layoutTree() }
     }
@@ -375,12 +387,20 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
             .concatenating(CGAffineTransform(translationX: position.x, y: position.y))
     }
 
+    /// `sublayerTransform`'s affine part, which applies around the anchor point as `transform` does.
+    private var _toSublayers: CGAffineTransform {
+        guard !CATransform3DIsIdentity(sublayerTransform) else { return .identity }
+        let ap = CGPoint(x: bounds.minX + anchorPoint.x * bounds.width, y: bounds.minY + anchorPoint.y * bounds.height)
+        return CGAffineTransform(translationX: -ap.x, y: -ap.y).concatenating(CATransform3DGetAffineTransform(sublayerTransform))
+            .concatenating(CGAffineTransform(translationX: ap.x, y: ap.y))
+    }
+
     /// Transform from this layer's coordinates to the root layer's.
     public var _toRoot: CGAffineTransform {
         var t = _toSuperlayer
         var l = superlayer
         while let s = l {
-            t = t.concatenating(CATransform3DGetAffineTransform(s.sublayerTransform)).concatenating(s._toSuperlayer)
+            t = t.concatenating(s._toSublayers).concatenating(s._toSuperlayer)
             l = s.superlayer
         }
         return t
@@ -447,7 +467,7 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
         guard !isHidden, opacity > 0 else { return nil }
         let local = p.applying(_toSuperlayer.inverted())
         if masksToBounds && !contains(local) { return nil }
-        let inner = local.applying(CATransform3DGetAffineTransform(sublayerTransform).inverted())
+        let inner = local.applying(_toSublayers.inverted())
         for s in _sublayers.reversed() {
             if let hit = s.hitTest(inner) { return hit }
         }

@@ -652,7 +652,7 @@ import UIKitPlatform
             }
         }
         if _isEditing, _editor.selection.length > 0 {
-            ctx.setFillColor(_TextEditing.selectionColor(tintColor).cgColor)
+            ctx.setFillColor(_TextEditing.selectionColor(tintColor, traits: traitCollection).cgColor)
             for r in _editor.selectionRects(for: _editor.selection) where r.intersects(visible) { ctx.fill(r) }
         }
         if glyphs.length > 0 { _layoutManager.drawGlyphs(forGlyphRange: glyphs, at: origin) }

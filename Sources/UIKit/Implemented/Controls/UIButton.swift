@@ -16,6 +16,9 @@ import DeveloperToolsSupport
 /// A button: either classic, with per-state titles, colors and images laid out in a title label and image
 /// view (and the system types' glyphs: close, info, contact add), or configured with a
 /// `UIButton.Configuration` (see `UIButton+Configuration.swift`), which then decides its content and look.
+/// The theme has the configurations' sizes, corners and colors, the system types' title font and glyphs, and
+/// whether a press dims the content or shows a state layer (`UITheme.Controls.Button`). Custom buttons without a
+/// configuration look the same in every theme.
 @MainActor open class UIButton: UIControl, UISpringLoadedInteractionSupporting, UIAccessibilityContentSizeCategoryImageAdjusting {
     private var _type: UIButton.ButtonType = .custom
     private var _titles: [UInt: String] = [:]
@@ -38,6 +41,11 @@ import DeveloperToolsSupport
     var _configActivityIndicator: UIActivityIndicatorView?
     /// The pop-up (or pull-down) indicator a configured menu button shows after its title.
     var _configIndicator: UIImageView?
+    /// Over the background and behind the content, in themes that have it.
+    private(set) var _stateLayer: _ControlStateLayer?
+    /// The theme's title font while the title label has it: the app hasn't set one.
+    private var _themeTitleFont: UIFont?
+    private var _appliedStyle = UITheme.current._control(\.button)
     private var _symbolConfigurations = _PerState<UIImage.SymbolConfiguration>()
 
     public override init(frame: CGRect) { super.init(frame: frame) }
@@ -195,14 +203,32 @@ import DeveloperToolsSupport
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         _typeGlyph = nil
+        _updateStyle()
         invalidateIntrinsicContentSize()
         setNeedsLayout()
+    }
+
+    private func _updateStyle() {
+        let style = traitCollection.theme._control(\.button)
+        guard style != _appliedStyle else { return }
+        _appliedStyle = style
+        if let label = _titleLabel, let font = _themeTitleFont, label.font === font { _setThemeTitleFont(of: label) }
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+    }
+
+    private func _setThemeTitleFont(of label: UILabel) {
+        let title = _isSystem ? traitCollection.theme._control(\.button).title : UITheme.Controls.iOS.button.title
+        let font = UIFont.systemFont(ofSize: title.size, weight: title.weight)
+        label.font = font
+        _themeTitleFont = font
     }
 
     /// The close glyph's colors are resolved for the traits when it's drawn, and a button's traits are only
     /// known once it's in a window.
     open override func didMoveToWindow() {
         super.didMoveToWindow()
+        _updateStyle()
         guard _typeGlyph != nil, window != nil else { return }
         _typeGlyph = nil
         setNeedsLayout()
@@ -278,9 +304,11 @@ import DeveloperToolsSupport
     }
     open func backgroundImage(for state: UIControl.State) -> UIImage? { _value(_backgroundImages, for: state) }
 
-    private func _defaultTitleColor(for state: UIControl.State) -> UIColor? {
+    func _defaultTitleColor(for state: UIControl.State) -> UIColor? {
         if _isSystem {
-            if state.contains(.disabled) { return .tertiaryLabel }
+            if state.contains(.disabled) {
+                return traitCollection.theme._control(\.button).palette?.plain.content.resolved(.disabled, with: traitCollection) ?? .tertiaryLabel
+            }
             return tintColor
         }
         return .white
@@ -311,7 +339,7 @@ import DeveloperToolsSupport
     open var titleLabel: UILabel? {
         if let _titleLabel { return _titleLabel }
         let label = UILabel()
-        label.font = .systemFont(ofSize: 15)
+        _setThemeTitleFont(of: label)
         label.lineBreakMode = .byTruncatingMiddle
         label.textAlignment = .center
         _titleLabel = label
@@ -376,12 +404,53 @@ import DeveloperToolsSupport
             _titleLabel?.removeFromSuperview()
         }
 
-        // System buttons fade their content while pressed; custom ones darken their image.
-        let alpha: CGFloat = _isSystem && isHighlighted ? 0.2 : 1
+        // System buttons fade their content while pressed, or show a state layer; custom ones darken their image.
+        if _isSystem { _updateStateLayer(above: _backgroundView, isShown: true, color: titleColor(for: state) ?? tintColor) }
+        let alpha = _isSystem ? _pressedContentAlpha : 1
         _titleLabel?.alpha = alpha
         _imageView?.alpha = _isSystem ? alpha : (isHighlighted && adjustsImageWhenHighlighted ? 0.6 : 1)
         if !isEnabled, !_isSystem, adjustsImageWhenDisabled { _imageView?.alpha = 0.4 }
     }
+
+    // MARK: State layer
+
+    /// The content's opacity while a system button is pressed. With a state layer it doesn't fade.
+    var _pressedContentAlpha: CGFloat { isHighlighted && traitCollection.theme._control(\.stateLayer) == .none ? 0.2 : 1 }
+
+    func _updateStateLayer(above background: UIView?, isShown: Bool, color: UIColor) {
+        guard isShown, traitCollection.theme._control(\.stateLayer) != .none else { return _removeStateLayer() }
+        let layer = _stateLayer ?? _ControlStateLayer()
+        _stateLayer = layer
+        if layer.superview !== self {
+            if let background, background.superview === self { insertSubview(layer, aboveSubview: background) } else { insertSubview(layer, at: 0) }
+        }
+        layer.update(for: self, color: color.resolvedColor(with: traitCollection))
+    }
+
+    func _removeStateLayer() {
+        _stateLayer?.removeFromSuperview()
+        _stateLayer = nil
+    }
+
+    /// The state layer of a button without a configuration. Where the button has a background of its own it covers that.
+    /// Otherwise it's a capsule as large as Material's text or icon button, which reaches past the bounds where they're
+    /// smaller.
+    private func _layoutStateLayer(content: CGRect) {
+        guard let _stateLayer else { return }
+        if _backgroundView != nil || (backgroundColor?._resolved._a ?? 0) > 0 || layer.borderWidth > 0 {
+            return _stateLayer.layout(bounds, cornerRadius: layer.cornerRadius)
+        }
+        let style = traitCollection.theme._control(\.button), side = style.medium.height
+        var frame = bounds
+        if !content.isEmpty {
+            let outset = _titleLabel?.superview === self ? style.titleOutset : 0
+            frame = frame.union(content.insetBy(dx: -max(outset, (side - content.width) / 2), dy: 0))
+        }
+        frame = frame.insetBy(dx: 0, dy: min(0, (frame.height - side) / 2))
+        _stateLayer.layout(frame, cornerRadius: min(frame.width, frame.height) / 2)
+    }
+
+    override var _hasMinimumTouchTarget: Bool { _isSystem || _configuration != nil }
 
     // MARK: Layout
 
@@ -409,22 +478,28 @@ import DeveloperToolsSupport
     private var _typeGlyphImage: UIImage? {
         guard [.close, .detailDisclosure, .infoLight, .infoDark, .contactAdd].contains(_type), image(for: .normal) == nil else { return nil }
         if let _typeGlyph { return _typeGlyph }
-        let traits = traitCollection
+        let traits = traitCollection, style = traits.theme._control(\.button)
         let image: UIImage
+        let side = style.glyphSize, size = CGSize(width: side, height: side)
         switch _type {
         case .close:
-            let size = CGSize(width: 30, height: 30)
-            let fill = UIColor.tertiarySystemFill.resolvedColor(with: traits)
-            let cross = UIColor.secondaryLabel.resolvedColor(with: traits)
-            image = _controlImage(size: size) { _ControlGlyph.closeCircle(in: $0, diameter: 30, fill: fill, cross: cross) }
+            let side = style.closeSize, size = CGSize(width: side, height: side)
+            let cross = style.close.resolved(with: traits)
+            let disc = style.closeDisc?.resolved(with: traits)
+            image = _controlImage(size: size) { rect in
+                if let disc {
+                    _ControlGlyph.closeCircle(in: rect, diameter: side, fill: disc, cross: cross)
+                } else {
+                    // Material's close icon: 14 units of 24, with lines 2 wide.
+                    _ControlGlyph.cross(in: rect, length: side * 14 / 24, width: side / 12, color: cross)
+                }
+            }
                 .withRenderingMode(.alwaysOriginal)
         case .contactAdd:
-            let size = CGSize(width: 22, height: 22)
-            image = _controlImage(size: size) { _ControlGlyph.plusCircle(in: $0, diameter: 22, color: .black) }
+            image = _controlImage(size: size) { _ControlGlyph.plusCircle(in: $0, diameter: side, color: .black) }
                 .withRenderingMode(.alwaysTemplate)
         default:
-            let size = CGSize(width: 22, height: 22)
-            image = _controlImage(size: size) { _ControlGlyph.info(in: $0, diameter: 22, color: .black) }
+            image = _controlImage(size: size) { _ControlGlyph.info(in: $0, diameter: side, color: .black) }
                 .withRenderingMode(.alwaysTemplate)
         }
         _typeGlyph = image
@@ -478,6 +553,10 @@ import DeveloperToolsSupport
         _backgroundView?.frame = backgroundRect(forBounds: bounds)
         if let v = _imageView, v.superview === self { v.frame = imageRect(forContentRect: content) }
         if let l = _titleLabel, l.superview === self { l.frame = titleRect(forContentRect: content) }
+        if _stateLayer != nil {
+            let shown = [_imageView, _titleLabel].compactMap { $0?.superview === self ? $0?.frame : nil }
+            _layoutStateLayer(content: shown.reduce(CGRect.null) { $0.union($1) })
+        }
     }
 
     open override var intrinsicContentSize: CGSize {

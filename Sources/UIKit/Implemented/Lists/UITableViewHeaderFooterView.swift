@@ -64,6 +64,23 @@ import DeveloperToolsSupport
     var _tableStyle: UITableView.Style = .plain { didSet { if _tableStyle != oldValue { _styleChanged() } } }
     var _isFooter = false { didSet { if _isFooter != oldValue { _styleChanged() } } }
 
+    private var _ownLook: _ListLook?
+    /// The theme's list style: the table's, which gives it to its headers and footers, or the view's own.
+    var _look: _ListLook {
+        get {
+            if let look = _ownLook { return look }
+            let look = _ListLook.of(self)
+            _ownLook = look
+            return look
+        }
+        set {
+            guard newValue !== _ownLook else { return }
+            let isChange = _ownLook != nil || newValue.style.header != nil
+            _ownLook = newValue
+            if isChange { _styleChanged() }
+        }
+    }
+
     private let _contentView = UIView()
     open var contentView: UIView { _contentView }
 
@@ -114,7 +131,7 @@ import DeveloperToolsSupport
         }
     }
 
-    private var _uppercasesTitle: Bool { _tableStyle != .plain && !_isFooter }
+    private var _uppercasesTitle: Bool { _tableStyle != .plain && !_isFooter && _look.style.header == nil }
 
     private func _styleChanged() {
         _styleLabels()
@@ -130,12 +147,15 @@ import DeveloperToolsSupport
         guard let l = _textLabel else { return }
         l.adjustsFontForContentSizeCategory = true
         let small = _isFooter || _tableStyle != .plain
+        let header = _isFooter ? nil : _look.style.header
         l._withoutAppearanceTracking {
             if !l._hasSetAppearance(_AppearanceKey(slot: .labelFont)) {
-                l.font = small ? .preferredFont(forTextStyle: .footnote)
-                    : UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold))
+                l.font = header.map { _ListLook.font($0.title) } ?? (small ? .preferredFont(forTextStyle: .footnote)
+                    : UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold)))
             }
-            if !l._hasSetAppearance(_AppearanceKey(slot: .labelTextColor)) { l.textColor = small ? .secondaryLabel : .label }
+            if !l._hasSetAppearance(_AppearanceKey(slot: .labelTextColor)) {
+                l.textColor = header.map { (small ? $0.groupedColor : $0.plainColor).dynamic } ?? (small ? .secondaryLabel : .label)
+            }
         }
         if l.window != nil { _Appearance.apply(to: l) }
     }
@@ -171,6 +191,9 @@ import DeveloperToolsSupport
     /// The horizontal inset of the title: the cells' text inset (more in inset-grouped tables).
     private var _horizontalInset: CGFloat { _tableStyle == .insetGrouped ? 32 : 16 }
 
+    /// Below the title of a grouped table's header.
+    private var _bottomPadding: CGFloat { _look.style.header?.bottomPadding ?? 6 }
+
     private func _labelFrame(in size: CGSize) -> CGRect {
         guard let l = _textLabel, !(l.text ?? "").isEmpty || (l.attributedText?.length ?? 0) > 0 else { return .zero }
         let x = _horizontalInset
@@ -179,7 +202,7 @@ import DeveloperToolsSupport
         let y: CGFloat
         switch (_tableStyle, _isFooter) {
         case (.plain, _): y = ((size.height - h) / 2).rounded()
-        case (_, false): y = size.height - 6 - h
+        case (_, false): y = size.height - _bottomPadding - h
         case (_, true): y = 6
         }
         return CGRect(x: x, y: y, width: width, height: h)
@@ -218,7 +241,7 @@ import DeveloperToolsSupport
         guard label.height > 0 else { return 0 }
         switch (_tableStyle, _isFooter) {
         case (.plain, _): return max(28, label.height + 12)
-        case (_, false): return label.height + 22
+        case (_, false): return label.height + 16 + _bottomPadding
         case (_, true): return label.height + 22
         }
     }

@@ -97,10 +97,10 @@ import DeveloperToolsSupport
     }
     open var fillerRowHeight: CGFloat = UITableView.automaticDimension
 
-    open var separatorStyle: UITableViewCell.SeparatorStyle = .singleLine { didSet { _restyleVisibleCells() } }
+    open var separatorStyle: UITableViewCell.SeparatorStyle = .singleLine { didSet { _separatorsDidSet() } }
     open var separatorColor: UIColor? = .separator {
         didSet {
-            _restyleVisibleCells()
+            _separatorsDidSet()
             _appearanceDidSet(.tableSeparatorColor, \UITableView.separatorColor)
         }
     }
@@ -112,6 +112,39 @@ import DeveloperToolsSupport
         }
     }
     open var separatorInsetReference: UITableView.SeparatorInsetReference = .fromCellEdges
+
+    /// Whether the app chose the separators' style or color. Then they show in every theme.
+    private var _hasOwnSeparators = false
+
+    private func _separatorsDidSet() {
+        _hasOwnSeparators = true
+        if _hasModel, _rowGap != _laidOutGap { _invalidateModel() }
+        _restyleVisibleCells()
+    }
+
+    private var _showsSeparators: Bool { separatorStyle != .none && (_hasOwnSeparators || _look.style.showsSeparators) }
+
+    /// The space between a section's rows, where the theme has it in place of separators.
+    private var _rowGap: CGFloat { _style == .plain || _showsSeparators ? 0 : _look.style.segments?.gap ?? 0 }
+
+    /// The gap the model has.
+    private var _laidOutGap: CGFloat = 0
+
+    // MARK: Theme
+
+    /// The theme's list style, looked up once for each layout and handed to the cells, headers and footers.
+    private(set) lazy var _look = _ListLook.of(self)
+
+    /// Looks up the theme. Another one than before has other rows on screen and other heights.
+    private func _updateLook() {
+        let look = _ListLook.of(self)
+        guard look !== _look else { return }
+        _look = look
+        _lookChanged = _hasModel
+        _remeasure = true
+    }
+
+    private var _lookChanged = false
 
     open var cellLayoutMarginsFollowReadableWidth = false
     open var insetsContentViewsToSafeArea = true
@@ -309,7 +342,7 @@ import DeveloperToolsSupport
     private func _estimatedHeight(_ indexPath: IndexPath) -> CGFloat {
         if let d = _delegate, let h = _OptionalRequirement.probe({ d.tableView(self, estimatedHeightForRowAt: indexPath) }), h > 0 { return h }
         if estimatedRowHeight > 0 { return estimatedRowHeight }
-        return rowHeight > 0 ? rowHeight : 44
+        return rowHeight > 0 ? rowHeight : _look.style.height
     }
 
     /// A row's fixed height, or nil for a self-sizing one.
@@ -404,6 +437,7 @@ import DeveloperToolsSupport
         let width = _headerWidth
         if let view {
             if let hf = view as? UITableViewHeaderFooterView {
+                hf._look = _look
                 hf._tableStyle = _style
                 hf._isFooter = footer
                 return hf._preferredHeight(forWidth: width)
@@ -416,6 +450,7 @@ import DeveloperToolsSupport
         }
         if let title, !title.isEmpty {
             let measurer = _titleMeasurer
+            measurer._look = _look
             measurer._tableStyle = _style
             measurer._isFooter = footer
             measurer._title = title
@@ -434,7 +469,8 @@ import DeveloperToolsSupport
     }
 
     func _recomputeOffsets() {
-        let gaps = _dropGaps
+        let gaps = _dropGaps, rowGap = _rowGap
+        _laidOutGap = rowGap
         var y = tableHeaderView?.frame.height ?? 0
         for s in 0..<_sections.count {
             _sections[s].top = y
@@ -445,6 +481,7 @@ import DeveloperToolsSupport
                 _sections[s].rowTops.withUnsafeMutableBufferPointer { tops in
                     for r in 0..<n {
                         if !gaps.isEmpty, let gap = gaps[IndexPath(row: r, section: s)] { y += gap }
+                        if r > 0 { y += rowGap }
                         tops[r] = y
                         y += heights[r]
                     }
@@ -958,9 +995,15 @@ import DeveloperToolsSupport
     /// A new content size category re-measures self-sizing rows and title headers, as a new width does.
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        if _ListLook.of(self) !== _look { setNeedsLayout() }
         guard traitCollection.preferredContentSizeCategory != previousTraitCollection?.preferredContentSizeCategory, _hasModel else { return }
         _remeasure = true
         setNeedsLayout()
+    }
+
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil, _ListLook.of(self) !== _look { setNeedsLayout() }
     }
 
     private var _remeasure = false
@@ -972,16 +1015,19 @@ import DeveloperToolsSupport
     }
 
     private func _layoutRows() {
+        _updateLook()
         if !_hasModel || _modelWidth != bounds.width || _remeasure {
             _remeasure = false
             // A new width re-measures self-sizing rows (their current heights become the estimates).
             if _hasModel {
                 let rows = _sections.enumerated().map { s, section in
                     (0..<section.rowCount).map { r in
-                        _RowState(height: section.rowHeights[r], estimated: true, selected: _selected.contains(IndexPath(row: r, section: s)),
+                        _RowState(height: _lookChanged && section.rowEstimated[r] ? _estimatedHeight(IndexPath(row: r, section: s)) : section.rowHeights[r],
+                                  estimated: true, selected: _selected.contains(IndexPath(row: r, section: s)),
                                   cell: _visibleCells[IndexPath(row: r, section: s)])
                     }
                 }
+                _lookChanged = false
                 _recycleHeadersAndFooters()
                 _rebuildModel(carrying: rows)
             } else {
@@ -1094,20 +1140,27 @@ import DeveloperToolsSupport
     private func _style(_ cell: UITableViewCell, at ip: IndexPath) {
         let count = _sections[ip.section].rowCount
         let isFirst = ip.row == 0, isLast = ip.row == count - 1
+        cell._look = _look
         cell._tableStyle = _style
         cell._applyDefaultBackgroundColor(_style == .plain ? .systemBackground : .secondarySystemGroupedBackground)
         cell._separatorColor = separatorColor
-        cell._showsSeparator = separatorStyle != .none && !(isLast && _style != .plain)
+        let separated = _showsSeparators
+        cell._showsSeparator = separated && !(isLast && _style != .plain)
         cell._showsTopSeparator = false
         if _style == .insetGrouped {
             // The first row's separator is drawn by the second row (see `_showsTopSeparator`).
             if isFirst && !isLast { cell._showsSeparator = false }
-            if ip.row == 1 { cell._showsTopSeparator = separatorStyle != .none }
+            if ip.row == 1 { cell._showsTopSeparator = separated }
+            if _look.style.segments != nil {
+                cell._segment = .init(isFirst: isFirst, isLast: isLast, isJoined: separated)
+                return
+            }
+            cell._segment = nil
             var corners: CACornerMask = []
             if isFirst { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
             if isLast { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
             // Runs for every visible cell on every frame: only touch the layer when something changes.
-            let radius: CGFloat = corners.isEmpty ? 0 : 10
+            let radius: CGFloat = corners.isEmpty ? 0 : _look.groupRadius
             let masked: CACornerMask = corners.isEmpty ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner] : corners
             if cell.layer.cornerRadius != radius { cell.layer.cornerRadius = radius }
             if cell.layer.maskedCorners != masked { cell.layer.maskedCorners = masked }
@@ -1194,6 +1247,7 @@ import DeveloperToolsSupport
 
     private func _prepareHeaderFooter(_ v: UIView, footer: Bool) {
         guard let hf = v as? UITableViewHeaderFooterView else { return }
+        hf._look = _look
         hf._tableStyle = _style
         hf._isFooter = footer
         // Plain tables pin headers and footers over the rows, so they need a background (unless the app set one).

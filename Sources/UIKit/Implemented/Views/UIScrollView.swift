@@ -186,6 +186,10 @@ import DeveloperToolsSupport
         super.didMoveToWindow()
         // The safe area (and so the adjusted insets) depends on the window.
         setNeedsLayout()
+        if window == nil, _stretchX.isActive || _stretchY.isActive {
+            (_stretchX, _stretchY) = (_EdgeStretch(), _EdgeStretch())
+            _applyStretch()
+        }
     }
 
     open override func layoutSublayers(of layer: CALayer) {
@@ -229,7 +233,8 @@ import DeveloperToolsSupport
     }
     open var isPagingEnabled = false
     open var isDirectionalLockEnabled = false
-    open var decelerationRate: UIScrollView.DecelerationRate = .normal
+    open var decelerationRate: UIScrollView.DecelerationRate = .normal { didSet { _hasOwnDecelerationRate = true } }
+    private var _hasOwnDecelerationRate = false
 
     /// Whether content views get `touchesBegan` only once it's clear the touch isn't a scroll (150 ms
     /// without moving, or the finger lifts).
@@ -358,6 +363,7 @@ import DeveloperToolsSupport
             let raw = CGPoint(x: _dragStartRaw.x - t.x, y: _dragStartRaw.y - t.y)
             let o = _rubberBanded(raw)
             if o != contentOffset { contentOffset = o }
+            _pullStretch(raw)
         case .ended:
             guard _isDragging else { return }
             let v = _panRecognizer.velocity(in: self)
@@ -374,7 +380,85 @@ import DeveloperToolsSupport
     private func _rebaseDrag() {
         let o = contentOffset, lo = _minOffset, hi = _maxOffset
         _dragStartRaw = CGPoint(x: Self._unband(o.x, lo.x, hi.x, bounds.width), y: Self._unband(o.y, lo.y, hi.y, bounds.height))
+        // A stretch that's still there is caught where it is, unless the content has left that edge since.
+        func isAtEdge(_ o: CGFloat, _ lo: CGFloat, _ hi: CGFloat, _ distance: CGFloat) -> Bool { distance < 0 ? o <= lo + 0.01 : o >= hi - 0.01 }
+        if isAtEdge(o.x, lo.x, hi.x, _stretchX.distance) { _dragStartRaw.x += _stretchX.distance * bounds.width }
+        if isAtEdge(o.y, lo.y, hi.y, _stretchY.distance) { _dragStartRaw.y += _stretchY.distance * bounds.height }
         _dragBaseline = _panRecognizer.translation(in: self)
+    }
+
+    // MARK: Stretching
+
+    private var _stretchX = _EdgeStretch()
+    private var _stretchY = _EdgeStretch()
+    /// The stretch at the edges, for tests: negative at the left and top.
+    var _stretch: CGPoint { CGPoint(x: _stretchX.distance, y: _stretchY.distance) }
+
+    /// Whether the content stretches past an edge, in themes where it does, instead of moving. With a refresh control it moves
+    /// at the top, as that's what shows the control.
+    private func _stretches(vertical: Bool, atStart: Bool) -> Bool {
+        guard vertical ? bouncesVertically : bouncesHorizontally, !(vertical && atStart && _refreshControl != nil) else { return false }
+        return traitCollection.theme._motion(\.overscroll) == .stretch
+    }
+
+    /// Whether the content moves past an edge.
+    private func _bounces(vertical: Bool, atStart: Bool) -> Bool {
+        (vertical ? bouncesVertically : bouncesHorizontally) && !_stretches(vertical: vertical, atStart: atStart)
+    }
+
+    /// Stretches the content as far as a drag to `raw` is past an edge.
+    private func _pullStretch(_ raw: CGPoint) {
+        func distance(_ raw: CGFloat, _ lo: CGFloat, _ hi: CGFloat, _ size: CGFloat, vertical: Bool) -> CGFloat {
+            guard size > 0, raw < lo || raw > hi, _stretches(vertical: vertical, atStart: raw < lo), !traitCollection.theme._reducesMotion else { return 0 }
+            return (raw - (raw < lo ? lo : hi)) / size
+        }
+        let lo = _minOffset, hi = _maxOffset
+        let x = _movesX ? distance(raw.x, lo.x, hi.x, bounds.width, vertical: false) : 0
+        let y = _movesY ? distance(raw.y, lo.y, hi.y, bounds.height, vertical: true) : 0
+        guard x != 0 || y != 0 || _stretchX.isActive || _stretchY.isActive else { return }
+        _stretchX.pull(to: x)
+        _stretchY.pull(to: y)
+        _applyStretch()
+    }
+
+    /// Ends a spring (paging, or a target the app chose) that would take the content past an edge where it stretches.
+    private func _stopAtStretchingEdge(_ axis: inout _AxisMotion, _ o: inout CGFloat, from: CGFloat, _ lo: CGFloat, _ hi: CGFloat, vertical: Bool) {
+        guard o < lo || o > hi, lo...hi ~= from, _stretches(vertical: vertical, atStart: o < lo) else { return }
+        o = min(max(o, lo), hi)
+        let velocity = axis.velocity
+        axis = _AxisMotion()
+        axis.edgeVelocity = velocity
+    }
+
+    /// A fling that reached an edge stretches the content with the speed it had.
+    private func _absorb(_ axis: inout _AxisMotion, vertical: Bool) {
+        let velocity = axis.edgeVelocity
+        guard velocity != 0 else { return }
+        axis.edgeVelocity = 0
+        guard _stretches(vertical: vertical, atStart: velocity < 0), !traitCollection.theme._reducesMotion else { return }
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        if vertical { _stretchY.absorb(velocity, scale: scale) } else { _stretchX.absorb(velocity, scale: scale) }
+    }
+
+    private func _stepStretch(_ dt: CGFloat) {
+        guard !_isDragging, _stretchX.isActive || _stretchY.isActive else { return }
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        _stretchX.step(dt, size: bounds.width * scale)
+        _stretchY.step(dt, size: bounds.height * scale)
+        _applyStretch()
+    }
+
+    /// Scales everything in the scroll view from the edge, which touches and `convert` follow.
+    private func _applyStretch() {
+        func axis(_ stretch: _EdgeStretch, _ size: CGFloat, _ anchor: CGFloat) -> (scale: CGFloat, shift: CGFloat) {
+            let edge = ((stretch.distance < 0 ? 0 : 1) - anchor) * size
+            return (1 + stretch.intensity, -edge * stretch.intensity)
+        }
+        let x = axis(_stretchX, bounds.width, layer.anchorPoint.x), y = axis(_stretchY, bounds.height, layer.anchorPoint.y)
+        UIView.performWithoutAnimation {
+            layer.sublayerTransform = x.scale == 1 && y.scale == 1 ? CATransform3DIdentity
+                : CATransform3DMakeAffineTransform(CGAffineTransform(a: x.scale, b: 0, c: 0, d: y.scale, tx: x.shift, ty: y.shift))
+        }
     }
 
     /// iOS's rubber band: past an edge, content follows the finger by `(1 - 1 / (x * 0.55 / d + 1)) * d`.
@@ -405,8 +489,8 @@ import DeveloperToolsSupport
     private func _rubberBanded(_ raw: CGPoint) -> CGPoint {
         var o = contentOffset
         let lo = _minOffset, hi = _maxOffset
-        if _movesX { o.x = Self._band(raw.x, lo.x, hi.x, bounds.width, bounces: bouncesHorizontally) }
-        if _movesY { o.y = Self._band(raw.y, lo.y, hi.y, bounds.height, bounces: bouncesVertically) }
+        if _movesX { o.x = Self._band(raw.x, lo.x, hi.x, bounds.width, bounces: _bounces(vertical: false, atStart: raw.x < lo.x)) }
+        if _movesY { o.y = Self._band(raw.y, lo.y, hi.y, bounds.height, bounces: _bounces(vertical: true, atStart: raw.y < lo.y)) }
         return o
     }
 
@@ -426,8 +510,10 @@ import DeveloperToolsSupport
         let k = _decelerationExponent
         // Where the content would come to rest, within the scrollable range.
         var proposed = o
-        if _movesX { proposed.x = min(max(o.x - v.x / k, lo.x), hi.x) }
-        if _movesY { proposed.y = min(max(o.y - v.y / k, lo.y), hi.y) }
+        let isSpline = !_hasOwnDecelerationRate && traitCollection.theme._motion(\.fling) == .spline
+        func travel(_ v: CGFloat) -> CGFloat { isSpline ? _SplineFling(velocity: v).distance : -v / k }
+        if _movesX { proposed.x = min(max(o.x + travel(v.x), lo.x), hi.x) }
+        if _movesY { proposed.y = min(max(o.y + travel(v.y), lo.y), hi.y) }
         if isPagingEnabled { proposed = _pageTarget(offset: o, velocity: v) }
         var target = proposed
         withUnsafeMutablePointer(to: &target) { pointer in
@@ -439,6 +525,10 @@ import DeveloperToolsSupport
                                                  range: lo.x...hi.x, paging: isPagingEnabled) : _AxisMotion()
         _axisY = _movesY ? _AxisMotion.afterDrag(position: o.y, velocity: v.y, target: explicit ? target.y : nil,
                                                  range: lo.y...hi.y, paging: isPagingEnabled) : _AxisMotion()
+        if isSpline {
+            if lo.x...hi.x ~= o.x { _axisX.followSpline() }
+            if lo.y...hi.y ~= o.y { _axisY.followSpline() }
+        }
         if _axisX.isActive || _axisY.isActive { _motion = .deceleration }
         let willDecelerate = _motion == .deceleration
         _isTracking = false
@@ -452,6 +542,7 @@ import DeveloperToolsSupport
         } else if _motion == .none {
             _scheduleIndicatorHide()
         }
+        if _stretchX.isActive || _stretchY.isActive { _startTicking() }
     }
 
     /// The page to settle on: the next one in the fling's direction, else the nearest, at most one page
@@ -584,6 +675,7 @@ import DeveloperToolsSupport
 
     private var _isBusy: Bool {
         _axisX.isActive || _axisY.isActive || _scrollAnimation != nil || _zoomAnimation != nil || _indicatorHide != nil
+            || !_isDragging && (_stretchX.isActive || _stretchY.isActive)
     }
 
     /// Advances the physics and animations to `time` (the display link's frame time; tests pass their own).
@@ -608,12 +700,17 @@ import DeveloperToolsSupport
         if _axisX.isActive || _axisY.isActive {
             var o = contentOffset
             let lo = _minOffset, hi = _maxOffset, k = _decelerationExponent
-            _axisX.step(&o.x, dt: dt, range: lo.x...hi.x, bounces: bouncesHorizontally, exponent: k)
-            _axisY.step(&o.y, dt: dt, range: lo.y...hi.y, bounces: bouncesVertically, exponent: k)
+            _axisX.step(&o.x, dt: dt, range: lo.x...hi.x, bounces: _bounces(vertical: false, atStart: o.x < lo.x || o.x <= hi.x && _axisX.velocity < 0), exponent: k)
+            _axisY.step(&o.y, dt: dt, range: lo.y...hi.y, bounces: _bounces(vertical: true, atStart: o.y < lo.y || o.y <= hi.y && _axisY.velocity < 0), exponent: k)
+            _stopAtStretchingEdge(&_axisX, &o.x, from: contentOffset.x, lo.x, hi.x, vertical: false)
+            _stopAtStretchingEdge(&_axisY, &o.y, from: contentOffset.y, lo.y, hi.y, vertical: true)
+            _absorb(&_axisX, vertical: false)
+            _absorb(&_axisY, vertical: true)
             if o != contentOffset { contentOffset = o }
             if !_axisX.isActive && !_axisY.isActive { _finishAxisMotion() }
         }
 
+        _stepStretch(dt)
         if _zoomAnimation != nil { _stepZoomAnimation(dt: CFTimeInterval(dt)) }
         _stepIndicatorFade(dt: CFTimeInterval(dt))
 
@@ -1045,7 +1142,7 @@ import DeveloperToolsSupport
 // MARK: - Physics
 
 /// One axis of the motion after a drag: exponential deceleration (iOS's `decelerationRate` per
-/// millisecond), a critically damped spring (bouncing back at an edge, paging), or an exponential
+/// millisecond) or Android's, a critically damped spring (bouncing back at an edge, paging), or an exponential
 /// approach to a target the delegate chose. Each step is integrated exactly over `dt`.
 struct _AxisMotion {
     enum Mode {
@@ -1053,6 +1150,7 @@ struct _AxisMotion {
         case decelerate
         case spring(target: CGFloat, omega: CGFloat)
         case approach(target: CGFloat, exponent: CGFloat)
+        case fling(_SplineFling)
     }
 
     var mode: Mode = .none
@@ -1060,6 +1158,8 @@ struct _AxisMotion {
     var velocity: CGFloat = 0
     /// Set when deceleration ran out of speed within range (rather than reaching a target).
     var restedFreely = false
+    /// The speed at which it stopped at an edge that doesn't bounce.
+    var edgeVelocity: CGFloat = 0
 
     /// The bounce back from an edge: about half a second to settle.
     static let bounceOmega: CGFloat = 14
@@ -1096,6 +1196,11 @@ struct _AxisMotion {
             vel = (vel > 0 ? 1 : -1) * min(abs(vel), pagingOmega * abs(d))
         }
         return _AxisMotion(mode: .spring(target: t, omega: pagingOmega), velocity: vel)
+    }
+
+    /// Slows down as Android does, if it would slow down freely.
+    mutating func followSpline() {
+        if case .decelerate = mode { mode = .fling(_SplineFling(velocity: velocity)) }
     }
 
     /// Decelerates for `t` seconds: v(t) = v·e^(k·t), so x moves by v·(e^(k·t) − 1)/k.
@@ -1144,12 +1249,24 @@ struct _AxisMotion {
                     advance(&x, by: t, exponent: k)
                     x = edge
                     remaining -= t
-                    if bounces { mode = .spring(target: edge, omega: Self.bounceOmega) } else { velocity = 0; mode = .none; return }
+                    if bounces { mode = .spring(target: edge, omega: Self.bounceOmega) } else { edgeVelocity = velocity; velocity = 0; mode = .none; return }
                     continue
                 }
                 advance(&x, by: remaining, exponent: k)
                 remaining = 0
                 if abs(velocity) < Self.stopVelocity { velocity = 0; mode = .none; restedFreely = true }
+            case .fling(var fling):
+                let edge = velocity > 0 ? range.upperBound : range.lowerBound
+                x += fling.advance(remaining)
+                remaining = 0
+                if velocity > 0 ? x > edge : x < edge {
+                    x = edge
+                    if bounces { mode = .spring(target: edge, omega: Self.bounceOmega) } else { edgeVelocity = velocity; velocity = 0; mode = .none }
+                    return
+                }
+                velocity = fling.velocity
+                mode = .fling(fling)
+                if fling.isDone { velocity = 0; mode = .none; restedFreely = true }
             case .spring(let target, let omega):
                 let e0 = x - target, v0 = velocity
                 let c = v0 + omega * e0

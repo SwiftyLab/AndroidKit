@@ -9,6 +9,9 @@
 # classes.dex. Nothing is shrunk or obfuscated.
 # Notices: THIRD_PARTY_NOTICES.txt goes in as assets/AndroidKit/THIRD_PARTY_NOTICES.txt, as the licences of the
 # libraries in the APK ask.
+# Theme: THEME (a theme's name) or THEME_FILE (a JSON file) goes in as assets/AndroidKit/theme.json, which UIKit reads
+# at launch. See theme-asset.sh. With Material, and no colors of the file's own, the window has the device's surface
+# color until UIKit draws, on Android 14 and later, which has it as a resource. Otherwise it's white or black.
 # EXTRA_LIBS: more .so files to package (space-separated), e.g. the Vulkan validation layer. DEBUGGABLE=1
 # marks the app debuggable, which Android wants before it loads layers from the APK.
 # TARGET_SDK defaults to 35, where Android draws apps edge to edge: UIKit keeps content out from under the
@@ -34,12 +37,27 @@ fi
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 root=$(cd "$(dirname "$0")/.." && pwd)
-mkdir -p "$stage/notices/AndroidKit"
-cp "$root/THIRD_PARTY_NOTICES.txt" "$stage/notices/AndroidKit/"
-asset_args=(-A "$stage/notices")
+mkdir -p "$stage/assets/AndroidKit"
+cp "$root/THIRD_PARTY_NOTICES.txt" "$stage/assets/AndroidKit/"
+bash "$root/Scripts/theme-asset.sh" "$stage/assets/AndroidKit/theme.json"
+asset_args=(-A "$stage/assets")
 [ "$assets" != "-" ] && [ -d "$assets" ] && asset_args+=(-A "$assets")
+theme_res=
+# Without a theme of its own the app has the default one, Material.
+if [ ! -s "$stage/assets/AndroidKit/theme.json" ] || python3 -c '
+import json, sys
+theme = json.load(open(sys.argv[1], encoding="utf-8"))
+sys.exit(not (str(theme.get("base", "material")).lower() == "material" and not {"seed", "colors"} & theme.keys()))
+' "$stage/assets/AndroidKit/theme.json"; then
+  theme_res="$stage/theme-res"
+  for mode in light dark; do
+    values="$theme_res/values$([ "$mode" = dark ] && echo -night || true)-v34"
+    mkdir -p "$values"
+    echo "<resources><color name=\"uikit_window_background\">@android:color/system_surface_$mode</color></resources>" > "$values/colors.xml"
+  done
+fi
 res_args=()
-for res in "$root/Android/res" ${RES:+"$RES"}; do
+for res in "$root/Android/res" ${theme_res:+"$theme_res"} ${RES:+"$RES"}; do
   zip="$stage/res-$(echo "$res" | shasum | cut -c1-8).zip"
   "$tools/aapt2" compile --dir "$res" -o "$zip"
   res_args+=(-R "$zip")

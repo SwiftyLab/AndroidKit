@@ -252,7 +252,11 @@ extension UIWindowScene.GeometryPreferences {
     /// The top view controller's preference (through `childForStatusBarStyle`), else dark content in light
     /// mode and light content in dark mode.
     open var statusBarStyle: UIStatusBarStyle {
-        let window = _scene?.keyWindow ?? _scene?.windows.first
+        // An app that makes its windows without a scene has them in none.
+        Self._style(in: _scene?.keyWindow ?? _scene?.windows.first ?? _SystemBars.window)
+    }
+
+    static func _style(in window: UIWindow?) -> UIStatusBarStyle {
         // The root, or the presented controller that covers the screen or captures the status bar.
         var top = _SystemBars.appearanceController(in: window)
         // Containers hand the choice to the child they show (a navigation controller's top, a tab's).

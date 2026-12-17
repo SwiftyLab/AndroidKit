@@ -139,7 +139,7 @@ final class _TextSelectionHighlightView: UIView, UITextSelectionHighlightView {
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        ctx.setFillColor(_TextEditing.selectionColor(tintColor).cgColor)
+        ctx.setFillColor(_TextEditing.selectionColor(tintColor, traits: traitCollection).cgColor)
         for r in selectionRects where !r.rect.isEmpty { ctx.fill(r.rect) }
     }
 }

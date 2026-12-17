@@ -13,8 +13,8 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-/// A navigation bar, drawn with iOS's metrics: a 44-point row (32 in compact height) with the back button,
-/// the bar button items and the title, an optional prompt row above it, and under it the large title and the
+/// A navigation bar in the theme's measurements (`UITheme.Controls.NavigationBar`), which are iOS's or those of
+/// Material's top app bar: a row (44 points high on iOS, 32 in compact height) with the back button, the bar button items and the title, an optional prompt row above it, and under it the large title and the
 /// search bar, which a navigation controller collapses as its content scrolls.
 ///
 /// A navigation controller's bar extends its background up behind the status bar, as on iOS; its frame is
@@ -334,7 +334,7 @@ import DeveloperToolsSupport
 
     /// The appearance the bar shows now, as iOS picks it: the top item's over the bar's, compact ones in
     /// compact height, and at the scroll edge the scroll edge appearance, which by default is the standard
-    /// one with a transparent background (as since iOS 15). An opaque bar stays opaque.
+    /// one with a transparent background (as since iOS 15), unless the theme keeps it. An opaque bar stays opaque.
     func _resolvedAppearance() -> UINavigationBarAppearance {
         let item = topItem
         var standard = item?.standardAppearance ?? _standardAppearance
@@ -342,7 +342,7 @@ import DeveloperToolsSupport
         guard _atScrollEdge else { return standard }
         if _isCompact, let edge = item?.compactScrollEdgeAppearance ?? compactScrollEdgeAppearance { return edge }
         if let edge = item?.scrollEdgeAppearance ?? scrollEdgeAppearance { return edge }
-        if !isTranslucent { return standard }
+        if !isTranslucent || !_style.background.isClearAtScrollEdge { return standard }
         let transparent: UINavigationBarAppearance = standard.copy()
         transparent.configureWithTransparentBackground()
         return transparent
@@ -376,7 +376,7 @@ import DeveloperToolsSupport
         return same(a.titleTextAttributes, b.titleTextAttributes) && same(a.largeTitleTextAttributes, b.largeTitleTextAttributes)
             && same(a.buttonAppearance.normal.titleTextAttributes, b.buttonAppearance.normal.titleTextAttributes)
             && same(a.prominentButtonAppearance.normal.titleTextAttributes, b.prominentButtonAppearance.normal.titleTextAttributes)
-            && a.backIndicatorImage === b.backIndicatorImage && a.titlePositionAdjustment == b.titlePositionAdjustment
+            && a._hasCustomBackIndicator == b._hasCustomBackIndicator && a.backIndicatorImage === b.backIndicatorImage && a.titlePositionAdjustment == b.titlePositionAdjustment
     }
 
     // MARK: Geometry
@@ -403,12 +403,11 @@ import DeveloperToolsSupport
     var _geometry: _Geometry? { didSet { if _geometry != oldValue { setNeedsLayout() } } }
 
     static let _promptHeight: CGFloat = 30
-    static let _largeTitleHeight: CGFloat = 52
-    static let _largeSubtitleHeight: CGFloat = 20
-    static let _searchHeight: CGFloat = 52
+    var _style: UITheme.Controls.NavigationBar { traitCollection.theme._control(\.navigationBar) }
+    var _searchHeight: CGFloat { _style.searchHeight }
 
-    /// The row's height: 44 points, or 32 in compact height on a phone.
-    var _rowHeight: CGFloat { _isCompact && traitCollection.userInterfaceIdiom != .pad ? 32 : 44 }
+    /// The row's height, which is smaller in compact height on a phone.
+    var _rowHeight: CGFloat { _isCompact && traitCollection.userInterfaceIdiom != .pad ? _style.compactHeight : _style.height }
 
     /// Whether `item` shows a large title in this bar, given the items below it.
     func _wantsLargeTitle(for item: UINavigationItem?, below: [UINavigationItem]) -> Bool {
@@ -427,7 +426,8 @@ import DeveloperToolsSupport
     /// The full height of the large title area for `item`.
     func _largeTitleAreaHeight(for item: UINavigationItem?, below: [UINavigationItem]) -> CGFloat {
         guard let item, _wantsLargeTitle(for: item, below: below) else { return 0 }
-        return Self._largeTitleHeight + (item._displayLargeSubtitle != nil || item.largeSubtitleView != nil ? Self._largeSubtitleHeight : 0)
+        let style = _style
+        return style.largeTitleHeight + (item._displayLargeSubtitle != nil || item.largeSubtitleView != nil ? style.largeSubtitleHeight : 0)
     }
 
     /// The geometry of a bar laid out on its own, from its bounds.
@@ -492,12 +492,16 @@ import DeveloperToolsSupport
         _rebuild(keepingOutgoing: _outgoing != nil)
     }
 
+    /// The theme the top item's views were made in. The window the bar moves to can have another.
+    private var _builtTheme: UITheme?
+
     /// Recreates the top item's views. With `keepingOutgoing`, the outgoing views (in a transition) stay.
     func _rebuild(keepingOutgoing: Bool = false) {
         if !keepingOutgoing, let outgoing = _outgoing {
             outgoing.remove(keeping: nil)
             _outgoing = nil
         }
+        _builtTheme = traitCollection.theme
         let old = _content
         _content = nil
         let appearance = _appliedAppearance ?? _resolvedAppearance()
@@ -557,13 +561,15 @@ import DeveloperToolsSupport
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         _applyAppearance(animated: false)
-        _rebuild()
+        // Another theme or text size can change the bar's height.
+        _contentChanged()
     }
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { _applyAppearance(animated: false) }
-        if window != nil, _BarItemAppearance.isUsed { _rebuild() }
+        guard window != nil else { return }
+        _applyAppearance(animated: false)
+        if _builtTheme != traitCollection.theme { _contentChanged() } else if _BarItemAppearance.isUsed { _rebuild() }
     }
 
     /// A right-to-left bar mirrors its row: the back button and left items start at the right edge.
@@ -619,15 +625,18 @@ import DeveloperToolsSupport
     private lazy var largeSubtitleWidth = (largeSubtitleLabel?.intrinsicContentSize.width ?? 0).rounded(.up)
 
     private weak var host: UINavigationBar?
+    private let style: UITheme.Controls.NavigationBar
 
     init(item: UINavigationItem, backItem: UINavigationItem?, bar: UINavigationBar, appearance: UINavigationBarAppearance,
          largeTitle: Bool, dark: Bool, largeTitleClip: UIView, searchClip: UIView) {
         self.item = item
         host = bar
         showsLargeTitle = largeTitle
+        let style = bar._style
+        self.style = style
 
         // Title
-        var titleAttributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold),
+        var titleAttributes: [NSAttributedString.Key: Any] = [.font: style.title._font,
                                                               .foregroundColor: UIColor.label]
         titleAttributes.merge(appearance.titleTextAttributes) { _, new in new }
         titleLabel.attributedText = NSAttributedString(string: item._displayTitle ?? "", attributes: titleAttributes)
@@ -647,7 +656,7 @@ import DeveloperToolsSupport
             bar.addSubview(sv)
         } else if let subtitle = item._displaySubtitle, item.titleView == nil {
             let label = UILabel()
-            var attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: UIColor.secondaryLabel]
+            var attributes: [NSAttributedString.Key: Any] = [.font: style.subtitle._font, .foregroundColor: UIColor.secondaryLabel]
             attributes.merge(appearance.subtitleTextAttributes) { _, new in new }
             label.attributedText = NSAttributedString(string: subtitle, attributes: attributes)
             label.textAlignment = .center
@@ -657,7 +666,7 @@ import DeveloperToolsSupport
         }
 
         // Large title
-        var largeAttributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 34, weight: .bold),
+        var largeAttributes: [NSAttributedString.Key: Any] = [.font: style.largeTitle._font,
                                                               .foregroundColor: UIColor.label]
         largeAttributes.merge(appearance.largeTitleTextAttributes) { _, new in new }
         largeTitleLabel.attributedText = NSAttributedString(string: item._displayLargeTitle ?? "", attributes: largeAttributes)
@@ -671,7 +680,7 @@ import DeveloperToolsSupport
                 largeTitleClip.addSubview(v)
             } else if let subtitle = item._displayLargeSubtitle {
                 let label = UILabel()
-                var attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.secondaryLabel]
+                var attributes: [NSAttributedString.Key: Any] = [.font: style.largeSubtitle._font, .foregroundColor: UIColor.secondaryLabel]
                 attributes.merge(appearance.largeSubtitleTextAttributes) { _, new in new }
                 label.attributedText = NSAttributedString(string: subtitle, attributes: attributes)
                 largeSubtitleLabel = label
@@ -692,17 +701,21 @@ import DeveloperToolsSupport
             default: full = explicit ?? back._displayTitle.flatMap { $0.isEmpty ? nil : $0 } ?? "Back"
             }
             // iOS shortens a back title that doesn't fit to "Back", then to the chevron alone.
-            backTitles = [full, full == nil || full == "Back" || back.backButtonDisplayMode == .generic ? nil : "Back", nil]
+            // Themes whose back button is an image alone still show a title that the app sets.
+            let shown = style.showsBackTitle || explicit != nil ? full : nil
+            backTitles = [shown, shown == nil || shown == "Back" || back.backButtonDisplayMode == .generic ? nil : "Back", nil]
             backTitles = backTitles.enumerated().filter { $0.offset == 0 || $0.element != backTitles[$0.offset - 1] }.map(\.element)
-            if let t = full, t.isEmpty { backTitles = [nil] }
-            var backAttributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 17)]
+            if let t = shown, t.isEmpty { backTitles = [nil] }
+            var backAttributes: [NSAttributedString.Key: Any] = [.font: style.buttons.title._font]
             backAttributes.merge(appearance.backButtonAppearance._titleAttributes(for: .normal)) { _, new in new }
             // A back button is a bar button item too, for its class's appearance proxies.
             let backItem = back.backBarButtonItem ?? UIBarButtonItem()
             backAttributes.merge(backItem._appearanceTitleAttributes(for: .normal, in: bar)) { _, new in new }
             if let own = back.backBarButtonItem?.titleTextAttributes(for: .normal) { backAttributes.merge(own) { _, new in new } }
             button._titleAttributes = backAttributes
-            button._indicator = appearance.backIndicatorImage
+            button._indicator = appearance._hasCustomBackIndicator ? appearance.backIndicatorImage : _BarGlyphs.backIndicator(style.backIndicator)
+            button._icon = style.leadingIcon
+            button._padding = style.backPadding
             if let tint = backItem.tintColor ?? backItem._appearanceValue(in: bar, { (proxy: UIBarButtonItem) in proxy.tintColor }) { button.tintColor = tint }
             button._titleAdjustment = backItem._shownBackButtonTitleAdjustment(in: bar) ?? appearance.backButtonAppearance.normal.titlePositionAdjustment
             for state in [UIControl.State.normal, .highlighted, .disabled] {
@@ -720,7 +733,7 @@ import DeveloperToolsSupport
         }
 
         // Bar button items
-        func views(_ items: [UIBarButtonItem]) -> [(UIView?, CGFloat)] {
+        func views(_ items: [UIBarButtonItem], icon: UITheme.StyleColor) -> [(UIView?, CGFloat)] {
             // Hidden items stay hosted, so showing one again rebuilds the bar.
             for barItem in items {
                 self.items.append(barItem)
@@ -729,13 +742,13 @@ import DeveloperToolsSupport
             return items.filter { !$0.isHidden }.map { barItem in
                 if barItem._isSpace { return (nil, barItem._isFixedSpace ? barItem.width : 0) }
                 let buttonAppearance = barItem.style == .prominent ? appearance.prominentButtonAppearance : appearance.buttonAppearance
-                let v = barItem._makeView(appearance: buttonAppearance, dark: dark)
+                let v = barItem._makeView(appearance: buttonAppearance, dark: dark, traits: bar.traitCollection, icon: icon)
                 bar.addSubview(v)
                 return (v, 0)
             }
         }
-        leftViews = views(leading)
-        rightViews = views(item._trailingItems)
+        leftViews = views(leading, icon: style.leadingIcon)
+        rightViews = views(item._trailingItems, icon: style.buttons.icon)
 
         // Search
         if let controller = item.searchController {
@@ -788,7 +801,7 @@ import DeveloperToolsSupport
         mirrored = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
         var safe = bar.safeAreaInsets
         if mirrored { swap(&safe.left, &safe.right) }
-        let margin = _BarLayout.margin(width: width)
+        let margin = _BarLayout.margin(width: width, style.buttons), itemSpacing = style.buttons.spacing
         // While search hides the row, its views hide (and come back as they were).
         if rowHidden && hiddenForSearch == nil {
             let row = allViews.filter { $0.superview === bar && !$0.isHidden }
@@ -802,38 +815,43 @@ import DeveloperToolsSupport
         // The title's natural width decides how much room the back button has.
         let titleSize: CGSize = titleView.map { _BarLayout.fittingSize(of: $0, height: rowHeight) }
             ?? CGSize(width: max(titleWidth, subtitleWidth), height: rowHeight)
-        let leading = item.style != .navigator || item.titleAlignment == .leading
+        let leading: Bool
+        switch item.titleAlignment {
+        case .leading: leading = true
+        case .center: leading = item.style != .navigator
+        default: leading = item.style != .navigator || style.titleAlignment == .leading && titleView == nil
+        }
 
         // Right items, from the trailing edge.
         var right = width - safe.right - margin
         for (v, space) in rightViews {
             if let v {
-                right = _BarLayout.place(v, at: right, leftwards: true, y: rowY, height: rowHeight) - _BarLayout.itemSpacing
+                right = _BarLayout.place(v, at: right, leftwards: true, y: rowY, height: rowHeight) - itemSpacing
             } else {
                 right -= space
             }
         }
-        if rightViews.contains(where: { $0.0 != nil }) { right += _BarLayout.itemSpacing }
+        if rightViews.contains(where: { $0.0 != nil }) { right += itemSpacing }
 
         // Back button, then left items.
         var left = safe.left + margin
         if let back = backButton {
-            let x = safe.left + 8
+            let x = safe.left + style.backMargin
             let room = leading ? width / 2 : (width - titleSize.width) / 2 - x - 6
             var chosen = backTitles.last ?? nil
             for t in backTitles where back._width(for: t) <= room { chosen = t; break }
             back._setTitle(chosen)
             back.frame = CGRect(x: x, y: rowY, width: back._width(for: chosen), height: rowHeight)
-            left = back.frame.maxX + (leftViews.isEmpty ? 6 : 8)
+            left = back.frame.maxX + (leftViews.isEmpty ? style.backSpacing - 8 : itemSpacing / 2)
         }
         for (v, space) in leftViews {
             if let v {
-                left = _BarLayout.place(v, at: left, leftwards: false, y: rowY, height: rowHeight) + _BarLayout.itemSpacing
+                left = _BarLayout.place(v, at: left, leftwards: false, y: rowY, height: rowHeight) + itemSpacing
             } else {
                 left += space
             }
         }
-        if leftViews.contains(where: { $0.0 != nil }) { left -= _BarLayout.itemSpacing - 8 }
+        if leftViews.contains(where: { $0.0 != nil }) { left -= itemSpacing - 8 }
         if backButton == nil && leftViews.isEmpty { left = safe.left + margin }
 
         // Title: centered in the bar unless that overlaps the items, then in the room between them.
@@ -853,12 +871,13 @@ import DeveloperToolsSupport
                 let lw = min(natural, w)
                 return CGRect(x: leading ? x : x + (w - lw) / 2, y: y, width: lw, height: height)
             }
+            let textTop = y + rowHeight / 2 - ((style.titleLineHeight + 16) / 2).rounded(.up)
             if let sub = subtitleLabel {
-                titleLabel.frame = line(titleWidth, y: y + rowHeight / 2 - 19, height: 21)
-                sub.frame = line(subtitleWidth, y: y + rowHeight / 2 + 2, height: 16)
+                titleLabel.frame = line(titleWidth, y: textTop, height: style.titleLineHeight)
+                sub.frame = line(subtitleWidth, y: textTop + style.titleLineHeight, height: 16)
             } else if let sv = subtitleView {
                 let s = _BarLayout.fittingSize(of: sv, height: 20)
-                titleLabel.frame = line(titleWidth, y: y + rowHeight / 2 - 19, height: 21)
+                titleLabel.frame = line(titleWidth, y: textTop, height: style.titleLineHeight)
                 sv.frame = CGRect(x: x + (w - s.width) / 2, y: titleLabel.frame.maxY, width: s.width, height: s.height)
             } else {
                 titleLabel.frame = line(titleWidth, y: y, height: rowHeight)
@@ -871,13 +890,13 @@ import DeveloperToolsSupport
 
         // Large title: bottom-aligned in its area, sliding up as the area collapses.
         if showsLargeTitle {
-            let subtitleHeight = largeFull > UINavigationBar._largeTitleHeight ? UINavigationBar._largeSubtitleHeight : 0
+            let subtitleHeight: CGFloat = largeFull > style.largeTitleHeight ? 20 : 0
             let top = large - largeFull
             let available = max(0, width - safe.left - safe.right - 2 * margin)
-            largeTitleLabel.frame = CGRect(x: safe.left + margin + titleOffset, y: top + 1,
-                                           width: min(largeTitleWidth, available), height: 41)
+            largeTitleLabel.frame = CGRect(x: safe.left + margin + titleOffset, y: top + style.largeTitleTop,
+                                           width: min(largeTitleWidth, available), height: style.largeTitleLineHeight)
             if let label = largeSubtitleLabel ?? largeSubtitleView {
-                label.frame = CGRect(x: largeTitleLabel.frame.minX, y: largeTitleLabel.frame.maxY - 2,
+                label.frame = CGRect(x: largeTitleLabel.frame.minX, y: top + style.largeSubtitleTop,
                                      width: largeSubtitleLabel != nil ? min(largeSubtitleWidth, available) : available,
                                      height: subtitleHeight)
             }
@@ -911,7 +930,7 @@ import DeveloperToolsSupport
     }
 }
 
-/// The back button: the back indicator (iOS's chevron) and the previous item's title.
+/// The back button: the back indicator (iOS's chevron or Material's arrow) and, where the theme or the app has one, a title.
 final class _BackButton: UIButton {
     var _indicator: UIImage = _BarGlyphs.backChevron { didSet { widths = [:] } }
     var _titleAttributes: [NSAttributedString.Key: Any] = [:] { didSet { widths = [:] } }
@@ -925,6 +944,10 @@ final class _BackButton: UIButton {
     private let indicatorView = UIImageView()
     private let label = UILabel()
     private static let gap: CGFloat = 6
+    /// Around the content. Without any, the chevron begins at the button's edge.
+    var _padding: CGFloat = 0 { didSet { widths = [:] } }
+    /// The color where the app sets no tint.
+    var _icon = UITheme.StyleColor.tint
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -946,11 +969,12 @@ final class _BackButton: UIButton {
     /// The button's width with `title`.
     func _width(for title: String?) -> CGFloat {
         let indicator = _indicator.size.width
-        guard let title else { return indicator + 8 }
+        let slack = _padding > 0 ? 2 * _padding : title == nil ? 8 : 4
+        guard let title else { return indicator + slack }
         if let known = widths[title] { return known }
         let text = NSAttributedString(string: title, attributes: _titleAttributes).size().width.rounded(.up)
-        widths[title] = indicator + Self.gap + text + 4
-        return indicator + Self.gap + text + 4
+        widths[title] = indicator + Self.gap + text + slack
+        return indicator + Self.gap + text + slack
     }
 
     override func layoutSubviews() {
@@ -958,18 +982,31 @@ final class _BackButton: UIButton {
         let size = _indicator.size
         // By bounds and center: mirrored, the chevron is flipped by its transform.
         indicatorView.bounds = CGRect(origin: .zero, size: size)
-        indicatorView.center = CGPoint(x: _isMirrored ? bounds.width - size.width / 2 : size.width / 2, y: bounds.height / 2)
+        indicatorView.center = CGPoint(x: _isMirrored ? bounds.width - _padding - size.width / 2 : _padding + size.width / 2, y: bounds.height / 2)
         indicatorView.transform = _isMirrored ? CGAffineTransform(scaleX: -1, y: 1) : .identity
-        let labelWidth = max(0, bounds.width - size.width - Self.gap)
-        // The button is 4 points wider than its content; mirrored, that slack is on the left of the title.
-        let slack = _isMirrored ? min(4, labelWidth) : 0
-        label.frame = CGRect(x: (_isMirrored ? slack : size.width + Self.gap) + _titleAdjustment.horizontal, y: _titleAdjustment.vertical, width: labelWidth - slack, height: bounds.height)
-        let color = isEnabled ? tintColor : UIColor.tertiaryLabel
+        let labelWidth = max(0, bounds.width - 2 * _padding - size.width - Self.gap)
+        // Without padding the button is 4 points wider than its content; mirrored, that slack is on the left of the title.
+        let slack = _isMirrored && _padding == 0 ? min(4, labelWidth) : 0
+        label.frame = CGRect(x: _padding + (_isMirrored ? slack : size.width + Self.gap) + _titleAdjustment.horizontal, y: _titleAdjustment.vertical, width: labelWidth - slack, height: bounds.height)
+        let color = isEnabled ? _color : UIColor.tertiaryLabel
         indicatorView.tintColor = color
         if _titleAttributes[.foregroundColor] == nil { label.textColor = color }
-        let alpha: CGFloat = isHighlighted ? 0.2 : 1
+        var layerFrame = bounds.insetBy(dx: -6, dy: 2) // past the chevron, which begins at the button's edge
+        if _padding > 0 {
+            let height = min(bounds.height, traitCollection.theme._control(\.button).medium.height)
+            layerFrame = bounds.insetBy(dx: _title == nil ? (bounds.width - height) / 2 : 0, dy: (bounds.height - height) / 2)
+        }
+        _stateLayer?.layout(layerFrame, cornerRadius: min(layerFrame.width, layerFrame.height) / 2)
+        let alpha = _pressedContentAlpha
         indicatorView.alpha = alpha
         label.alpha = alpha
+    }
+
+    private var _color: UIColor? { _icon != .tint && tintColor === UIColor.tintColor ? _icon.resolved(with: traitCollection) : tintColor }
+
+    /// The state layer's color too.
+    override func _defaultTitleColor(for state: UIControl.State) -> UIColor? {
+        state.contains(.disabled) ? super._defaultTitleColor(for: state) : _color
     }
 
     override func _controlStateDidChange() {

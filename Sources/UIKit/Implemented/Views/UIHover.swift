@@ -439,8 +439,10 @@ extension _AppHost: PlatformHoverClient {
         // Gesture recognizers: ended on views left, began or changed on views under the pointer.
         for view in previous where !views.contains(where: { $0 === view }) {
             for case let r as UIHoverGestureRecognizer in view.gestureRecognizers ?? [] { r._hoverEnded() }
+            (view as? UIControl)?._isHovered = false
         }
         for view in views {
+            (view as? UIControl)?._isHovered = true
             for case let r as UIHoverGestureRecognizer in view.gestureRecognizers ?? [] where r.isEnabled {
                 r._hoverMoved(in: window)
             }

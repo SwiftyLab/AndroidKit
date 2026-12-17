@@ -229,6 +229,18 @@ extension SharedStateTests {
         screen.style = .darkContent
         screen.setNeedsStatusBarAppearanceUpdate()
         #expect(bar.log == [false, true, false])
+        // A window without a scene counts too, with its own interface style.
+        screen.style = .default
+        screen.overrideUserInterfaceStyle = .unspecified
+        w.windowScene = nil
+        for scenes in [[scene], []] {
+            app._scenes = scenes
+            for style in [UIUserInterfaceStyle.dark, .light] {
+                w.overrideUserInterfaceStyle = style
+                _StatusBarContent.update()
+                #expect(bar.log.last == (style == .dark))
+            }
+        }
         w.isHidden = true
     }
 

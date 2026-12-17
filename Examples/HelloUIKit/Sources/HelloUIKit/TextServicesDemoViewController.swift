@@ -3,7 +3,7 @@ import UIKit
 /// Text services: spell checking (red underlines while editing and UITextChecker), find and replace in a text
 /// view, the formatting panel, a custom UITextInput view that gets selection and the edit menu from
 /// UITextInteraction, a field with its own keyboard (`inputView`), the font picker and a custom edit menu item.
-final class TextServicesDemoViewController: UIViewController, UIFontPickerViewControllerDelegate, SelectorPerforming {
+final class TextServicesDemoViewController: UIViewController, UIFontPickerViewControllerDelegate {
     private let notesView = UITextView()
     private let checkerLabel = UILabel()
     private let tokenView = TokenTextView()
@@ -84,8 +84,10 @@ final class TextServicesDemoViewController: UIViewController, UIFontPickerViewCo
         UIMenuController.shared.menuItems = nil
     }
 
-    func perform(_ selector: Selector, with sender: Any?) {
-        guard selector == Selector("shout:") else { return }
+    #if !os(Android)
+    @objc(shout:)
+    #endif
+    func shout(_ sender: Any?) {
         let range = notesView.selectedRange
         guard range.length > 0 else { return }
         let text = (notesView.text as NSString).substring(with: range).uppercased()
@@ -361,3 +363,11 @@ private final class TokenTextView: UIView, UITextInput {
     var textInputView: UIView { self }
     var isEditable: Bool { true }
 }
+
+#if os(Android)
+extension TextServicesDemoViewController: SelectorPerforming {
+    func perform(_ selector: Selector, with sender: Any?) {
+        if selector == "shout:" { shout(sender) }
+    }
+}
+#endif

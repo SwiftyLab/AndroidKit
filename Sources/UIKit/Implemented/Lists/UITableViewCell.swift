@@ -65,6 +65,89 @@ import DeveloperToolsSupport
     weak var _tableView: UITableView?
     var _tableStyle: UITableView.Style = .plain { didSet { if _tableStyle != oldValue { setNeedsLayout() } } }
 
+    // MARK: Theme
+
+    private var _ownLook: _ListLook?
+    /// The theme's list style: the table's, which gives it to its cells, or the cell's own.
+    var _look: _ListLook {
+        get {
+            if let look = _ownLook { return look }
+            let look = _ListLook.of(self)
+            _ownLook = look
+            return look
+        }
+        set {
+            guard newValue !== _ownLook else { return }
+            let isChange = _ownLook != nil || newValue.style.selection != nil || newValue.style.content != nil
+            _ownLook = newValue
+            if isChange { _lookDidChange() }
+        }
+    }
+
+    private func _lookDidChange() {
+        _styleValueLabel()
+        _accessoryGlyph?.setNeedsDisplay()
+        _editControl?.setNeedsDisplay()
+        _reorderControl?.setNeedsDisplay()
+        if _selectedBackgroundIsDefault {
+            _selectedBackgroundView?.removeFromSuperview()
+            _selectedBackgroundView = nil
+        }
+        _updateSelectionAppearance(animated: false)
+        if _contentConfiguration != nil || _backgroundConfiguration != nil || configurationUpdateHandler != nil { setNeedsUpdateConfiguration() }
+        setNeedsLayout()
+    }
+
+    /// The row's place in an inset grouped section whose rows are segments (`UITheme.Controls.List.segments`).
+    struct _Segment: Equatable { var isFirst, isLast, isJoined: Bool }
+    var _segment: _Segment? { didSet { if _segment != oldValue { _applyCorners() } } }
+
+    /// A background configuration is drawn by its own view, which then has the corners: a clip rounds all four corners
+    /// alike, which would cut off the smaller ones.
+    private func _applyCorners() {
+        let radii = _segment.map {
+            _look.corners(isFirst: $0.isFirst, isLast: $0.isLast, isActive: _isActive, isJoined: $0.isJoined)
+        }
+        layer._setListCorners(_backgroundConfigurationView == nil ? radii : nil)
+        _backgroundConfigurationView?._listRadii = radii
+    }
+
+    /// What the built-in labels and the accessory have on the row's selected or dragged background.
+    private(set) var _activeContent: UITheme.StyleColor?
+    private var _activeLabelColor: UIColor?
+    private var _restingLabelColors: [ObjectIdentifier: UIColor] = [:]
+
+    /// Gives the labels that have UIKit's colors the theme's for the row's state, and their own back after it.
+    private func _updateActiveContent() {
+        let content = selectionStyle == .none && !_isReordering ? nil : _look.content(isSelected: _isSelected, isDragged: _isReordering)
+        guard content != _activeContent || content != nil else { return }
+        let old = _activeLabelColor, isChange = content != _activeContent
+        _activeContent = content
+        if isChange { _activeLabelColor = content?.dynamic }
+        for label in [_textLabel, _detailTextLabel] {
+            guard let label, label.highlightedTextColor == nil, let shown = label.textColor else { continue }
+            let key = ObjectIdentifier(label)
+            let resting: UIColor
+            if let old, shown === old, let saved = _restingLabelColors[key] {
+                resting = saved
+            } else if _look.isLabelColor(shown) {
+                resting = shown
+            } else {
+                continue
+            }
+            _restingLabelColors[key] = content == nil ? nil : resting
+            let color = _activeLabelColor ?? resting
+            if color !== shown { label._withoutAppearanceTracking { label.textColor = color } }
+        }
+        guard isChange else { return }
+        _accessoryGlyph?.setNeedsDisplay()
+        _reorderControl?.setNeedsDisplay()
+    }
+
+    var _backgroundRadii: SIMD4<Float>? { _backgroundConfigurationView?._listRadii }
+
+    private var _isActive: Bool { (_isSelected || _isHighlighted) && selectionStyle != .none || _isReordering }
+
     /// Called before a dequeued cell is handed back to the data source. Overrides must call `super`.
     open func prepareForReuse() {}
 
@@ -107,7 +190,8 @@ import DeveloperToolsSupport
             l.textColor = .secondaryLabel
             l.adjustsFontForContentSizeCategory = true
         case .value1:
-            l.font = .preferredFont(forTextStyle: .body)
+            let font = _valueFont
+            (l.font, _shownValueFont) = (font, font)
             l.textColor = .secondaryLabel
             l.textAlignment = .right
             l.adjustsFontForContentSizeCategory = true
@@ -119,6 +203,35 @@ import DeveloperToolsSupport
         setNeedsLayout()
         return l
     }
+
+    private var _valueFont: UIFont { _look.style.content?.valueText.font ?? .preferredFont(forTextStyle: .body) }
+    private var _shownValueFont: UIFont?
+
+    /// Gives the `.value1` style's value the theme's text style, unless the app changed its font.
+    private func _styleValueLabel() {
+        guard let shown = _shownValueFont, let l = _detailTextLabel else { return }
+        let font = _valueFont
+        _shownValueFont = font
+        if l.font._textStyle != nil, l.font._textStyle == shown._textStyle { l.font = font }
+    }
+
+    /// The template image's color in themes that have one for it, unless the app gives the image view, or anything it's
+    /// in, a tint.
+    private func _styleImageView() {
+        guard let v = _imageView else { return }
+        if let shown = _shownIconTint, v._undimmedTintColor === shown {
+            if let content = _look.style.content, content.icon == _shownIcon, _undimmedTintColor === UIColor.tintColor { return }
+            v.tintColor = nil
+            _shownIconTint = nil
+        }
+        guard let content = _look.style.content, content.icon != .tint, v._undimmedTintColor === UIColor.tintColor else { return }
+        let color = content.icon.dynamic
+        (_shownIconTint, _shownIcon) = (color, content.icon)
+        v.tintColor = color
+    }
+
+    private var _shownIconTint: UIColor?
+    private var _shownIcon: UITheme.StyleColor?
 
     open var imageView: UIImageView? {
         if let v = _imageView { return v }
@@ -238,16 +351,38 @@ import DeveloperToolsSupport
         _isHighlighted = highlighted
         _updateSelectionAppearance(animated: animated)
         _configurationStateChanged()
+        if !highlighted {
+            // The background may have changed since the press.
+            _Ripple.release(self)
+            if let view = _backgroundConfigurationView { _Ripple.release(view) }
+        } else if let view = _backgroundConfigurationView {
+            if automaticallyUpdatesBackgroundConfiguration, view.configuration._isListBackground { _look.press(view, isPressed: true) }
+        } else if selectionStyle != .none && _showsThemedSelection {
+            _look.press(self, isPressed: true, behind: contentView)
+        }
     }
 
+    /// Whether the app hasn't given the cell a view for being selected.
+    private var _showsThemedSelection: Bool { _selectedBackgroundView == nil || _selectedBackgroundIsDefault }
+
     private func _updateSelectionAppearance(animated: Bool) {
-        let shown = (_isSelected || _isHighlighted) && selectionStyle != .none && _backgroundConfiguration == nil
+        let isActive = (_isSelected || _isHighlighted) && selectionStyle != .none && _backgroundConfiguration == nil
+        let isFocused = isFocused
+        let themed = selectionStyle == .none || _backgroundConfiguration != nil ? nil
+            : _look.background(isSelected: _isSelected, isHighlighted: _isHighlighted, isFocused: isFocused, isDragged: _isReordering, over: nil)
+        // A ripple shows the press instead.
+        let isRipple = _look.hasRipples && _showsThemedSelection && !_isSelected
+        let shown = isActive && !isRipple || themed != nil && _showsThemedSelection
+        defer { _applyCorners() }
+        _updateActiveContent()
         if shown, _selectedBackgroundView == nil {
             let v = UIView()
             v.backgroundColor = .systemGray4
             _selectedBackgroundView = v
             _selectedBackgroundIsDefault = true
         }
+        // While it fades out, it keeps its color.
+        if _selectedBackgroundIsDefault, let themed { _selectedBackgroundView?.backgroundColor = themed }
         guard let v = _selectedBackgroundView else { return }
         if v.superview !== self {
             v.alpha = 0
@@ -255,11 +390,14 @@ import DeveloperToolsSupport
             v.frame = bounds
         }
         // The labels show their highlighted colors (if they have any) along with the background.
-        for l in [_textLabel, _detailTextLabel] where l?.highlightedTextColor != nil { l?.isHighlighted = shown }
-        if _imageView?.highlightedImage != nil { _imageView?.isHighlighted = shown }
+        for l in [_textLabel, _detailTextLabel] where l?.highlightedTextColor != nil { l?.isHighlighted = isActive }
+        if _imageView?.highlightedImage != nil { _imageView?.isHighlighted = isActive }
         let alpha: CGFloat = shown ? 1 : 0
         guard v.alpha != alpha else { return }
-        if animated {
+        if _look.style.selection != nil, window != nil, UIView.areAnimationsEnabled {
+            // As the state layer of controls (ControlStateLayer.swift).
+            UIView.animate(withDuration: shown ? 0.075 : 0.15, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { v.alpha = alpha }
+        } else if animated {
             UIView.animate(withDuration: shown ? 0.15 : 0.3, delay: 0, options: [.allowUserInteraction]) { v.alpha = alpha }
         } else {
             UIView.performWithoutAnimation { v.alpha = alpha }
@@ -333,7 +471,7 @@ import DeveloperToolsSupport
                 control.addAction(UIAction { [weak self] _ in self?._editControlTapped() }, for: .touchUpInside)
                 addSubview(control)
                 control.alpha = 0
-                control.frame = CGRect(x: -38, y: 0, width: 38, height: bounds.height)
+                control.frame = CGRect(x: -_editControlWidth, y: 0, width: _editControlWidth, height: bounds.height)
             }
             control.style = _editingStyle
             _editControl = control
@@ -345,7 +483,7 @@ import DeveloperToolsSupport
             if control.superview !== self {
                 addSubview(control)
                 control.alpha = 0
-                control.frame = CGRect(x: bounds.width, y: 0, width: 44, height: bounds.height)
+                control.frame = CGRect(x: bounds.width, y: 0, width: _reorderControlWidth, height: bounds.height)
             }
             _reorderControl = control
         }
@@ -360,6 +498,10 @@ import DeveloperToolsSupport
         if !showReorder, let c = _reorderControl, !animated { c.removeFromSuperview(); _reorderControl = nil }
         setNeedsLayout()
     }
+
+    /// Material's icons are in a touch target's width, 16 points from the cell's sides.
+    private var _editControlWidth: CGFloat { _look.style.glyphs == .icons ? 40 : 38 }
+    private var _reorderControlWidth: CGFloat { _look.style.glyphs == .icons ? 48 : 44 }
 
     private func _editControlTapped() {
         guard let table = _tableView, let ip = table.indexPath(for: self) else { return }
@@ -432,7 +574,13 @@ import DeveloperToolsSupport
         return state
     }
 
-    var _isReordering = false { didSet { if _isReordering != oldValue { _configurationStateChanged() } } }
+    var _isReordering = false {
+        didSet {
+            guard _isReordering != oldValue else { return }
+            _updateSelectionAppearance(animated: false)
+            _configurationStateChanged()
+        }
+    }
 
     // MARK: Background configuration
 
@@ -464,6 +612,7 @@ import DeveloperToolsSupport
         guard let config = _backgroundConfiguration else {
             _backgroundConfigurationView?.removeFromSuperview()
             _backgroundConfigurationView = nil
+            _applyCorners()
             return
         }
         let resolved = automaticallyUpdatesBackgroundConfiguration ? config.updated(for: configurationState) : config
@@ -476,6 +625,7 @@ import DeveloperToolsSupport
         }
         // The configuration shows selection itself.
         if _selectedBackgroundIsDefault { _selectedBackgroundView?.alpha = 0 }
+        _applyCorners()
         setNeedsLayout()
     }
 
@@ -508,6 +658,8 @@ import DeveloperToolsSupport
         _needsConfigurationUpdate = false
         updateConfiguration(using: configurationState)
         if _backgroundConfiguration != nil { _applyBackgroundConfiguration() }
+        // Focus comes and goes as a configuration update.
+        if _look.style.selection != nil { _updateSelectionAppearance(animated: false) }
     }
 
     // MARK: Layout
@@ -520,29 +672,33 @@ import DeveloperToolsSupport
         _selectedBackgroundView?.frame = b
 
         // The accessory, centered vertically at the trailing edge.
+        let style = _look.style
         var contentRight = b.width
         if let v = accessoryView {
             var size = v.frame.size
             if size == .zero { size = v.sizeThatFits(b.size) }
             v.frame = CGRect(x: b.width - 16 - size.width, y: ((b.height - size.height) / 2).rounded(), width: size.width, height: size.height)
-            contentRight = v.frame.minX - 8
+            contentRight = v.frame.minX - (style.content.map { $0.accessorySpacing - Self.accessoryMargin } ?? 8)
         } else if let glyph = _accessoryGlyph {
-            let size = glyph.type == .checkmark ? CGSize(width: 16, height: 14) : CGSize(width: 9, height: 15)
+            let size = style.glyphs == .icons ? CGSize(width: _ListIcon.side, height: _ListIcon.side)
+                : glyph.type == .checkmark ? CGSize(width: 16, height: 14) : CGSize(width: 9, height: 15)
             glyph.frame = CGRect(x: b.width - 16 - size.width, y: ((b.height - size.height) / 2).rounded(), width: size.width, height: size.height)
-            contentRight = glyph.frame.minX - 4
+            contentRight = glyph.frame.minX - (style.content.map { $0.accessorySpacing - Self.accessoryMargin } ?? 4)
         }
         var indent = CGFloat(indentationLevel) * indentationWidth
         // Editing controls: the delete or insert control before the content, the reorder control after it.
         if let control = _editControl {
             let shown = _isEditing && _editingStyle != .none
-            control.frame = CGRect(x: shown ? indent : indent - 38, y: 0, width: 38, height: b.height)
-            if shown && shouldIndentWhileEditing { indent += 38 }
+            let width = _editControlWidth
+            control.frame = CGRect(x: shown ? indent : indent - width, y: 0, width: width, height: b.height)
+            if shown && shouldIndentWhileEditing { indent += width }
             bringSubviewToFront(control)
         }
         if let control = _reorderControl {
             let shown = _isEditing && _canMove
-            control.frame = CGRect(x: shown ? b.width - 44 : b.width, y: 0, width: 44, height: b.height)
-            if shown { contentRight = min(contentRight, b.width - 44) }
+            let width = _reorderControlWidth
+            control.frame = CGRect(x: shown ? b.width - width : b.width, y: 0, width: width, height: b.height)
+            if shown { contentRight = min(contentRight, b.width - width) }
             bringSubviewToFront(control)
         }
         if let view = _backgroundConfigurationView {
@@ -555,14 +711,14 @@ import DeveloperToolsSupport
         if let view = _configuredContentView {
             view.frame = _contentView.bounds
         } else {
+            _styleImageView()
             _layoutBuiltInContent(in: _contentView.bounds.size)
         }
 
         // The separator along the bottom edge.
         _separatorView.isHidden = !_showsSeparator
         if _showsSeparator {
-            let scale = window?.screen.scale ?? UIScreen.main.scale
-            let h = 1 / scale
+            let h = _separatorThickness
             var inset = separatorInset
             if _separatorInset == nil, let iv = _imageView, iv.image != nil, _configuredContentView == nil {
                 inset.left = max(inset.left, _contentView.frame.minX + (_textLabel?.frame.minX ?? iv.frame.maxX + 16))
@@ -580,7 +736,7 @@ import DeveloperToolsSupport
                 addSubview(top)
                 _topSeparatorView = top
             }
-            let h = 1 / (window?.screen.scale ?? UIScreen.main.scale)
+            let h = _separatorThickness
             var inset = separatorInset
             if _separatorInset == nil, let iv = _imageView, iv.image != nil, _configuredContentView == nil {
                 inset.left = max(inset.left, _contentView.frame.minX + (_textLabel?.frame.minX ?? iv.frame.maxX + 16))
@@ -591,12 +747,20 @@ import DeveloperToolsSupport
         }
     }
 
+    private var _separatorThickness: CGFloat {
+        let thickness = _look.style.separatorThickness
+        return thickness > 0 ? thickness : 1 / (window?.screen.scale ?? UIScreen.main.scale)
+    }
+
     private static let margin: CGFloat = 16
+    /// From the content to the accessory's side of `contentView`. The rest of the space is outside it.
+    private static let accessoryMargin: CGFloat = 6
 
     /// Frames for the built-in image and labels in a content area of `size`, per the cell style.
     private func _builtInFrames(in size: CGSize) -> (image: CGRect, text: CGRect, detail: CGRect) {
         let m = Self.margin
-        let trailing: CGFloat = _contentView._hasTrailingAccessory ? 6 : m
+        let trailing: CGFloat = _contentView._hasTrailingAccessory ? Self.accessoryMargin : m
+        let content = _look.style.content
         var x = m
         var imageFrame = CGRect.zero
         if let iv = _imageView, let image = iv.image {
@@ -604,7 +768,7 @@ import DeveloperToolsSupport
             let maxSide = max(24, size.height - 8)
             if s.height > maxSide { s = CGSize(width: s.width * maxSide / s.height, height: maxSide) }
             imageFrame = CGRect(x: m, y: ((size.height - s.height) / 2).rounded(), width: s.width, height: s.height)
-            x = imageFrame.maxX + 16
+            x = imageFrame.maxX + (content?.imageSpacing ?? 16)
         }
         let right = size.width - trailing
         let available = max(0, right - x)
@@ -622,7 +786,7 @@ import DeveloperToolsSupport
         case .subtitle:
             let t = hasText ? fit(_textLabel, available) : .zero
             let d = hasDetail ? fit(_detailTextLabel, available) : .zero
-            let gap: CGFloat = hasText && hasDetail ? 2 : 0
+            let gap: CGFloat = hasText && hasDetail ? content?.textSpacing ?? 2 : 0
             let top = ((size.height - t.height - gap - d.height) / 2).rounded()
             return (imageFrame, CGRect(x: x, y: top, width: available, height: t.height),
                     CGRect(x: x, y: top + t.height + gap, width: available, height: d.height))
@@ -661,20 +825,25 @@ import DeveloperToolsSupport
         if _needsConfigurationUpdate { _updateConfigurationNow() }
         layoutIfNeeded()
         let contentWidth = _contentView.bounds.width
+        let look = _look
         if let view = _configuredContentView {
-            return max(44, ceil(view.sizeThatFits(CGSize(width: contentWidth, height: .greatestFiniteMagnitude)).height))
+            let lines = (view as? UIListContentView)?._lineCount(width: contentWidth) ?? 1
+            return max(look.height(lines: lines), ceil(view.sizeThatFits(CGSize(width: contentWidth, height: .greatestFiniteMagnitude)).height))
         }
         if _contentUsesAutoLayout {
             let s = _contentView.systemLayoutSizeFitting(CGSize(width: contentWidth, height: 0),
                                                          withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
             // Constraints that don't decide a height get iOS's default row height.
-            return s.height >= 1 ? ceil(s.height) : 44
+            return s.height >= 1 ? ceil(s.height) : look.style.height
         }
-        // The built-in content: at least iOS's 44 points, with 11 points above and below multi-line text.
-        let f = _builtInFrames(in: CGSize(width: contentWidth, height: 44))
-        let textHeight = _style == .subtitle ? f.text.height + f.detail.height + (f.text.height > 0 && f.detail.height > 0 ? 2 : 0)
+        // The built-in content: at least the theme's height, which on iOS is 44 points, with 11 above and below multi-line text.
+        let f = _builtInFrames(in: CGSize(width: contentWidth, height: look.style.height))
+        let isTwoLine = _style == .subtitle && f.text.height > 0 && f.detail.height > 0
+        let textHeight = _style == .subtitle ? f.text.height + f.detail.height + (isTwoLine ? look.style.content?.textSpacing ?? 2 : 0)
             : max(f.text.height, f.detail.height)
-        return max(44, ceil(max(textHeight, f.image.height) + 22))
+        let detailLine = _detailTextLabel?.font.lineHeight ?? 0
+        let lines = !isTwoLine ? 1 : f.detail.height > 1.5 * detailLine ? 3 : 2
+        return max(look.height(lines: lines), ceil(max(textHeight, f.image.height) + 2 * (look.style.content?.verticalPadding ?? 11)))
     }
 
     // MARK: @generated stubs begin UITableViewCell
@@ -716,26 +885,37 @@ import DeveloperToolsSupport
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        let b = bounds
+        let b = bounds, style = _ListLook.of(self).style
+        func color(_ c: UITheme.StyleColor) -> CGColor { c.resolved(with: traitCollection, tint: tintColor).cgColor }
+        if style.glyphs == .icons {
+            let active = (superview as? UITableViewCell)?._activeContent
+            switch type {
+            case .checkmark: _ListIcon.check.draw(in: ctx, bounds: b, color: color(style.checkmark))
+            case .disclosureIndicator, .detailDisclosureButton: _ListIcon.chevron.draw(in: ctx, bounds: b, color: color(active ?? style.accessory))
+            case .detailButton: _ListIcon.info.draw(in: ctx, bounds: b, color: color(active ?? style.detail))
+            case .none: break
+            }
+            return
+        }
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
         switch type {
         case .checkmark:
-            ctx.setStrokeColor((tintColor ?? .systemBlue).resolvedColor(with: traitCollection).cgColor)
+            ctx.setStrokeColor(color(style.checkmark))
             ctx.setLineWidth(2)
             ctx.move(to: CGPoint(x: b.minX + 1.5, y: b.midY + 0.5))
             ctx.addLine(to: CGPoint(x: b.minX + b.width * 0.38, y: b.maxY - 1.5))
             ctx.addLine(to: CGPoint(x: b.maxX - 1.5, y: b.minY + 1.5))
             ctx.strokePath()
         case .disclosureIndicator, .detailDisclosureButton:
-            ctx.setStrokeColor(UIColor.tertiaryLabel.resolvedColor(with: traitCollection).cgColor)
+            ctx.setStrokeColor(color(style.accessory))
             ctx.setLineWidth(2)
             ctx.move(to: CGPoint(x: b.minX + 1.5, y: b.minY + 1.5))
             ctx.addLine(to: CGPoint(x: b.maxX - 1.5, y: b.midY))
             ctx.addLine(to: CGPoint(x: b.minX + 1.5, y: b.maxY - 1.5))
             ctx.strokePath()
         case .detailButton:
-            ctx.setStrokeColor((tintColor ?? .systemBlue).resolvedColor(with: traitCollection).cgColor)
+            ctx.setStrokeColor(color(style.detail))
             ctx.setLineWidth(1.5)
             ctx.addEllipse(in: b.insetBy(dx: 1, dy: 1))
             ctx.strokePath()
@@ -769,10 +949,16 @@ import DeveloperToolsSupport
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let look = _ListLook.of(self).style
+        let isDelete = style != .insert
+        let color = (isDelete ? look.delete : look.insert).resolved(with: traitCollection, tint: tintColor).cgColor
+        if look.glyphs == .icons {
+            let icon = CGRect(x: 16, y: (bounds.height - _ListIcon.side) / 2, width: _ListIcon.side, height: _ListIcon.side)
+            return (isDelete ? _ListIcon.delete : .insert).draw(in: ctx, bounds: icon, color: color)
+        }
         let d: CGFloat = 22
         let g = CGRect(x: 16 - 4, y: (bounds.height - d) / 2, width: d, height: d)
-        let isDelete = style != .insert
-        ctx.setFillColor((isDelete ? UIColor.systemRed : UIColor.systemGreen).resolvedColor(with: traitCollection).cgColor)
+        ctx.setFillColor(color)
         ctx.fillEllipse(in: g)
         ctx.setStrokeColor(UIColor.white.cgColor)
         ctx.setLineWidth(2.5)
@@ -807,7 +993,13 @@ import DeveloperToolsSupport
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        ctx.setStrokeColor(UIColor.systemGray2.resolvedColor(with: traitCollection).cgColor)
+        let style = _ListLook.of(self).style
+        let color = (cell?._activeContent ?? style.reorder).resolved(with: traitCollection, tint: tintColor).cgColor
+        if style.glyphs == .icons {
+            let icon = CGRect(x: bounds.width - 16 - _ListIcon.side, y: (bounds.height - _ListIcon.side) / 2, width: _ListIcon.side, height: _ListIcon.side)
+            return _ListIcon.reorder.draw(in: ctx, bounds: icon, color: color)
+        }
+        ctx.setStrokeColor(color)
         ctx.setLineWidth(1.75)
         ctx.setLineCap(.round)
         let w: CGFloat = 20, x = (bounds.width - w) / 2 - 2

@@ -50,8 +50,9 @@ final class JNIAccessibility: AccessibilityService {
                                             returning: .object)?.l {
                 if let scale = jni.floatField(configuration, .configuration, "fontScale"), scale > 0 { settings.fontScale = scale }
                 if context.sdkLevel >= 31, let weight = jni.intField(configuration, .configuration, "fontWeightAdjustment") {
+                    // The bold text setting adds 300. Devices can add less on their own, which isn't bold text.
                     // Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED is Integer.MAX_VALUE.
-                    settings.isBoldTextEnabled = weight > 0 && weight != Int32.max
+                    settings.isBoldTextEnabled = weight >= 300 && weight != Int32.max
                 }
             }
             return nil

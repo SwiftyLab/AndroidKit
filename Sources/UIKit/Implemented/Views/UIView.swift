@@ -199,7 +199,7 @@ import DeveloperToolsSupport
 
     private var _tintColor: UIColor?
     /// The tint before dimming: the view's own, else its superview's.
-    var _undimmedTintColor: UIColor { _tintColor ?? superview?._undimmedTintColor ?? UIColor.systemBlue }
+    var _undimmedTintColor: UIColor { _tintColor ?? superview?._undimmedTintColor ?? UIColor.tintColor }
     open var tintColor: UIColor! {
         get { _effectiveTintAdjustmentMode == .dimmed ? _TintDimming.dimmed(_undimmedTintColor) : _undimmedTintColor }
         set {

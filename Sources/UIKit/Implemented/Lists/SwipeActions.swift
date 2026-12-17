@@ -50,6 +50,13 @@ import DeveloperToolsSupport
         get { _backgroundColor ?? (_style == .destructive ? .systemRed : .systemGray) }
         set { _backgroundColor = newValue }
     }
+
+    /// The background and what's on it, in the theme's colors unless the app set the background.
+    func _colors(_ style: UITheme.Controls.List) -> (background: UIColor, content: UIColor) {
+        if let own = _backgroundColor { return (own, .white) }
+        return _style == .destructive ? (style.swipeDestructive.dynamic, style.swipeDestructiveContent.dynamic)
+            : (style.swipeAction.dynamic, style.swipeContent.dynamic)
+    }
 }
 
 // MARK: - UISwipeActionsConfiguration
@@ -152,10 +159,12 @@ import DeveloperToolsSupport
         self.configuration = configuration
         let v = actionsView ?? _UISwipeActionsView()
         v.controller = self
-        v.configure(configuration.actions, leading: leading)
+        v.configure(configuration.actions, leading: leading, style: _ListLook.of(cell).style)
         actionsView = v
         if let container = cell.superview { container.insertSubview(v, belowSubview: cell) }
         v.frame = _actionsFrame(of: cell)
+        // Behind a row that's a segment, the actions have its resting corners.
+        v.layer._setListCorners(_cornerRadii(of: cell))
         _coverMargins(beside: cell)
         owner?._swipeStateDidChange(cell, swiped: true)
     }
@@ -193,6 +202,10 @@ import DeveloperToolsSupport
 
     /// Where the actions go: behind the row at rest, a pixel short of its top and bottom edges.
     private func _actionsFrame(of cell: UIView) -> CGRect { _restingFrame(of: cell).insetBy(dx: 0, dy: _hairline) }
+
+    private func _cornerRadii(of cell: UIView) -> SIMD4<Float>? {
+        cell.layer._cornerRadii ?? (cell as? UITableViewCell)?._backgroundRadii
+    }
 
     /// The row's frame without the swipe.
     private func _restingFrame(of cell: UIView) -> CGRect { cell.frame.offsetBy(dx: -offset, dy: 0) }
@@ -314,11 +327,15 @@ extension UIScrollView {
     private var buttons: [_UISwipeActionButton] = []
     private var leading = false
 
-    func configure(_ actions: [UIContextualAction], leading: Bool) {
+    private var color: UIColor?
+    /// The action beside the row, which shows around the row's round corners where rows are segments.
+    private var innerColor: UIColor?
+
+    func configure(_ actions: [UIContextualAction], leading: Bool, style: UITheme.Controls.List) {
         self.leading = leading
         for b in buttons { b.removeFromSuperview() }
         buttons = actions.map { action in
-            let b = _UISwipeActionButton(action: action)
+            let b = _UISwipeActionButton(action: action, style: style)
             b.addAction(UIAction { [weak self, weak action] _ in
                 guard let self, let action else { return }
                 self.controller?._perform(action)
@@ -327,7 +344,9 @@ extension UIScrollView {
             return b
         }
         clipsToBounds = true
-        backgroundColor = actions.first?.backgroundColor
+        color = actions.first?._colors(style).background
+        innerColor = actions.last?._colors(style).background
+        backgroundColor = color
     }
 
     var totalWidth: CGFloat { buttons.reduce(0) { $0 + $1.preferredWidth } }
@@ -346,7 +365,7 @@ extension UIScrollView {
             b.frame = leading ? CGRect(x: edge, y: 0, width: w, height: h) : CGRect(x: edge - w, y: 0, width: w, height: h)
             edge += leading ? w : -w
         }
-        backgroundColor = width > 0 ? buttons.first?.action.backgroundColor : .clear
+        backgroundColor = width <= 0 ? .clear : fullSwipe || layer._cornerRadii == nil ? color : innerColor
     }
 }
 
@@ -356,17 +375,18 @@ extension UIScrollView {
     private let label = UILabel()
     private let imageView = UIImageView()
 
-    init(action: UIContextualAction) {
+    init(action: UIContextualAction, style: UITheme.Controls.List) {
         self.action = action
         super.init(frame: .zero)
-        backgroundColor = action.backgroundColor
+        let colors = action._colors(style)
+        backgroundColor = colors.background
         clipsToBounds = true
         label.text = action.title
-        label.font = .systemFont(ofSize: 15, weight: .medium)
-        label.textColor = .white
+        label.font = style.swipeTitle._font
+        label.textColor = colors.content
         label.textAlignment = .center
         imageView.image = action.image
-        imageView.tintColor = .white
+        imageView.tintColor = colors.content
         imageView.contentMode = .scaleAspectFit
         if action.image != nil { addSubview(imageView) }
         if action.title?.isEmpty == false { addSubview(label) }

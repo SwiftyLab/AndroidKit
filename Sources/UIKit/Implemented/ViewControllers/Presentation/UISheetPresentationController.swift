@@ -47,7 +47,7 @@ import DeveloperToolsSupport
 
     /// Animates changes to the configuration (the selected detent, detents, the grabber).
     open func animateChanges(_ changes: () -> Void) {
-        UIView.animate(withDuration: 0.4, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: {
+        UIView._animate(_transitionTheme._motion(\.sheetDetents), options: .allowUserInteraction, animations: {
             changes()
             self._container?.setNeedsLayout()
             self._container?.layoutIfNeeded()
@@ -207,7 +207,7 @@ import DeveloperToolsSupport
         let regularWidth = traits.horizontalSizeClass == .regular && !compactHeight
         let radiusTop = safe.top + 10
         var g = _Geometry(bounds: b, safe: safe, x: 0, width: b.width, largeTop: radiusTop, detentBottom: b.maxY - safe.bottom,
-                          card: nil, usesDetents: true, allowsPresenterEffect: !compactHeight && !regularWidth)
+                          card: nil, usesDetents: true, allowsPresenterEffect: !compactHeight && !regularWidth && _sheetStyle.shrinksPresenter)
         if regularWidth {
             // A centred card: a form sheet's preferred size (540 × 620 by default), or a wider page sheet.
             let preferred = presentedViewController.preferredContentSize
@@ -240,13 +240,21 @@ import DeveloperToolsSupport
         guard let wrapper = _wrapper else { return }
         let g = _geometry(in: container)
         _dimming?.frame = container.bounds
-        wrapper._radius = preferredCornerRadius ?? 10
+        wrapper._radius = _cornerRadius(card: g.card != nil)
         wrapper._allCorners = g.card != nil
         wrapper._grabberVisible = prefersGrabberVisible && g.card == nil
         guard _transitionInFlight == nil else { return }
         let top = _dragTop ?? g.restingTop(self)
         wrapper.frame = g.frame(top: top)
         _applyDecorations(top: top, geometry: g)
+    }
+
+    private var _sheetStyle: UITheme.Controls.Sheet { (_wrapper?.traitCollection.theme ?? .current)._control(\.sheet) }
+
+    private func _cornerRadius(card: Bool) -> CGFloat {
+        if let preferredCornerRadius { return preferredCornerRadius }
+        let shapes = (_wrapper?.traitCollection.theme ?? .current).shapes
+        return shapes.radius(card ? _sheetStyle.cardCorner : _sheetStyle.corner, for: CGSize(width: 320, height: 320))
     }
 
     /// The dimming and the presenter's shrinking for a sheet whose top is at `top`.
@@ -264,8 +272,8 @@ import DeveloperToolsSupport
     }
 
     private func _dimAlpha(top: CGFloat, geometry g: _Geometry) -> CGFloat {
-        let full: CGFloat = 0.2
-        if g.card != nil { return 0.3 }
+        let scrim = (_wrapper?.traitCollection.theme ?? .current)._control(\.scrim), full = scrim.opacity
+        if g.card != nil { return scrim.cardOpacity }
         let tops = g.tops(self)
         var alpha = full
         if let undimmed = largestUndimmedDetentIdentifier, let i = tops.firstIndex(where: { $0.id == undimmed }) {
@@ -306,11 +314,15 @@ import DeveloperToolsSupport
 
     // MARK: Transitions
 
-    override func _transitionDuration(presenting: Bool) -> TimeInterval {
-        _transitionStyle == .crossDissolve ? 0.3 : (presenting ? 0.45 : 0.35)
+    override func _transitionMotion(presenting: Bool) -> UITheme.Animation? {
+        if _transitionStyle == .crossDissolve { return .easeOut(0.3) }
+        let motion = _transitionTheme._motion(\.sheet)
+        return presenting ? motion.enter : motion.exit
     }
 
-    override var _transitionOptions: UIView.AnimationOptions { [.curveEaseOut] }
+    private func _fadesInTransition(_ g: _Geometry) -> Bool {
+        _transitionStyle == .crossDissolve || g.card != nil && _transitionStyle != .coverVertical || _transitionTheme._reducesMotion
+    }
 
     override func _transitionWillAnimate(presenting: Bool, context: any UIViewControllerContextTransitioning) {
         guard let container = _container, let wrapper = _wrapper else { return }
@@ -318,12 +330,12 @@ import DeveloperToolsSupport
         if presenting {
             if wrapper.superview !== container { container.addSubview(wrapper) }
             UIView.performWithoutAnimation {
-                wrapper._radius = preferredCornerRadius ?? 10
+                wrapper._radius = _cornerRadius(card: g.card != nil)
                 wrapper._allCorners = g.card != nil
                 wrapper._grabberVisible = prefersGrabberVisible && g.card == nil
                 wrapper.frame = g.frame(top: g.restingTop(self))
                 wrapper.layoutIfNeeded()
-                if _transitionStyle == .crossDissolve || g.card != nil && _transitionStyle != .coverVertical {
+                if _fadesInTransition(g) {
                     wrapper.alpha = 0
                 } else {
                     wrapper.frame.origin.y = g.bounds.maxY
@@ -342,7 +354,7 @@ import DeveloperToolsSupport
     override func _transitionAnimations(presenting: Bool, context: any UIViewControllerContextTransitioning) {
         guard let container = _container, let wrapper = _wrapper else { return }
         let g = _geometry(in: container)
-        let fade = _transitionStyle == .crossDissolve || g.card != nil && _transitionStyle != .coverVertical
+        let fade = _fadesInTransition(g)
         if presenting {
             let top = g.restingTop(self)
             if fade { wrapper.alpha = 1 } else { wrapper.frame = g.frame(top: top) }
@@ -491,7 +503,7 @@ import DeveloperToolsSupport
         var target = tops[0]
         for candidate in tops where abs(candidate.top - projected) < abs(target.top - projected) { target = candidate }
         let changed = selectedDetentIdentifier != target.id && !(selectedDetentIdentifier == nil && target.id == tops.last!.id)
-        UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: {
+        UIView._animate(_transitionTheme._motion(\.sheetDrag), options: .allowUserInteraction, animations: {
             if changed { self.selectedDetentIdentifier = target.id }
             self._wrapper?.frame = g.frame(top: target.top)
             self._applyDecorations(top: target.top, geometry: g)
@@ -605,18 +617,33 @@ final class _SheetWrapperView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        // The soft shadow iOS's sheets cast on what's behind them.
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.15
-        layer.shadowRadius = 12
-        layer.shadowOffset = CGSize(width: 0, height: -1)
         clip.clipsToBounds = true
         clip.frame = bounds
         addSubview(clip)
         grabber.isHidden = true
         grabber._wrapper = self
         clip.addSubview(grabber)
+        _applyTheme()
         _applyCorners()
+    }
+
+    private var _style = UITheme.current._control(\.sheet)
+
+    private func _applyTheme() {
+        _style = traitCollection.theme._control(\.sheet)
+        _style.shadow.apply(to: layer)
+        layer.shadowOffset.height *= -1
+        clip.backgroundColor = _style.background?.dynamic
+        grabber.backgroundColor = _style.grabber.dynamic
+        grabber.layer.cornerRadius = _style.grabberSize.height / 2
+        _syncFrames()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard _style != traitCollection.theme._control(\.sheet) || previousTraitCollection?.theme != traitCollection.theme else { return }
+        _applyTheme()
+        _controller?._setNeedsLayout()
     }
 
     required init?(coder: NSCoder) { super.init(coder: coder) }
@@ -638,7 +665,8 @@ final class _SheetWrapperView: UIView {
     func _syncFrames() {
         if clip.frame != bounds { clip.frame = bounds }
         for content in clip.subviews where content !== grabber && content.frame != clip.bounds { content.frame = clip.bounds }
-        let pill = CGRect(x: (bounds.width - 36) / 2, y: 5, width: 36, height: 5)
+        let size = _style.grabberSize
+        let pill = CGRect(x: (bounds.width - size.width) / 2, y: _style.grabberTop, width: size.width, height: size.height)
         if grabber.frame != pill { grabber.frame = pill }
     }
 
@@ -656,10 +684,6 @@ final class _SheetGrabberView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(dynamicProvider: { t in
-            t.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.3) : UIColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.3)
-        })
-        layer.cornerRadius = 2.5
         isAccessibilityElement = true
         accessibilityLabel = "Sheet Grabber"
         accessibilityTraits = .button
@@ -711,7 +735,7 @@ final class _SheetGrabberView: UIView {
         if let scene = UIApplication._shared?._scenes.first as? UIWindowScene, let manager = scene.statusBarManager {
             return manager.statusBarStyle == .lightContent
         }
-        return UIScreen.main.traitCollection.userInterfaceStyle == .dark
+        return UIStatusBarManager._style(in: _SystemBars.window) == .lightContent
     }
 
     /// Forgets every request (tests start from a known state).

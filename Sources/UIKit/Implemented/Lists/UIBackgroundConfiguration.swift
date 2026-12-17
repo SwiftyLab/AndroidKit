@@ -78,6 +78,8 @@ public struct UIBackgroundConfiguration: Hashable, Equatable {
     }
 
     var _style: _Style = .plain
+    /// The corners of sidebar cells, until the app or the theme has others.
+    static let _sidebarCornerRadius: CGFloat = 10
 
     /// The fill; nil means the view's tint color.
     public var backgroundColor: UIColor?
@@ -100,7 +102,7 @@ public struct UIBackgroundConfiguration: Hashable, Equatable {
     init(_style style: _Style, backgroundColor: UIColor?) {
         _style = style
         self.backgroundColor = backgroundColor
-        if style == .listSidebarCell || style == .listAccompaniedSidebarCell { cornerRadius = 10 }
+        if style == .listSidebarCell || style == .listAccompaniedSidebarCell { cornerRadius = Self._sidebarCornerRadius }
     }
 
     public static func clear() -> UIBackgroundConfiguration { UIBackgroundConfiguration(_style: .plain, backgroundColor: .clear) }
@@ -158,6 +160,8 @@ public struct UIBackgroundConfiguration: Hashable, Equatable {
     public func updated(for state: any UIConfigurationState) -> UIBackgroundConfiguration {
         var c = _resolvingEnvironment(state)
         guard let cell = state as? UICellConfigurationState else { return c }
+        let look = _ListLook.of(cell.traitCollection.theme)
+        if look.style.selection != nil { return c._updated(for: cell, in: look) }
         let pressed = cell.isHighlighted || cell.isSelected
         switch c._style {
         case .listPlainCell, .listGroupedCell:
@@ -169,6 +173,25 @@ public struct UIBackgroundConfiguration: Hashable, Equatable {
         default:
             break
         }
+        return c
+    }
+
+    /// Whether a theme's colors for the states of rows show in it.
+    var _isListBackground: Bool {
+        switch _style {
+        case .listPlainCell, .listGroupedCell, .listSidebarCell, .listAccompaniedSidebarCell: return true
+        default: return false
+        }
+    }
+
+    /// The states of rows in themes with colors for them.
+    private func _updated(for cell: UICellConfigurationState, in look: _ListLook) -> UIBackgroundConfiguration {
+        var c = self
+        let isSidebar = _style == .listSidebarCell || _style == .listAccompaniedSidebarCell
+        guard _isListBackground else { return c }
+        if isSidebar, look.style.sidebar != nil, cornerRadius == Self._sidebarCornerRadius { c.cornerRadius = look.sidebarRadius }
+        if cell.cellDropState == .targeted { c.backgroundColor = nil; return c }
+        if let color = look.background(for: cell, over: backgroundColor, selected: isSidebar ? look.style.sidebar?.selection.dynamic : nil) { c.backgroundColor = color }
         return c
     }
 
@@ -275,7 +298,14 @@ let _listAppearanceStateKey = UIConfigurationStateCustomKey("com.soumyamahunt.an
         }
     }
 
+    /// The same for lists whose rows are segments, which have radii of their own in each corner.
+    var _listRadii: SIMD4<Float>? { didSet { if _listRadii != oldValue { _applyCorners() } } }
+
     private func _applyCorners() {
+        let radii = configuration.cornerRadius == 0 ? _listRadii : nil
+        layer._setListCorners(radii)
+        _clip.layer._setListCorners(radii)
+        guard radii == nil else { return }
         let all: CACornerMask = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
         let useList = configuration.cornerRadius == 0 && _listCorners != nil
         let radius = useList ? _listCorners!.radius : configuration.cornerRadius
@@ -287,7 +317,7 @@ let _listAppearanceStateKey = UIConfigurationStateCustomKey("com.soumyamahunt.an
     }
 
     private func _applyColors() {
-        let tint: UIColor = tintColor ?? .systemBlue
+        let tint: UIColor = tintColor ?? .tintColor
         let fill = configuration.resolvedBackgroundColor(for: tint)
         if backgroundColor != fill { backgroundColor = fill }
         _stroke.layer.borderColor = configuration.strokeWidth > 0 ? configuration.resolvedStrokeColor(for: tint).resolvedColor(with: traitCollection).cgColor : nil

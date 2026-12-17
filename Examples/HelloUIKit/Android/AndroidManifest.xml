@@ -42,7 +42,7 @@
             android:name="com.soumyamahunt.androidkit.UIKitActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|density|uiMode|navigation|fontScale|fontWeightAdjustment"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|density|uiMode|navigation|fontScale|fontWeightAdjustment|assetsPaths"
             android:windowSoftInputMode="adjustResize">
             <meta-data android:name="android.app.lib_name" android:value="main" />
             <intent-filter>

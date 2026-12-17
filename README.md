@@ -21,7 +21,8 @@ UIKit's views (see [Accessibility](#accessibility)), connecting the input method
 printing and notifications (see
 [Documents, printing and notifications](#documents-printing-and-notifications)), and keeping new intents (see
 [System and environment](#system-and-environment)). AndroidKit draws every pixel itself, the way Core
-Animation and UIKit do on iOS; only web views are Android's.
+Animation and UIKit do on iOS; only web views are Android's. Apps have Android's Material look by default, with the
+device's colors, and can switch to iOS's or a look of their own (see [Themes](#themes)).
 
 AndroidKit is an independent project. It isn't affiliated with or endorsed by Apple, and contains none of
 Apple's implementation code or artwork: the API's names, signatures and constant values follow the iOS SDK, and
@@ -43,13 +44,15 @@ and add the product to your app's target:
 .product(name: "UIKit", package: "AndroidKit", condition: .when(platforms: [.android])),
 ```
 
+Add the product `UIKitThemes` the same way for themes after phone makers' looks (see [Themes](#themes)). It's optional.
+
 An Android app also needs a manifest, resources and a few Java classes in its APK. Use
 [Examples/HelloUIKit](Examples/HelloUIKit) and [Scripts/package-apk.sh](Scripts/package-apk.sh) as the
 template.
 
 ## What's here
 
-The repo holds the Swift package (`Package.swift`, product `UIKit`) and an example app,
+The repo holds the Swift package (`Package.swift`, products `UIKit` and `UIKitThemes`) and an example app,
 [Examples/HelloUIKit](Examples/HelloUIKit), whose code is plain UIKit and which `make run` installs and
 launches on an emulator or device as `com.soumyamahunt.hellouikit`.
 
@@ -83,6 +86,7 @@ each demo, one view controller per file in [Sources/HelloUIKit](Examples/HelloUI
 | Drag and drop | Dragging letters between two grids and a table, a spring-loaded folder, dragging selected text, selecting dots with a mouse band, a grid pinched between two layouts, an auto-advancing page control, a slider with ticks and search suggestions ([DragDropDemoViewController.swift](Examples/HelloUIKit/Sources/HelloUIKit/DragDropDemoViewController.swift)). |
 | Views | Snapshots, parallax, hover effects, corners and shapes, windows at two levels, shake to undo and tint dimming ([ViewsDemoViewController.swift](Examples/HelloUIKit/Sources/HelloUIKit/ViewsDemoViewController.swift)). |
 | System | The device, screen and traits, dark mode, SF Symbols, orientation and opening URLs ([SystemDemoViewController.swift](Examples/HelloUIKit/Sources/HelloUIKit/SystemDemoViewController.swift)). |
+| Theme | Switches the whole app between iOS's look, Material (also in a few seed colors), the phone makers' presets and the one for this device, with or without the device's own colors, in light and dark, over sample text, colors, buttons and a switch. Android only ([ThemeDemoViewController.swift](Examples/HelloUIKit/Sources/HelloUIKit/ThemeDemoViewController.swift)). |
 
 The code also compiles on iOS: Android-only bits (closure-based gesture recognizers instead of selectors)
 sit behind `#if os(Android)`.
@@ -99,7 +103,7 @@ Run `make` to list every task. The main ones:
 | `make build` / `make build-android` | Builds the package for Linux / Android arm64 (`.build/linux`, `.build/android`). |
 | `make test` | Runs the tests on Linux. Suites run in parallel, except that those that use UIKit's global state run one test at a time, inside [`SharedStateTests`](Tests/UIKitTests/SharedStateTests.swift) (put new UIKit suites there too). `FILTER=TextEngineTests` picks a suite or test. `SANITIZE=thread` runs them under ThreadSanitizer, built apart in `.build/thread` (see [Drawing off the main thread](#drawing-off-the-main-thread)). |
 | `make example-android` | Builds HelloUIKit for Android without packaging it. |
-| `make apk` | Builds HelloUIKit for Android and packages `build/HelloUIKit.apk`. `VALIDATION=1` adds the Vulkan validation layer (see [Rendering](#rendering)). |
+| `make apk` | Builds HelloUIKit for Android and packages `build/HelloUIKit.apk`. `VALIDATION=1` adds the Vulkan validation layer (see [Rendering](#rendering)). `THEME=material` or `THEME_FILE=mytheme.json` picks the app's theme (see [Themes](#themes)). |
 | `make emulator` | Starts the emulator `AVD` (default `Medium_Phone_API_36.1`) and waits for it to boot. |
 | `make run` | Builds the APK, installs it on `DEVICE` (default `emulator-5554`) and launches it. `make install` stops after installing. |
 | `make stop`, `make logs`, `make screenshot` | Quits the app, streams the `UIKit` and `SwiftRuntime` log tags plus crash output, or saves `build/screenshot.png`. |
@@ -115,7 +119,8 @@ builds still compile the CPU drawing code (`Rasterizer`, `Compositor`, `TextEngi
 `ANDROIDKIT_OPTIMIZE_DEBUG=1`, which makes [Package.swift](Package.swift) add `-O` to those targets through
 `unsafeFlags`. Without that variable the manifest has no `unsafeFlags`, so the package also works as a remote
 (URL) dependency, which SwiftPM refuses `unsafeFlags` in; such an app should build with `-c release` (or set
-the variable while the package is a local one). Use `CONFIG=release` for everything else to run at full speed. `DEVICE`, `AVD`, `ANDROID_HOME` and `ANDROID_NDK` can be set on the command line
+the variable while the package is a local one). Use `CONFIG=release` for everything else to run at full speed. `THEME` or `THEME_FILE`, not both,
+applies to `apk`, `install` and `run`; leave both out for the default theme. `DEVICE`, `AVD`, `ANDROID_HOME` and `ANDROID_NDK` can be set on the command line
 or in the environment.
 
 ### Toolchain setup (macOS)
@@ -132,6 +137,7 @@ or in the environment.
   libraries; `make shaders` also runs its `glslc`, on the Mac.
 - **A JDK** (11 or newer) for `javac`, which `make apk` runs on the Mac to compile the
   bridges in [Android/java](Android/java). `d8` comes from build-tools.
+- **python3** (Xcode's command line tools have it), which `make apk` runs on the Mac if `THEME` or `THEME_FILE` is set.
 - **Xcode**, only for `make symbols` and `make stubs`, which extract and read the iOS SDK's symbol graphs.
 
 The Swift SDK is downloaded on the Mac rather than inside Docker, because containers behind a
@@ -142,6 +148,7 @@ TLS-inspecting proxy can't reach swift.org (see [Docker/Dockerfile](Docker/Docke
 | Path | What lives there |
 | --- | --- |
 | [Sources/UIKit](Sources/UIKit) | The `UIKit` module. `Implemented/` holds the hand-written types: views, controls, bars (`UIBarButtonItem`, `UIBarAppearance`, the navigation bar and toolbar) in `Implemented/Bars`, view controllers (navigation, containers, and presentation in `ViewControllers/Presentation`), app lifecycle and system services, graphics, text, Auto Layout in `Implemented/Layout`, tables, collection views and lists in `Implemented/Lists`, pickers, the calendar view and the search bar in `Implemented/Pickers`, property animators, dynamics and `UIUpdateLink` in `Implemented/Animation`, menus, context and edit menus, text selection handles, haptics and keyboard shortcuts in `Implemented/Interaction` (the keyboard focus system in `Interaction/Focus`), drag and drop in `Implemented/DragDrop`, TextKit 1 and 2 in `Implemented/Text/TextKit` and `TextKit2`, and documents, printing and PDF, photos, sharing and pasting, local notifications and `UIWebView` in `Implemented/Documents`, `Printing`, `Media`, `Sharing`, `Notifications` and `Web`. `Generated/` holds the stubs `make stubs` writes; never edit them. |
+| [Sources/UIKitThemes](Sources/UIKitThemes) | The optional `UIKitThemes` module: themes after phone makers' looks (`Presets.swift`, with the source of each value) and `UITheme.matchingDevice` (see [Phone makers' looks](#phone-makers-looks)). |
 | [Sources/QuartzCore](Sources/QuartzCore), [Sources/CoreGraphics](Sources/CoreGraphics) | Shims for the parts of Core Animation (layers, animations, presentation values, `CADisplayLink`) and Core Graphics (geometry, colors, paths, `CGContext`, images) that UIKit needs. |
 | [Sources/UIKitFoundationShims](Sources/UIKitFoundationShims) | Foundation API that UIKit mentions but Android's Foundation lacks, e.g. `Selector`, `NSItemProvider` and `UndoManager`. |
 | `Sources/CoreImage`, `CoreData`, `CoreLocation`, `CoreText`, `LinkPresentation`, `UniformTypeIdentifiers`, `UserNotifications`, `Symbols`, `DeveloperToolsSupport` | Placeholder modules, mostly generated: just the types UIKit's API mentions, so signatures compile. See `placeholderModules` in [Package.swift](Package.swift). `UTType` is hand-written ([UTType.swift](Sources/UniformTypeIdentifiers/UTType.swift)): the system types, conformance, filename extensions and MIME types. |
@@ -157,7 +164,7 @@ TLS-inspecting proxy can't reach swift.org (see [Docker/Dockerfile](Docker/Docke
 | [Examples/HelloUIKit](Examples/HelloUIKit) | The example app: its own package depending on `../..`, one view controller per screen and demo in `Sources/HelloUIKit`, and its `Android/AndroidManifest.xml`. |
 | [Android/res](Android/res) | Android resources every app gets: the `Theme.UIKit` activity theme (light and night). |
 | [Android/java](Android/java) | Java every app gets: [AccessibilityBridge.java](Android/java/com/soumyamahunt/androidkit/AccessibilityBridge.java), the `AccessibilityNodeProvider` TalkBack reads UIKit's views through (see [Accessibility](#accessibility)), [TextInputBridge.java](Android/java/com/soumyamahunt/androidkit/TextInputBridge.java), the view whose `InputConnection` the input method edits UIKit's text through (see [Text input](#text-input)), [UIKitActivity.java](Android/java/com/soumyamahunt/androidkit/UIKitActivity.java), NativeActivity with `onNewIntent`, for URLs opened while the app runs, [TextServicesBridge.java](Android/java/com/soumyamahunt/androidkit/TextServicesBridge.java) for spell checking, and the helpers for [Documents, printing and notifications](#documents-printing-and-notifications): `DocumentsBridge`, `UIKitFileProvider`, `NotificationBridge`, `UIKitNotificationReceiver` and `WebViewBridge`. |
-| [Scripts](Scripts) | `collect-libs.sh` gathers the app's `.so` files (runs in the container). `package-apk.sh` builds and signs the APK (runs on the Mac). `compile-shaders.sh` compiles the shaders. |
+| [Scripts](Scripts) | `collect-libs.sh` gathers the app's `.so` files (runs in the container). `package-apk.sh` builds and signs the APK (runs on the Mac). `theme-asset.sh` checks `THEME` or `THEME_FILE` and writes the theme that `package-apk.sh` packages. `compile-shaders.sh` compiles the shaders. |
 | [Docker](Docker) | The build container's `Dockerfile` and entry point. `cache/` (git-ignored) holds the SDK download and, after `make apk VALIDATION=1`, the Vulkan validation layer. [.dockerignore](Docker/.dockerignore) sends only the SDK bundle and the scripts to `docker build`. |
 
 ## How it works
@@ -366,7 +373,8 @@ between faces, and a cluster in emoji presentation (an emoji-default character, 
 a ZWJ sequence) uses a color emoji font that has its base character
 (`FontCollection.emojiFallback`) even when the primary face has a text glyph for it. Android
 lists its variable fonts only once, at regular weight, so `FontCollection` makes the bold and italic
-instances itself through the `wght` and `ital` (or `slnt`) axes. Roboto's condensed entries are filed as a separate
+instances itself through the `wght` and `ital` (or `slnt`) axes. System fonts use the device's default sans-serif,
+which `AFontMatcher` names: Roboto, or the manufacturer's own font. Roboto's condensed entries are filed as a separate
 "Roboto Condensed" family, which `UIFont.systemFont(ofSize:weight:width:)` uses. With no font files at all
 (a Linux test host without any), text draws nothing but still measures, at half an em a character and the
 font's fallback line height, so labels and Auto Layout keep working.
@@ -458,7 +466,7 @@ Approximations and gaps:
 
 ### Pickers, calendar and search
 
-[Implemented/Pickers](Sources/UIKit/Implemented/Pickers) draws these controls in Swift, in iOS's look:
+[Implemented/Pickers](Sources/UIKit/Implemented/Pickers) draws these controls in Swift, in the theme's look (see [Themes](#themes)):
 
 - [UIPickerView](Sources/UIKit/Implemented/Pickers/UIPickerView.swift) gives each component a wheel, a
   `UIScrollView` whose rows sit on a cylinder (scaled and faded with their angle) and that snaps to a row
@@ -1260,6 +1268,7 @@ item. Keys a responder takes in `pressesBegan`, or that text being edited uses, 
 - Unless the manifest has `hasCode="false"`, `javac` compiles `Android/java` (the bridges and helpers) and an
   app's own `JAVA_SRC` folder, if set, against `android.jar`, and `d8` turns them into `classes.dex`. Nothing is
   shrunk or obfuscated, so the native method names stay as they are.
+- `THEME` or `THEME_FILE` goes in as `assets/AndroidKit/theme.json`, the app's [theme](#themes).
 - `apksigner` signs the APK with the debug key.
 - `EXTRA_LIBS` adds more libraries (`make apk VALIDATION=1` adds the validation layer this way) and
   `DEBUGGABLE=1` marks the app debuggable.
@@ -1271,14 +1280,275 @@ Apps must use `android:theme="@style/Theme.UIKit"` ([themes.xml](Android/res/val
 makes the system bars transparent, with dark icons by day and light icons in dark mode, since UIKit
 draws the bars' area itself. `TARGET_SDK` defaults to 35, where Android draws apps edge to edge. The
 safe area comes from the JNI insets service then, so an app that turns the services off should build
-with `TARGET_SDK=34`. The activity's `configChanges` should include `fontScale|fontWeightAdjustment`, as the
-example's [manifest](Examples/HelloUIKit/Android/AndroidManifest.xml) does, so text size changes reach
-UIKit instead of recreating the activity.
+with `TARGET_SDK=34`. The activity's `configChanges` should include
+`fontScale|fontWeightAdjustment|assetsPaths`, as the example's
+[manifest](Examples/HelloUIKit/Android/AndroidManifest.xml) does, so changes to the text size and the wallpaper
+colors reach UIKit instead of recreating the activity.
+The window is white, or black in dark mode, until UIKit draws its first frame. In the default theme, or a `THEME_FILE` based on
+`material` without a seed or colors of its own, it has the device's surface color instead on Android 14 and later. Other themes keep white and black.
+
+### Themes
+
+`UITheme` holds the values behind UIKit's semantic colors (`label`, `systemBackground`, `separator`, …), the default
+tint and the text styles ([Implemented/Theme](Sources/UIKit/Implemented/Theme)), and Material's color roles
+(`surfaceContainer`, `onPrimary`, …), and the sizes, shapes and colors of controls, bars, lists, alerts, menus, sheets
+and pickers, and how they move. The built-in themes:
+
+- **`.material`**, the default: Material 3's colors, text sizes, controls, bars, lists and overlays (see below). On Android 12 and later it takes the device's own colors (from
+  the wallpaper) and follows them when they change; elsewhere it has Material's baseline colors.
+- **`.iOS`**: the look of iOS. `UITheme.current = .iOS`, or `make apk THEME=iOS`, gives the whole app this look.
+- **`.material(seed:)`**: the same with colors made from a brand color, the same on every device.
+
+```swift
+var theme = UITheme.iOS
+theme.name = "Brand"
+theme.colors.primary = UITheme.Color(light: .systemGreen, dark: .systemMint)
+theme.typography[.headline] = .init(size: 18, weight: .bold)
+
+UITheme.current = theme                 // the whole app, at launch or while it runs
+UITheme.current = .material(seed: .systemGreen)
+someView.traitOverrides.theme = .iOS    // one view or view controller, and what's inside it
+```
+
+- The theme is a trait (`UITraitTheme`), so it's inherited, and `registerForTraitChanges` hears when it changes.
+- What the app sets itself, or through `appearance()`, wins over the theme.
+- Colors named after a hue (`systemBlue`, `systemRed`, …) are the same in every theme. `tintColor` follows it.
+- A copy of `.material` with some colors changed still follows the device for the rest.
+- `UITheme.named("material")` finds a theme by its name, in any case. `UITheme.register(theme)` adds the app's own.
+- `theme.withoutDeviceColors()` keeps a theme that follows the device's colors to its own colors.
+- Themes are `Codable`. `UITheme` isn't part of Apple's UIKit, so wrap its uses in `#if os(Android)` in shared code.
+
+#### Controls in themes
+
+`theme.controls` has one style for each of these controls, with its sizes, corners, colors in each state, and what its
+parts look like ([UITheme+Controls.swift](Sources/UIKit/Implemented/Theme/UITheme+Controls.swift)). `.iOS` has iOS's
+measurements. `.material` has the values of androidx material3's tokens
+([UITheme+MaterialControls.swift](Sources/UIKit/Implemented/Theme/UITheme+MaterialControls.swift) names each source):
+
+| Control | In `.material` |
+| --- | --- |
+| `UIButton` with a configuration | `.filled()` and `.borderedProminent()` are filled buttons, `.plain()` and `.borderless()` text buttons, or outlined ones with a `background.strokeWidth`, and the others tonal. They're 40 points high by default (Material's Small), 32 for `.mini` and `.small` (XSmall) and 56 for `.large` (Medium). The round corners get smaller while pressed. `.destructive` buttons have the error colors. |
+| `UIButton(type: .system)` | A text button's font and colors in the layout it had: the padding shows only in the state layer. Close, info and add buttons have Material's plain glyphs. `.custom` buttons are the app's own and stay as they are. |
+| `UISegmentedControl` | A connected button group of tonal buttons, 40 points high, with the selected one as a capsule. |
+| `UIStepper` | Material has none. This is a connected group of two tonal buttons, as wide as iOS's and 40 points high. |
+| `UITextField` with `.roundedRect` | An outlined text field with a 2-point primary border while editing. It's outlined, not filled, as a `UITextField` has no label to fill the room a filled one keeps for it. 56 points is its intrinsic height; a frame or constraint can make it shorter. Other border styles stay as they are. |
+| `UISwitch` | 52 × 32 points, with an outline when off. The thumb is 16 points when off, 24 when on and 28 while pressed. |
+| `UISlider` | A 16-point track with a gap on either side of a narrow bar, and a dot at its end. Value images, ticks, neutral values and the app's own images still work. |
+| `UIProgressView` | A gap between the filled part and the rest of the track, and a dot at its end. `.bar` has square ends. |
+| `UIActivityIndicatorView` | Compose's turning arc, with its timing: 40 points for `.large`, 20 for `.medium`. |
+| `UIPageControl` | 8-point dots in primary and outlineVariant. Material has no page dots, so these sizes and colors are ours. |
+| `UIRefreshControl` | An arrow on a 40-point disc that becomes the turning arc. It still makes room above the content, as UIKit does, where Material's floats over it. |
+
+```swift
+var theme = UITheme.material
+theme.controls.switch.onTrack.normal = .init(\.tertiary)    // follows theme.colors.tertiary
+theme.controls.slider.trackCorner = .small                  // theme.shapes.small
+theme.shapes.small = 6
+```
+
+- `onTintColor`, `minimumTrackTintColor`, `thumbTintColor` and so on win over the theme's colors, also when they're set
+  through `appearance()`. Sliders and progress views are filled with `tintColor`. In a disabled control the app's color gets
+  the theme's disabled opacity.
+- In a button, the configuration's `cornerStyle`, `background`, `baseForegroundColor`, `baseBackgroundColor`, `imagePadding`
+  and `contentInsets` win, as does a `tintColor` of its own: the button then has iOS's shades of it. So do a segmented
+  control's `selectedSegmentTintColor` and title attributes. Without title attributes, the title on such a tint is black or white.
+- A change of theme changes the controls' intrinsic sizes, so Auto Layout and stack views lay them out again. A control
+  that had the old theme's size as its frame gets the new one's, except page controls, whose dots stay centered in it,
+  buttons and text fields.
+- Selected text has the tint behind it at `textSelectionOpacity`: 0.25 in `.iOS` and 0.4 in `.material`.
+- Material's switch shows a state layer around its thumb while touched, under a pointer or focused, and buttons, segments
+  and steppers show one over themselves, where iOS's dim
+  ([ControlStateLayer.swift](Sources/UIKit/Implemented/Controls/ControlStateLayer.swift)). A press is a
+  [ripple](#motion-in-themes).
+- In `.material`, buttons, segmented controls, steppers, switches, sliders and page controls take touches in at least 48 × 48 points around their center
+  (`minimumTouchTarget`), without taking more room. Other controls under the finger come first, and as always in UIKit a
+  superview only passes on touches inside its own bounds.
+
+#### Bars in themes
+
+`theme.controls` also has `navigationBar`, `toolbar`, `tabBar` and `searchBar`
+([UITheme+Bars.swift](Sources/UIKit/Implemented/Theme/UITheme+Bars.swift), which names the source of each Material value):
+
+| Bar | In `.material` |
+| --- | --- |
+| `UINavigationBar` | A top app bar of 64 points. The title is at the leading side, unless the app sets `titleAlignment = .center` or a `titleView`. The back button is an arrow without the previous title, which screen readers still read; a `backButtonTitle`, `backBarButtonItem` title or back indicator image that the app sets shows. Icons are 24 points in touch targets of 48. Instead of a blur and a line, the bar turns from clear to surfaceContainer when content scrolls under it. |
+| Large titles | The medium flexible app bar: 112 points, or 136 with a subtitle, which collapse to 64 as iOS's do. |
+| `UIToolbar` | A docked toolbar of 64 points in surfaceContainer. Items that don't fit at its spacing move closer together. |
+| `UITabBar` | A short navigation bar of 64 points above the safe area, with a capsule behind the selected icon, or behind the icon and title where they're side by side. More than five tabs still get the More tab. |
+| Badges | 16 points high, or a dot of 6, in error, on tabs and bar button items. |
+| `UISearchBar`, `UISearchTextField` | A capsule of 56 points in surfaceContainerHigh. The scope bar looks like the segmented control. |
+
+- `UINavigationBarAppearance`, `UITabBarAppearance` and `UIToolbarAppearance`, `barTintColor`, title attributes and images win
+  over the theme. So does a `tintColor` on a bar, an item or anything they're in: icons then have it, and the selected tab's
+  capsule is a light shade of it.
+- In compact height (a phone held sideways) Material's bars are 48 points high, as high as a touch target, where Material
+  itself keeps 64.
+- The content's safe area and scroll insets follow the bars' heights when the theme changes.
+- The text in bars doesn't follow the text size setting in any theme, as on iOS.
+
+#### Lists in themes
+
+`theme.controls.list` ([UITheme+Lists.swift](Sources/UIKit/Implemented/Theme/UITheme+Lists.swift), which names the source of each
+Material value) is for `UITableView`, list layouts (`UICollectionLayoutListConfiguration`) and their cells' configurations:
+
+| Part | In `.material` |
+| --- | --- |
+| Rows | Self-sizing rows are at least 56 points high, or 72 and 88 with two and three lines. Text is 16 points and secondary text 14, or 11 at the trailing side (`.value1`, `valueCell()`). Template images are onSurfaceVariant. |
+| Inset grouped sections | Material's segmented lists: each row is a container with small corners, 2 points from the next, and the section's outer corners are large. Highlighted, selected and dragged rows have large corners all round. |
+| Grouped and plain sections | Rows as wide as the list, so without round corners. Grouped ones have the same gaps, and plain ones nothing between them. |
+| Separators | None, until the app sets `separatorStyle` or `separatorColor`, or in a list configuration `showsSeparators`, `separatorConfiguration` or `itemSeparatorHandler`. Then the lines take the gaps' place. `separatorInset` applies to them. |
+| States | A state layer over highlighted and focused rows, secondaryContainer for selected ones, also in edit mode, and tertiaryContainer for rows being reordered. |
+| Headers and footers | Headers are 14 points medium as they're written, not uppercase: primary in grouped lists and onSurfaceVariant in plain ones. Footers are 12 points. |
+| Sidebars | A navigation drawer's rows: 14 points medium, in a capsule when selected. |
+| Accessories | Material's 24-point icons, with checkboxes for `multiselect`. |
+| Swipe actions | Error for destructive actions and secondary for the others, unless `backgroundColor` is set. |
+
+- `rowHeight`, `heightForRowAt`, section heights, `selectedBackgroundView`, background colors, and what the app changes in a content or
+  background configuration win. The rest of a configuration takes the theme's values when it's shown, so its properties
+  still read as UIKit's. Cells laid out with constraints of the app's are as high as those say.
+- Text in `.label` or `.secondaryLabel`, whoever set it, takes the color that goes with a selected or dragged row's background.
+- The gaps are between rows, not in them, so a section is higher than its rows together. The positions of `rectForRow(at:)` include them, its heights don't.
+- When the theme changes, rows on screen are styled and measured again, and the others as they come.
+- The section index looks the same in every theme, in the tint. The keyboard's focus ring does too.
+
+#### Alerts, menus, sheets and pickers in themes
+
+`theme.controls` also has `alert`, `actionSheet`, `menu`, `editMenu`, `sheet`, `popover`, `scrim`, `picker`, `calendar`,
+`compactDatePicker` and `searchToken`
+([UITheme+Overlays.swift](Sources/UIKit/Implemented/Theme/UITheme+Overlays.swift), which names the source of each Material value):
+
+| Part | In `.material` |
+| --- | --- |
+| `UIAlertController`, `.alert` | A basic dialog, 280 to 560 points wide, with its texts at the leading side. The actions are text buttons in a row at the trailing side, cancel first, or below each other with cancel last where they don't fit. Destructive ones are in error, and the `preferredAction` is bold. Text fields are outlined. |
+| `.actionSheet` | A bottom sheet with a drag handle and the actions as rows of 56 points, cancel last. The handle only marks it as a sheet: as on iOS, an action sheet can't be dragged. In regular widths it's a popover. |
+| Menus | 112 to 280 points wide in surfaceContainer, with rows of 48. Images are before the titles. So are checkmarks, or after them in a group with images. Lines are between groups, not rows. Submenus still open in place. |
+| Edit menus | Android's floating toolbar: 48 points high, without an arrow. |
+| Sheets | Large corners at the top and the scrim behind them. The screen behind doesn't shrink. The grabber, which shows only with `prefersGrabberVisible`, is Material's handle. surfaceContainerLow shows where the content has no background. |
+| Popovers | surfaceContainer with medium corners and no arrow, 4 points from their source. |
+| Calendars | One-letter weekdays, the selected day in primary and an outline around today. The month and year are still picked with wheels, not in Material's grid of years. |
+| Compact date pickers | Outlined chips of 32 points, which open a card like Material's date picker. |
+| Wheels | Material has none. These are iOS's, with a secondaryContainer band behind the selection. |
+| Search tokens | Outlined input chips of 32 points, filled when selected. |
+
+- `preferredCornerRadius`, a popover's `backgroundColor` and `popoverBackgroundViewClass` (which keeps its arrow),
+  `tokenBackgroundColor`, and what the app changes in an alert's text fields win over the theme.
+- A popover has no arrow even when the app sets `permittedArrowDirections`, as most apps use that to place it. It still goes
+  to those sides, and `arrowDirection` says which.
+- These follow a change of theme while they're on screen.
+
+#### Motion in themes
+
+`theme.motion` has the springs, durations and choices behind what UIKit moves by itself
+([UITheme+Motion.swift](Sources/UIKit/Implemented/Theme/UITheme+Motion.swift) names the source of each Material value).
+What the app animates (`UIView.animate`, its own transitions) keeps the app's timing in every theme.
+
+| | `.iOS` | `.material` |
+| --- | --- | --- |
+| Switches, button corners, segments, the tab indicator | iOS's springs | Material's FastSpatial spring |
+| Presses of controls, list rows, tabs, menu and dialog items | Dim, or a gray background | A ripple from the finger, clipped to the part's corners, also for quick taps ([Ripple.swift](Sources/UIKit/Implemented/Controls/Ripple.swift)) |
+| Push and pop | The screen slides over the whole width | Android's activity transition: both screens move by 96 points and the upper one fades, mirrored in right-to-left layouts. The swipe from the edge follows the finger in both themes, and Android's back pops. |
+| Alerts | Scale and fade | Rise and fade, as Android's dialogs |
+| Menus, popovers, date picker cards | Grow from the middle, or fade | Grow from the side at their source, and fade faster |
+| Sheets and action sheets | Slide, ease out | Slide, Material's DefaultSpatial spring in and FastEffects out |
+| Tabs | No animation | No animation |
+| Past a scroll view's edge (`overscroll`) | The content moves and bounces back | The content stretches from the edge, by the distances and spring of Android's `EdgeEffect` |
+| After a fling (`fling`) | `decelerationRate` | Android's `OverScroller` curve, unless the app sets `decelerationRate` |
+
+```swift
+var theme = UITheme.material
+theme.motion.switch = .spring(stiffness: 800, damping: 0.6)
+theme.motion.overscroll = .bounce
+```
+
+In a theme file an animation is `{ "stiffness": 800, "damping": 0.6 }`, `{ "duration": 0.3, "damping": 0.8 }` or
+`{ "duration": 0.3, "curve": [0.2, 0, 0, 1] }`.
+
+- While the content stretches, `contentOffset` stays in range, as scroll positions do on Android, so `scrollViewDidScroll` isn't
+  called. Touches and `convert` follow the stretch. Nothing stretches with `bounces = false`.
+- A scroll view with a `refreshControl` still moves at the top, which is how the control is shown and pulled.
+- The stretch scales all of the content evenly. Android's bends it, more at the edge than far from it; the far side moves
+  equally far.
+- A ripple's clip has one radius, so on a part with different corners it's rounded by the largest of them.
+- During a push or pop, the sides that the screens move away from show the view's `backgroundColor`, where Android extends the pixels at
+  the edge.
+- With the device's animations removed (`UIAccessibility.isReduceMotionEnabled`), Material's overlays and presses only fade,
+  controls change at once, and nothing stretches.
+- The full-screen presentation styles and the sliding of bars are the same in every theme.
+
+#### Phone makers' looks
+
+The `UIKitThemes` product has presets after the looks of popular phones' Android versions:
+
+```swift
+import UIKitThemes
+
+UITheme.current = .oneUI
+UITheme.current = .matchingDevice       // the preset for the phone's maker, otherwise .material
+```
+
+| Preset | `matchingDevice` picks it on | Based on |
+| --- | --- | --- |
+| `.oneUI` | Samsung | The accent in [Samsung's One UI guidelines](https://developer.samsung.com/one-ui/color/system.html), and the greys and text sizes in a community copy of Samsung's androidx resources ([sesl-androidx](https://github.com/tribalfs/sesl-androidx)). |
+| `.hyperOS` | Xiaomi, Redmi, POCO | Colors and text sizes of [Miuix](https://github.com/compose-miuix-ui/miuix), a community project. |
+| `.colorOS` | OPPO, realme | Colors of [COUI-Kit](https://github.com/ItosEO/COUI-Kit), a community project. Some greys are ours. |
+| `.oxygenOS` | OnePlus | `.colorOS`. |
+| `.originOS` | vivo, iQOO | vivo's brand blue as listed by [Simple Icons](https://github.com/simple-icons/simple-icons). The rest is ours. |
+| `.nothingOS` | Nothing, CMF | Black, white and red as [a design site](https://madegooddesigns.com/nothing-brand-guidelines/) describes the brand. Most greys are ours. |
+
+- **They're our own approximations**, made from public sources and not checked against the phones. They aren't affiliated
+  with or endorsed by the manufacturers, whose names only say which look a preset is after, and contain none of their
+  fonts, icons or artwork. [Presets.swift](Sources/UIKitThemes/Presets.swift) names the source of each set of values, and says which are ours.
+- They cover colors and text sizes. Controls are `.material`'s, with the few measurements the sources have: button corners
+  in `.oneUI`, button and text field corners and the switch's size in `.hyperOS`, and the height and padding of buttons in
+  `.colorOS` and `.oxygenOS`.
+- On Android 12 and later they follow the device's own colors, as `.material` does, so on the same phone they differ
+  mostly in text sizes. `.oneUI.withoutDeviceColors()` has the preset's colors on every phone.
+- `make apk THEME=oneUI` works with them, as does `THEME=matchingDevice`, if the app links `UIKitThemes`.
+
+#### Choosing the theme at build time
+
+`make apk THEME=material` (also `make run` and `make install`) packages the app with a theme, without changing its code.
+`THEME_FILE=mytheme.json` packages one written as JSON, with only the values that differ from its base:
+
+```json
+{
+  "base": "Material",
+  "name": "Brand",
+  "colors": {
+    "primary": { "light": "#006E1C", "dark": "#7EDB7B" },
+    "separator": "#80808080"
+  },
+  "typography": { "headline": { "size": 18, "weight": "bold" } }
+}
+```
+
+| Key | Value |
+| --- | --- |
+| `base` | The name of the theme to start from, as `UITheme.named(_:)` takes it. Without it, the default theme. |
+| `name` | The theme's own name. Without it, its base's. |
+| `seed` | A brand color, `"#34C759"`, to make Material's colors from, as `.material(seed:)` does. `base` can only be `Material` then. |
+| `colors` | By the names in `UITheme.Colors`: `"#RRGGBB"` or `"#RRGGBBAA"` for both appearances, or an object with `light`, `dark` and `elevatedDark` (dark sheets and popovers). An appearance that's left out keeps the base's color, but a new `dark` replaces the base's `elevatedDark` too. |
+| `shapes` | The corner radii that controls share: `extraSmall`, `small`, `medium`, `large`, `extraLarge`. |
+| `controls` | By the names in `UITheme.Controls` (`button`, `segmentedControl`, `stepper`, `textField`, `switch`, `slider`, `progress`, `activityIndicator`, `pageControl`, `refreshControl`, `navigationBar`, `toolbar`, `tabBar`, `searchBar`, `list`, `stateLayer`, `minimumTouchTarget`, `textSelectionOpacity`), an object with the properties that differ: `{ "switch": { "size": [56, 32], "corner": "medium", "onTrack": "tertiary" } }`. Corners are a name from `shapes`, `none`, `full` or a radius. Titles and other text take a `size`, a `weight` or both, as in `typography`. Colors are a name from `colors`, `tint`, `"#RRGGBB"`, an object with `light` and `dark`, or `{ "color": "onSurface", "opacity": 0.38 }`. Where a color goes by state, it's one of these for every state but disabled, or an object with `normal`, `hovered`, `focused`, `pressed` and `disabled`. Lengths are from 0 to 1000, and opacities from 0 to 1. |
+| `typography` | By the names of `UIFont.TextStyle` (`largeTitle`, `title1`, `headline`, `body`, …): `size` (up to 1000), `weight` (`ultraLight`, `thin`, `light`, `regular`, `medium`, `semibold`, `bold`, `heavy`, `black`), or both. |
+
+- UIKit reads it (`assets/AndroidKit/theme.json` in the APK) before it makes the app delegate. `UITheme.current` set in code wins.
+- An app's own theme can be picked by name if the app registers it by the time it has launched, for instance in
+  `didFinishLaunchingWithOptions`.
+- Packaging fails if the file isn't JSON. At launch, an unknown key or a bad value is logged as an error that names it
+  (`make logs`) and skipped. A file that can't be read as a theme, or has an unknown `base`, is logged and the app uses
+  the default theme.
+- `JSONDecoder` reads the same format into a `UITheme` (it needs `base` or `seed`), and `THEME_FILE` also takes a whole
+  theme encoded with `JSONEncoder`.
+- `UITheme.named(_:)` also asks a C function named `androidkit_theme_named`, if the app links one. `UIKitThemes` exports
+  it, so UIKit finds the presets without depending on that module. [ThemeFile.swift](Sources/UIKit/Implemented/Theme/ThemeFile.swift)
+  documents its signature.
 
 ### Controls
 
 The standard controls live in [Sources/UIKit/Implemented/Controls](Sources/UIKit/Implemented/Controls) and
-draw themselves to iOS's metrics and system colors: `UISwitch`, `UISlider`, `UIStepper`,
+draw themselves to iOS's metrics and system colors, some of them to the theme's (see
+[Controls in themes](#controls-in-themes)): `UISwitch`, `UISlider`, `UIStepper`,
 `UISegmentedControl`, `UIProgressView`, `UIActivityIndicatorView`, `UIPageControl`, `UIColorWell` and
 `UIButton`, both classic (`setTitle(_:for:)`, the system button types' glyphs, edge insets) and configured
 (`UIButton.Configuration` with its styles, `configurationUpdateHandler`, `updateConfiguration()`, image
@@ -1551,6 +1821,9 @@ This repo includes third-party code under its own licences, which the licence be
 - **HarfBuzz 15.2.0**, under the "Old MIT" licence: [Sources/CHarfBuzz/COPYING](Sources/CHarfBuzz/COPYING).
 - **kiwi**, under the Modified BSD License: Auto Layout's solver,
   [Cassowary.swift](Sources/UIKit/Implemented/Layout/Cassowary.swift), is a Swift port of it and carries its notice.
+- **material-color-utilities**, under the Apache License 2.0: the colors of `UITheme.material(seed:)`,
+  [MaterialColorScheme.swift](Sources/UIKit/Implemented/Theme/MaterialColorScheme.swift), are made by a Swift port of
+  part of it, which carries its notice.
 
 Apps also contain the Swift, ICU and libc++ runtime libraries. [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)
 has the notices for everything in an APK.

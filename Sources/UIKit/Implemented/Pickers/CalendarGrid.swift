@@ -414,6 +414,11 @@ final class _CalendarDaysView: UIView {
         _layoutCustomViews()
     }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        setNeedsDisplay()
+    }
+
     // MARK: Drawing
 
     private func _font(size: CGFloat, weight: UIFont.Weight) -> UIFont {
@@ -423,15 +428,17 @@ final class _CalendarDaysView: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let grid, let ctx = UIGraphicsGetCurrentContext() else { return }
-        let tint: UIColor = tintColor ?? .systemBlue
+        let tint: UIColor = tintColor ?? .tintColor
         // Weekday symbols, from the calendar's first weekday.
-        let symbols = grid.calendar.shortStandaloneWeekdaySymbols
-        let weekdayFont = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        let style = traitCollection.theme._control(\.calendar), traits = traitCollection
+        func resolved(_ color: UITheme.StyleColor) -> UIColor { color.resolved(with: traits, tint: tint) }
+        let symbols = style.weekdays == .narrow ? grid.calendar.veryShortStandaloneWeekdaySymbols : grid.calendar.shortStandaloneWeekdaySymbols
+        let weekdayFont = style.weekday._font, weekdayColor = resolved(style.weekdayColor)
         for i in 0..<7 {
             let index = (grid.calendar.firstWeekday - 1 + i) % 7
             guard symbols.indices.contains(index) else { continue }
             let text = symbols[index].uppercased(with: grid.calendar.locale)
-            let attrs: [NSAttributedString.Key: Any] = [.font: weekdayFont, .foregroundColor: UIColor.tertiaryLabel]
+            let attrs: [NSAttributedString.Key: Any] = [.font: weekdayFont, .foregroundColor: weekdayColor]
             let size = (text as NSString).size(withAttributes: attrs)
             let column = traitCollection.layoutDirection == .rightToLeft ? 6 - i : i
             let x = _CalendarGridView.horizontalPadding + (CGFloat(column) + 0.5) * _columnWidth - size.width / 2
@@ -440,18 +447,23 @@ final class _CalendarDaysView: UIView {
 
         // The selected week: a band across its row.
         if let weekDay = grid.selectedWeekDay(), let weekDate = weekDay.date(in: grid.calendar) {
+            var band = CGRect.null
             for d in 1...grid.daysInMonth {
                 let day = _Day(year: grid.year, month: grid.month, day: d)
                 guard let date = day.date(in: grid.calendar),
                       grid.calendar.isDate(date, equalTo: weekDate, toGranularity: .weekOfYear) else { continue }
                 let cell = cellRect(for: d)
-                let band = cell.insetBy(dx: 0, dy: 3)
-                ctx.setFillColor(tint.withAlphaComponent(0.12).cgColor)
-                ctx.fill(band)
+                let part = cell.insetBy(dx: 0, dy: 3)
+                if style.weekCorner == .none { ctx.setFillColor(resolved(style.week).cgColor); ctx.fill(part) } else { band = band.union(part) }
+            }
+            if !band.isNull {
+                ctx.setFillColor(resolved(style.week).cgColor)
+                ctx.addPath(UIBezierPath(roundedRect: band, cornerRadius: traits.theme.shapes.radius(style.weekCorner, for: band.size)).cgPath)
+                ctx.fillPath()
             }
         }
 
-        let diameter = min(_columnWidth, _rowHeight, 44) - 4
+        let diameter = min(min(_columnWidth, _rowHeight, 44) - 4, style.daySize)
         for d in 1...grid.daysInMonth {
             let day = _Day(year: grid.year, month: grid.month, day: d)
             let cell = cellRect(for: d)
@@ -460,18 +472,20 @@ final class _CalendarDaysView: UIView {
             let selected = grid.isDaySelected(day)
             let today = grid.isToday(day)
             let enabled = canPick(day)
-            var color: UIColor = .label
-            var weight: UIFont.Weight = .regular
-            if !enabled { color = .tertiaryLabel } else if today { color = tint }
+            var color = resolved(!enabled ? style.disabledDayColor : today ? style.today : style.dayColor)
+            var title = today ? style.todayTitle : style.day
+            let circle = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
             if selected {
-                let circle = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
-                ctx.setFillColor((today ? tint : tint.withAlphaComponent(0.12)).cgColor)
+                ctx.setFillColor(resolved(today ? style.selectionToday : style.selection).cgColor)
                 ctx.fillEllipse(in: circle)
-                color = today ? .white : tint
-                weight = .medium
+                color = resolved(today ? style.selectedToday : style.selectedDay)
+                title = style.selectedDayTitle
+            } else if today, style.todayOutlineWidth > 0 {
+                ctx.setStrokeColor(color.cgColor)
+                ctx.setLineWidth(style.todayOutlineWidth)
+                ctx.strokeEllipse(in: circle.insetBy(dx: style.todayOutlineWidth / 2, dy: style.todayOutlineWidth / 2))
             }
-            if today && !selected { weight = .semibold }
-            let font = _font(size: 20, weight: weight)
+            let font = _font(size: title.size, weight: title.weight)
             let text = "\(d)"
             let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
             let size = (text as NSString).size(withAttributes: attrs)
@@ -561,18 +575,34 @@ final class _CalendarTitleControl: UIControl {
     }
     var isExpanded = false {
         didSet {
-            _chevron.direction = isExpanded ? .down : .right
-            _label.textColor = isExpanded ? tintColor : .label
+            _applyTheme()
+        }
+    }
+
+    private func _applyTheme() {
+        let style = traitCollection.theme._control(\.calendar)
+        _label.font = style.month._font
+        _label.textColor = (isExpanded ? style.openMonthColor : style.monthColor).resolved(with: traitCollection, tint: tintColor)
+        _chevron.color = style.monthArrow.resolved(with: traitCollection, tint: tintColor)
+        _chevron.direction = style.monthArrowPointsDown ? isExpanded ? .up : .down : isExpanded ? .down : .right
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _applyTheme()
+        if previousTraitCollection?.theme != traitCollection.theme {
+            invalidateIntrinsicContentSize()
+            setNeedsLayout()
+            superview?.setNeedsLayout()
         }
     }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        _label.font = .systemFont(ofSize: 17, weight: .semibold)
         _label.isUserInteractionEnabled = false
         _chevron.isUserInteractionEnabled = false
-        _chevron.direction = .right
         _chevron.lineWidth = 2.2
+        _applyTheme()
         addSubview(_label)
         addSubview(_chevron)
         accessibilityTraits = [.button, .header]
@@ -593,13 +623,12 @@ final class _CalendarTitleControl: UIControl {
         let s = _label.intrinsicContentSize
         _label.frame = CGRect(x: 0, y: (bounds.height - s.height) / 2, width: min(s.width, bounds.width - 18), height: s.height)
         _chevron.frame = CGRect(x: _label.frame.maxX + 4, y: bounds.midY - 7, width: 14, height: 14)
-        _chevron.color = tintColor
+        _applyTheme()
     }
 
     override func tintColorDidChange() {
         super.tintColorDidChange()
-        _chevron.color = tintColor
-        if isExpanded { _label.textColor = tintColor }
+        _applyTheme()
     }
 
     override func _controlStateDidChange() {
@@ -679,8 +708,14 @@ final class _ChevronButton: UIControl {
         _update()
     }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _update()
+    }
+
     private func _update() {
-        _chevron.color = isEnabled ? (tintColor ?? .systemBlue) : .tertiaryLabel
+        let style = traitCollection.theme._control(\.calendar)
+        _chevron.color = (isEnabled ? style.arrow : style.disabledDayColor).resolved(with: traitCollection, tint: tintColor)
         _chevron.alpha = isHighlighted ? 0.4 : 1
     }
 

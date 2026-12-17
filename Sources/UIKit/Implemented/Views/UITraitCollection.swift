@@ -240,7 +240,8 @@ open class UITraitCollection: NSObject {
     }
 
     public static var systemTraitsAffectingColorAppearance: [UITrait] {
-        [UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self, UITraitUserInterfaceLevel.self, UITraitActiveAppearance.self]
+        [UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self, UITraitUserInterfaceLevel.self, UITraitActiveAppearance.self,
+         UITraitTheme.self, _UITraitDeviceColors.self]
     }
     public static var systemTraitsAffectingImageLookup: [UITrait] {
         [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self, UITraitAccessibilityContrast.self, UITraitLayoutDirection.self,
@@ -280,6 +281,9 @@ open class UITraitCollection: NSObject {
         let appearance = _SystemEnvironment.appearance
         let settings = _AccessibilityState.settings
         let t = UITraitCollection()
+        t._set(UITraitTheme.self, UITheme.current)
+        let colorChanges = _SystemEnvironment.deviceColorChanges
+        if colorChanges > 0 { t._set(_UITraitDeviceColors.self, colorChanges) }
         t._set(UITraitDisplayScale.self, scale)
         t._set(UITraitUserInterfaceStyle.self, appearance.isDark ? .dark : .light)
         t._set(UITraitUserInterfaceIdiom.self, min(width, height) >= 600 ? .pad : .phone)

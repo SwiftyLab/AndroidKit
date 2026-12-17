@@ -331,7 +331,8 @@ import DeveloperToolsSupport
         let hide = _wantsBottomBarHidden
         guard hide != _bottomBarHiddenByPush else { return }
         _bottomBarHiddenByPush = hide
-        _animateBarChange(animated: animated && _isVisible, sideways: true)
+        // It slides out with the pushed screen, or down where that one only moves a little.
+        _animateBarChange(animated: animated && _isVisible, sideways: traitCollection.theme._motion(\.navigation).style == .cover)
     }
 
     private var _barIsHidden: Bool { _tabBarHidden || _bottomBarHiddenByPush }

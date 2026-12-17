@@ -89,7 +89,7 @@ import DeveloperToolsSupport
         _batch {
             _resetBackground()
             _usesMaterial = true
-            shadowColor = UIBarAppearance._defaultShadowColor
+            shadowColor = _defaultShadowColor
         }
     }
 
@@ -97,7 +97,7 @@ import DeveloperToolsSupport
         _batch {
             _resetBackground()
             backgroundColor = .systemBackground
-            shadowColor = UIBarAppearance._defaultShadowColor
+            shadowColor = _defaultShadowColor
         }
     }
 
@@ -146,17 +146,19 @@ import DeveloperToolsSupport
         _usesMaterial = other._usesMaterial
     }
 
-    /// The hairline under a navigation bar or over a toolbar: black at 30% (white at 15% in dark mode).
-    static var _defaultShadowColor: UIColor {
-        UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.15) : UIColor(white: 0, alpha: 0.3) }
+    /// The theme's style for this kind of bar.
+    class var _themeBackground: KeyPath<UITheme.Controls, UITheme.Controls.BarBackground> { \.navigationBar.background }
+
+    /// The theme's line between the bar and the content.
+    var _defaultShadowColor: UIColor {
+        let background = Self._themeBackground
+        return UIColor(dynamicProvider: { $0.theme._control(background).hairline.resolved(with: $0) })
     }
 
-    /// What `systemChromeMaterial` looks like over white (or black) content, without the blur.
-    static var _materialColor: UIColor {
-        UIColor {
-            $0.userInterfaceStyle == .dark ? UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 0.94)
-                : UIColor(red: 0.976, green: 0.976, blue: 0.976, alpha: 0.94)
-        }
+    /// The theme's color for a bar with the default background. iOS's blur is a nearly opaque color.
+    var _materialColor: UIColor {
+        let background = Self._themeBackground
+        return UIColor(dynamicProvider: { $0.theme._control(background).color.resolved(with: $0) })
     }
 
     /// Whether the background has a material (the default one or an effect).
@@ -344,6 +346,8 @@ import DeveloperToolsSupport
 }
 
 @MainActor open class UIToolbarAppearance: UIBarAppearance {
+    override class var _themeBackground: KeyPath<UITheme.Controls, UITheme.Controls.BarBackground> { \.toolbar.background }
+
     open var buttonAppearance = UIBarButtonItemAppearance(style: .plain) {
         didSet { buttonAppearance = buttonAppearance.copy(); _hook(buttonAppearance); _didChange() }
     }
@@ -411,7 +415,7 @@ final class _BarBackgroundView: UIView {
         if let color = appearance.backgroundColor {
             colorView.backgroundColor = color
         } else if appearance._usesMaterial || appearance.backgroundEffect != nil {
-            colorView.backgroundColor = UIBarAppearance._materialColor
+            colorView.backgroundColor = appearance._materialColor
         } else {
             colorView.backgroundColor = nil
         }

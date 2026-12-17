@@ -16,6 +16,8 @@ import DeveloperToolsSupport
 /// A tab bar's look: the bar's background (see `UIBarAppearance`, Bars/UIBarAppearance.swift) and its items'
 /// colors, fonts and badges in each layout. `UITabBar` draws from it (see UITabBar.swift).
 @MainActor open class UITabBarAppearance: UIBarAppearance {
+    override class var _themeBackground: KeyPath<UITheme.Controls, UITheme.Controls.BarBackground> { \.tabBar.background }
+
     open var stackedLayoutAppearance = UITabBarItemAppearance(style: .stacked) { didSet { _adopt(stackedLayoutAppearance); _didChange() } }
     open var inlineLayoutAppearance = UITabBarItemAppearance(style: .inline) { didSet { _adopt(inlineLayoutAppearance); _didChange() } }
     open var compactInlineLayoutAppearance = UITabBarItemAppearance(style: .compactInline) { didSet { _adopt(compactInlineLayoutAppearance); _didChange() } }

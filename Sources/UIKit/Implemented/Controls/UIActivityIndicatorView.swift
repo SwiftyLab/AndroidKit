@@ -13,12 +13,17 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-/// iOS's spinner: eight spokes (twelve for the legacy `.white`, `.whiteLarge` and `.gray` styles) fading
-/// from the leading one, turned a spoke at a time by a timer, about once a second. The spokes are
-/// drawn once; turning only changes the layer's transform, so spinning redraws nothing. It's hidden while
-/// stopped when `hidesWhenStopped` is true, the default.
+/// A spinner, as the theme has it (`UITheme.Controls.ActivityIndicator`). iOS's is eight spokes (twelve for the legacy
+/// `.white`, `.whiteLarge` and `.gray` styles) fading from the leading one, turned a spoke at a time by a timer, about
+/// once a second. The spokes are drawn once; turning only changes the layer's transform, so spinning redraws nothing.
+/// Material's is a turning arc (`_IndeterminateRing`). It's hidden while stopped when
+/// `hidesWhenStopped` is true, the default.
 @MainActor open class UIActivityIndicatorView: UIView {
+    private var _theme: UITheme.Controls.ActivityIndicator { traitCollection.theme._control(\.activityIndicator) }
+    private var _appliedTheme = UITheme.current._control(\.activityIndicator)
     private let _spokes = _ControlDrawingView()
+    /// In place of the spokes, in themes that have it.
+    private(set) var _ring: _IndeterminateRing?
     private var _style: UIActivityIndicatorView.Style = .medium
     var _color: UIColor?
     private var _isAnimating = false
@@ -49,7 +54,7 @@ import DeveloperToolsSupport
         _spokes.drawer = { [weak self] rect in self?._drawSpokes(in: rect) }
         addSubview(_spokes)
         isHidden = hidesWhenStopped
-        _layoutSpokes()
+        _applyTheme()
     }
 
     // MARK: Style and color
@@ -59,7 +64,7 @@ import DeveloperToolsSupport
         set {
             _style = newValue
             invalidateIntrinsicContentSize()
-            _spokes.setNeedsDisplay()
+            _updateColor()
             setNeedsLayout()
             // The spoke count sets the timer's interval.
             _timer?.cancel()
@@ -72,7 +77,7 @@ import DeveloperToolsSupport
         get { _color ?? _defaultColor }
         set {
             _color = newValue
-            _spokes.setNeedsDisplay()
+            _updateColor()
             _appearanceDidSet(.activityIndicatorColor, newValue) { ($0 as? UIActivityIndicatorView)?.color = $1 }
         }
     }
@@ -81,17 +86,51 @@ import DeveloperToolsSupport
         switch _style {
         case .white, .whiteLarge: return .white
         case .gray: return .gray
-        default: return .secondaryLabel
+        default:
+            return UIColor(dynamicProvider: { $0.theme._control(\.activityIndicator).color.resolved(with: $0) })
         }
     }
 
     private var _isLarge: Bool { _style == .large || _style == .whiteLarge }
     private var _spokeCount: Int { _style == .medium || _style == .large ? 8 : 12 }
-    private var _diameter: CGFloat { _isLarge ? 37 : 20 }
+    private var _diameter: CGFloat { _isLarge ? _theme.largeSize : _theme.mediumSize }
 
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        _updateTheme()
+    }
+
+    private func _updateColor() {
         _spokes.setNeedsDisplay()
+        _ring?.color = color.resolvedColor(with: traitCollection)
+    }
+
+    private func _updateTheme() {
+        let theme = _theme
+        guard theme != _appliedTheme else { return _updateColor() }
+        // A spinner with a frame of its own keeps it. Auto Layout asks for the intrinsic size again.
+        let old = _isLarge ? _appliedTheme.largeSize : _appliedTheme.mediumSize
+        // It grows around its center, which is what apps place spinners by.
+        if bounds.size == CGSize(width: old, height: old) { bounds.size = intrinsicContentSize }
+        _appliedTheme = theme
+        invalidateIntrinsicContentSize()
+        _applyTheme()
+    }
+
+    private func _applyTheme() {
+        let isRing = _theme.spinner == .ring
+        _spokes.isHidden = isRing
+        if isRing, _ring == nil {
+            let ring = _IndeterminateRing()
+            addSubview(ring)
+            _ring = ring
+        } else if !isRing {
+            _ring?.removeFromSuperview()
+            _ring = nil
+        }
+        _updateColor()
+        _layoutSpokes()
+        _updateTimer()
     }
 
     private func _drawSpokes(in rect: CGRect) {
@@ -147,14 +186,15 @@ import DeveloperToolsSupport
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        _spokes.setNeedsDisplay()
+        _updateTheme()
         _updateTimer()
     }
 
     /// The timer runs only while animating in a window. It fires once per spoke rather than every frame
     /// (as a display link would), so a spinning indicator asks for a frame only when it turns.
     private func _updateTimer() {
-        if _isAnimating, window != nil {
+        _ring?.isSpinning = _isAnimating && window != nil
+        if _isAnimating, window != nil, _ring == nil {
             guard _timer == nil else { return }
             let timer = DispatchSource.makeTimerSource(queue: .main)
             let interval = UIActivityIndicatorView._period / Double(_spokeCount)
@@ -197,6 +237,8 @@ import DeveloperToolsSupport
         let d = _diameter
         _spokes.bounds = CGRect(x: 0, y: 0, width: d, height: d)
         _spokes.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        _ring?.stroke = _isLarge ? _theme.largeStroke : _theme.mediumStroke
+        _ring?.frame = CGRect(x: bounds.midX - d / 2, y: bounds.midY - d / 2, width: d, height: d)
     }
 
     open override var intrinsicContentSize: CGSize { CGSize(width: _diameter, height: _diameter) }

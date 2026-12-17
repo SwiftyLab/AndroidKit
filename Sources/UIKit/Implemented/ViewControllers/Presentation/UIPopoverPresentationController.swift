@@ -18,7 +18,9 @@ import DeveloperToolsSupport
 /// `barButtonItem` or `sourceItem`), placed below, above, beside it as there's room. In compact widths it
 /// adapts to a sheet (`adaptiveSheetPresentationController`), unless the delegate's
 /// `adaptivePresentationStyle(for:traitCollection:)` returns `.none`. A tap outside dismisses it, if the
-/// delegate agrees; touches on `passthroughViews` go to them instead.
+/// delegate agrees; touches on `passthroughViews` go to them instead. In themes without arrows
+/// (`UITheme.Controls.Popover.showsArrow`) the bubble is beside its source in the same places, and `arrowDirection` still
+/// says where.
 @MainActor open class UIPopoverPresentationController: UIPresentationController {
     override var _isElevated: Bool { true }
 
@@ -107,7 +109,11 @@ import DeveloperToolsSupport
 
     static let arrowHeight: CGFloat = 13
     static let arrowBase: CGFloat = 30
-    static let cornerRadius: CGFloat = 13
+
+    private var _popoverStyle: UITheme.Controls.Popover { (_popoverView?.traitCollection.theme ?? .current)._control(\.popover) }
+    var _cornerRadius: CGFloat {
+        (_popoverView?.traitCollection.theme ?? .current).shapes.radius(_popoverStyle.corner, for: CGSize(width: 320, height: 100))
+    }
 
     struct _Layout {
         var frame: CGRect
@@ -166,7 +172,7 @@ import DeveloperToolsSupport
         }
         bubble = bubble.integral
         var frame = bubble
-        let inset = Self.cornerRadius + _arrowBase / 2
+        let inset = _cornerRadius + _arrowBase / 2
         let offset: CGFloat
         switch direction {
         case .up:
@@ -187,7 +193,9 @@ import DeveloperToolsSupport
     }
 
     private var _fillColor: UIColor {
-        backgroundColor ?? presentedViewController.viewIfLoaded?.backgroundColor ?? .tertiarySystemBackground
+        // An action sheet's view has no background of its own.
+        let content = presentedViewController is UIAlertController ? nil : presentedViewController.viewIfLoaded?.backgroundColor
+        return backgroundColor ?? content ?? _popoverStyle.background.dynamic
     }
 
     override func _layoutContainer(_ container: _PresentationContainerView) {
@@ -195,8 +203,12 @@ import DeveloperToolsSupport
         _dimming?.frame = container.bounds
         let l = _layout(in: container)
         arrowDirection = l.arrow
-        popover.apply(l, color: _fillColor)
+        popover.apply(l, color: _fillColor, style: _popoverStyle, cornerRadius: _cornerRadius)
+        // On its way out it's scaled, and a frame is for its whole size.
+        let transform = popover.transform
+        popover.transform = .identity
         popover.frame = l.frame
+        popover.transform = transform
         popover._applyCustomBackground(popoverBackgroundViewClass as? UIPopoverBackgroundView.Type, layout: l)
     }
 
@@ -234,7 +246,15 @@ import DeveloperToolsSupport
     // MARK: Transitions
 
     override var _usesCustomAnimator: Bool { true }
-    override func _transitionDuration(presenting: Bool) -> TimeInterval { presenting ? 0.25 : 0.2 }
+    override func _transitionMotion(presenting: Bool) -> UITheme.Animation? {
+        let motion = _transitionTheme._motion(\.popover)
+        return presenting ? motion.enter : motion.exit
+    }
+
+    private func _popoverTransform(presenting: Bool) -> CGAffineTransform {
+        guard let container = _container, let popover = _popoverView, !_transitionTheme._reducesMotion else { return .identity }
+        return _transitionTheme._motion(\.popover).transform(entering: presenting, frame: popover.frame, source: _anchor(in: container))
+    }
 
     override func _transitionWillAnimate(presenting: Bool, context: any UIViewControllerContextTransitioning) {
         guard let container = _container, let popover = _popoverView, presenting else { return }
@@ -243,19 +263,27 @@ import DeveloperToolsSupport
             _layoutContainer(container)
             popover.layoutIfNeeded()
             popover.alpha = 0
+            popover.transform = _popoverTransform(presenting: true)
         }
     }
 
     override func _transitionAnimations(presenting: Bool, context: any UIViewControllerContextTransitioning) {
-        _popoverView?.alpha = presenting ? 1 : 0
+        guard let popover = _popoverView else { return }
+        let end = presenting ? .identity : _popoverTransform(presenting: false), motion = _transitionTheme._motion(\.popover)
+        guard popover.transform != end else { popover.alpha = presenting ? 1 : 0; return }
+        popover.transform = end
+        UIView._animate(presenting ? motion.fadeIn : motion.fadeOut, animations: { popover.alpha = presenting ? 1 : 0 })
     }
 
     override func _transitionDidEnd(presenting: Bool, completed: Bool) {
-        if presenting == completed { UIView.performWithoutAnimation { _popoverView?.alpha = 1 } }
+        UIView.performWithoutAnimation {
+            _popoverView?.transform = .identity
+            if presenting == completed { _popoverView?.alpha = 1 }
+        }
     }
 
     /// The arrow's size: the custom background view class's, else iOS's.
-    var _arrowHeight: CGFloat { (popoverBackgroundViewClass as? UIPopoverBackgroundView.Type)?.arrowHeight() ?? Self.arrowHeight }
+    var _arrowHeight: CGFloat { (popoverBackgroundViewClass as? UIPopoverBackgroundView.Type)?.arrowHeight() ?? (_popoverStyle.showsArrow ? Self.arrowHeight : _popoverStyle.spacing) }
     var _arrowBase: CGFloat { (popoverBackgroundViewClass as? UIPopoverBackgroundView.Type)?.arrowBase() ?? Self.arrowBase }
 
     // MARK: @generated stubs begin UIPopoverPresentationController
@@ -270,12 +298,6 @@ final class _PopoverView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        bubble.layer.cornerRadius = UIPopoverPresentationController.cornerRadius
-        bubble.layer.shadowColor = UIColor.black.cgColor
-        bubble.layer.shadowOpacity = 0.15
-        bubble.layer.shadowRadius = 24
-        bubble.layer.shadowOffset = CGSize(width: 0, height: 4)
-        clip.layer.cornerRadius = UIPopoverPresentationController.cornerRadius
         clip.clipsToBounds = true
         arrow.backgroundColor = .clear
         arrow.isOpaque = false
@@ -286,7 +308,18 @@ final class _PopoverView: UIView {
 
     required init?(coder: NSCoder) { super.init(coder: coder) }
 
-    func apply(_ l: UIPopoverPresentationController._Layout, color: UIColor) {
+    private var showsArrow = true
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.theme != traitCollection.theme { superview?.setNeedsLayout() }
+    }
+
+    func apply(_ l: UIPopoverPresentationController._Layout, color: UIColor, style: UITheme.Controls.Popover, cornerRadius: CGFloat) {
+        bubble.layer.cornerRadius = cornerRadius
+        clip.layer.cornerRadius = cornerRadius
+        style.shadow.apply(to: bubble.layer)
+        showsArrow = style.showsArrow
         bubble.frame = l.bubble
         clip.frame = l.bubble
         bubble.backgroundColor = color
@@ -323,7 +356,7 @@ final class _PopoverView: UIView {
             customBackground?.removeFromSuperview()
             customBackground = nil
             bubble.isHidden = false
-            arrow.isHidden = false
+            arrow.isHidden = !showsArrow
             return
         }
         if customBackground.map({ type(of: $0) != cls }) ?? true {

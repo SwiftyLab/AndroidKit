@@ -15,6 +15,8 @@ public final class HeadlessPlatform: Platform {
     public var rendersFrames = true
     public var fontDirectories: [String]
     public var assetDirectory: String?
+    /// The system's default font; nil by default, so UIKit looks for Roboto.
+    public var systemFont: FontFile?
     /// What `log(_:_:)` got, from any thread.
     public var logs: [(LogLevel, String)] {
         get { logLock.withLock { logged } }
@@ -77,6 +79,8 @@ public final class HeadlessPlatform: Platform {
     }
 
     public func now() -> Double { clock }
+
+    public func systemFontFile() -> FontFile? { systemFont }
 
     public func fontFiles() -> [FontFile] {
         var result: [FontFile] = []

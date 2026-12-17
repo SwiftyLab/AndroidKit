@@ -404,7 +404,7 @@ final class _DatePickerWheels: UIView, _DatePickerContent, UIPickerViewDataSourc
         if picker.datePickerMode == .countDownTimer {
             for label in [_hoursLabel, _minutesLabel] {
                 label.font = .systemFont(ofSize: 17, weight: .semibold)
-                label.textColor = .label
+                label.textColor = _PickerRowLabel.themeColor
                 label.isUserInteractionEnabled = false
                 addSubview(label)
             }
@@ -548,12 +548,12 @@ final class _DatePickerWheels: UIView, _DatePickerContent, UIPickerViewDataSourc
     func pickerView(_ pickerView: UIPickerView, attributedTitleForRow row: Int, forComponent component: Int) -> NSAttributedString? {
         let column = columns[component]
         let text = _title(column, row: row)
-        let enabled = _isEnabled(column, row: row)
+        let enabled = _isEnabled(column, row: row), look = traitCollection.theme._control(\.picker)
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         return NSAttributedString(string: text, attributes: [
-            .font: UIFont.systemFont(ofSize: 22),
-            .foregroundColor: enabled ? UIColor.label : UIColor.tertiaryLabel,
+            .font: look.title._font,
+            .foregroundColor: (enabled ? look.content : look.disabledContent).dynamic,
             .paragraphStyle: style,
         ])
     }
@@ -896,9 +896,6 @@ final class _DatePickerPill: UIControl {
         self.part = part
         super.init(frame: .zero)
         isOpaque = false
-        layer.cornerRadius = 6
-        backgroundColor = .tertiarySystemFill
-        _label.font = .systemFont(ofSize: 17)
         _label.isUserInteractionEnabled = false
         addSubview(_label)
         addAction(UIAction { [weak self] _ in self?._open() }, for: .touchUpInside)
@@ -915,7 +912,7 @@ final class _DatePickerPill: UIControl {
     func update() {
         let f = part == .date ? picker._formatter("yMMMd") : picker._formatter(picker._uses12Hour ? "hma" : "Hm")
         _label.text = f.string(from: picker.date)
-        _label.textColor = isOpen ? tintColor : .label
+        _applyTheme()
         accessibilityLabel = part == .date ? picker._formatter("yMMMMEEEEd").string(from: picker.date) : _label.text
         if let inner = _inner, inner.date != picker.date { inner.date = picker.date }
         invalidateIntrinsicContentSize()
@@ -923,8 +920,30 @@ final class _DatePickerPill: UIControl {
     }
 
     override var intrinsicContentSize: CGSize {
-        let s = _label.intrinsicContentSize
-        return CGSize(width: ceil(s.width) + 22, height: 34)
+        let s = _label.intrinsicContentSize, style = _style
+        return CGSize(width: ceil(s.width) + 2 * style.padding, height: style.height)
+    }
+
+    private var _style: UITheme.Controls.CompactDatePicker { traitCollection.theme._control(\.compactDatePicker) }
+
+    private func _applyTheme() {
+        let style = _style, traits = traitCollection
+        layer.cornerRadius = traits.theme.shapes.radius(style.corner, for: CGSize(width: 100, height: style.height))
+        layer.borderWidth = style.outlineWidth
+        layer.borderColor = style.outline.resolved(with: traits).cgColor
+        backgroundColor = style.background.dynamic
+        _label.font = style.title._font
+        _label.textColor = isOpen ? style.openContent.resolved(with: traits, tint: tintColor) : style.content.dynamic
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _applyTheme()
+        guard previousTraitCollection?.theme != traitCollection.theme else { return }
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+        picker.invalidateIntrinsicContentSize()
+        superview?.setNeedsLayout()
     }
 
     override func layoutSubviews() {

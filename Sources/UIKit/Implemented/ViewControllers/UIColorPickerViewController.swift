@@ -196,7 +196,7 @@ import DeveloperToolsSupport
         let top = max(safe.top, 8) + 8
         titleLabel.frame = CGRect(x: 60, y: top, width: w - 120, height: 30)
         closeButton.frame = CGRect(x: w - m - 30, y: top, width: 30, height: 30)
-        modes.frame = CGRect(x: m, y: titleLabel.frame.maxY + 12, width: w - 2 * m, height: 32)
+        modes.frame = CGRect(x: m, y: titleLabel.frame.maxY + 12, width: w - 2 * m, height: max(32, modes.intrinsicContentSize.height))
         let showsAlpha = picker?.supportsAlpha ?? true
         let bottomArea: CGFloat = (showsAlpha ? 64 : 0) + 64
         let contentTop = modes.frame.maxY + 16

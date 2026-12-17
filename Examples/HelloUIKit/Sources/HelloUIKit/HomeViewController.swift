@@ -39,7 +39,6 @@ final class HomeViewController: UIViewController {
         ("Navigation", "Large titles, search, bar buttons and a toolbar", .systemBlue, .ownNavigation, { NavigationDemoViewController() }),
         ("Containers", "Tab bar, page and split view controllers", .systemTeal, .push, { ContainersDemoViewController() }),
         ("Presentation", "Sheets, popovers, alerts and custom transitions", .systemIndigo, .push, { PresentationDemoViewController() }),
-        ("App controllers", "Immersive mode, segues, the color picker and shortcuts", .systemOrange, .push, { AppControllersDemoViewController() }),
         ("Documents", "Files, photos, PDF, printing, notifications, web", .systemBrown, .push, { DocumentsDemoViewController() }),
         ("Animation", "Springs, keyframes, property animators and dynamics", .systemPink, .push, { AnimationDemoViewController() }),
         ("Interaction", "Gestures, menus, the edit menu and haptics", .systemGreen, .push, { InteractionDemoViewController() }),
@@ -48,7 +47,16 @@ final class HomeViewController: UIViewController {
         ("Drag and drop", "Items, lists, text and band selection", .systemTeal, .push, { DragDropDemoViewController() }),
         ("Views", "Snapshots, parallax, hover, corners and windows", .systemIndigo, .push, { ViewsDemoViewController() }),
         ("System", "Device, screen, dark mode, symbols and URLs", .systemGray, .push, { SystemDemoViewController() }),
+    ] + androidDemos
+
+    #if os(Android)
+    private static let androidDemos: [(title: String, subtitle: String, color: UIColor, show: Show, make: @MainActor () -> UIViewController)] = [
+        ("App controllers", "Immersive mode, segues, the color picker and shortcuts", .systemOrange, .push, { AppControllersDemoViewController() }),
+        ("Theme", "Text, colors and controls in each theme, live", .systemPurple, .push, { ThemeDemoViewController() }),
     ]
+    #else
+    private static let androidDemos: [(title: String, subtitle: String, color: UIColor, show: Show, make: @MainActor () -> UIViewController)] = []
+    #endif
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -308,6 +316,7 @@ private final class DemoRow: UIControl {
         subtitleLabel.numberOfLines = 0
         let chevron = UIImageView(image: Self.chevron)
         chevron.contentMode = .center
+        chevron.tintColor = .tertiaryLabel
 
         let labels = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         labels.axis = .vertical
@@ -357,7 +366,7 @@ private final class DemoRow: UIControl {
         return container
     }
 
-    /// A disclosure chevron, drawn.
+    /// A disclosure chevron, drawn. A template, so that its color follows the theme and dark mode.
     private static let chevron = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 16)).image { _ in
         let path = UIBezierPath()
         path.move(to: CGPoint(x: 2, y: 2))
@@ -366,9 +375,9 @@ private final class DemoRow: UIControl {
         path.lineWidth = 2.5
         path.lineCapStyle = .round
         path.lineJoinStyle = .round
-        UIColor.tertiaryLabel.setStroke()
+        UIColor.black.setStroke()
         path.stroke()
-    }
+    }.withRenderingMode(.alwaysTemplate)
 }
 
 #if !os(Android)

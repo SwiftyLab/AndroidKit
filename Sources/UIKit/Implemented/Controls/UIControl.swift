@@ -156,6 +156,16 @@ import DeveloperToolsSupport
         return s
     }
 
+    /// Whether a pointer is over the control (Views/UIHover.swift).
+    var _isHovered = false { didSet { if _isHovered != oldValue { _pointerOrFocusDidChange() } } }
+
+    /// Controls that look pressed until the finger lifts, however far it strays.
+    var _staysPressedWhileTracking: Bool { false }
+    /// Whether such a control is being tracked. `isHighlighted` covers the touches inside.
+    private(set) var _isHeld = false {
+        didSet { if _isHeld != oldValue, !isHighlighted, _staysPressedWhileTracking { _controlStateDidChange() } }
+    }
+
     /// Subclasses refresh their appearance here (UIButton re-reads its per-state values).
     func _controlStateDidChange() { setNeedsLayout() }
 
@@ -201,6 +211,13 @@ import DeveloperToolsSupport
     open override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard isEnabled else { return nil }
         return super.hitTest(point, with: event)
+    }
+
+    /// Controls that take touches around them where the theme has a smallest touch target.
+    var _hasMinimumTouchTarget: Bool { false }
+
+    open override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        super.point(inside: point, with: event) || _hasMinimumTouchTarget && _isInTouchTarget(point)
     }
 
     // MARK: Targets and actions
@@ -306,6 +323,7 @@ import DeveloperToolsSupport
         _touchInside = true
         _tracking = beginTracking(touch, with: event)
         isHighlighted = true
+        _isHeld = _tracking
         if touch.tapCount > 1 { sendActions(for: .touchDownRepeat) } else { sendActions(for: .touchDown) }
     }
 
@@ -315,6 +333,7 @@ import DeveloperToolsSupport
         _touchInside = _inside(touch)
         isHighlighted = _touchInside
         if _tracking { _tracking = continueTracking(touch, with: event) }
+        _isHeld = _tracking
         switch (wasInside, _touchInside) {
         case (true, true): sendActions(for: .touchDragInside)
         case (false, false): sendActions(for: .touchDragOutside)
@@ -326,6 +345,7 @@ import DeveloperToolsSupport
     open override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else { return }
         _touchInside = _inside(touch)
+        _isHeld = false
         isHighlighted = false
         if _tracking { endTracking(touch, with: event) }
         _tracking = false
@@ -338,6 +358,7 @@ import DeveloperToolsSupport
     }
 
     open override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        _isHeld = false
         isHighlighted = false
         if _tracking { cancelTracking(with: event) }
         _tracking = false

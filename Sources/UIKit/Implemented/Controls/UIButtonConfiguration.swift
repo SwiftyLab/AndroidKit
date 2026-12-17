@@ -65,7 +65,12 @@ extension UIButton {
         }
         public var image: UIImage?
         public var imagePlacement: NSDirectionalRectEdge = .leading
-        public var imagePadding: CGFloat = 0
+        var _imagePadding: CGFloat?
+        /// The space between the image and the title. Until it's set it's the theme's for the button size: none on iOS.
+        public var imagePadding: CGFloat {
+            get { _imagePadding ?? UITheme.current._control(\.button).size(buttonSize).imagePadding }
+            set { _imagePadding = newValue }
+        }
         public var imageReservation: CGFloat = 0
         public var titlePadding: CGFloat = 0
         public var titleAlignment: UIButton.Configuration.TitleAlignment = .automatic
@@ -89,25 +94,16 @@ extension UIButton {
         public var indicatorColorTransformer: UIConfigurationColorTransformer?
         public var automaticallyUpdateForSelection = true
 
-        private var _contentInsets: NSDirectionalEdgeInsets?
+        var _contentInsets: NSDirectionalEdgeInsets?
 
-        /// The space around the content. Until it's set, it follows `buttonSize`.
+        /// The space around the content. Until it's set, it follows `buttonSize` and the theme.
         public var contentInsets: NSDirectionalEdgeInsets {
-            get { _contentInsets ?? Self._defaultInsets(for: buttonSize) }
+            get { _contentInsets ?? _defaultInsets(UITheme.current._control(\.button)) }
             set { _contentInsets = newValue }
         }
 
         /// Goes back to the insets for the button size.
         public mutating func setDefaultContentInsets() { _contentInsets = nil }
-
-        static func _defaultInsets(for size: Size) -> NSDirectionalEdgeInsets {
-            switch size {
-            case .large: return NSDirectionalEdgeInsets(top: 14, leading: 20, bottom: 14, trailing: 20)
-            case .small: return NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10)
-            case .mini: return NSDirectionalEdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 8)
-            default: return NSDirectionalEdgeInsets(top: 7, leading: 12, bottom: 7, trailing: 12)
-            }
-        }
 
         init(_style style: _Style) { _style = style }
 
@@ -172,7 +168,9 @@ extension UIButton {
             if let base = baseForegroundColor {
                 color = base
             } else if _style.isProminent || (state.isSelected && !_style.isProminent && _style != .plain && _style != .borderless) {
-                color = .white
+                // The theme pairs a color only with its own tint.
+                let isThemeFill = tint === UIColor.tintColor && baseBackgroundColor == nil && background.backgroundColor == nil
+                color = isThemeFill ? ._themed(\.onPrimary) : .white
             } else {
                 color = tint
             }
@@ -236,31 +234,12 @@ extension UIButton {
             return background.backgroundColorTransformer?(color) ?? color
         }
 
-        /// The corner radius for a background `height` tall.
-        func _cornerRadius(height: CGFloat) -> CGFloat {
-            switch cornerStyle {
-            case .fixed: return background.cornerRadius
-            case .capsule: return height / 2
-            case .small: return 6
-            case .medium: return 8
-            case .large: return 12
-            default:
-                if _style.isGlass { return height / 2 }
-                switch buttonSize {
-                case .mini: return 4
-                case .small: return 6
-                case .large: return 12
-                default: return 8
-                }
-            }
-        }
-
         // MARK: Equatable, Hashable
 
         public static func == (a: Configuration, b: Configuration) -> Bool {
             a._style == b._style && a._state == b._state && a.title == b.title && a.attributedTitle == b.attributedTitle
                 && a.subtitle == b.subtitle && a.attributedSubtitle == b.attributedSubtitle && a.image == b.image
-                && a.imagePlacement == b.imagePlacement && a.imagePadding == b.imagePadding && a.imageReservation == b.imageReservation
+                && a.imagePlacement == b.imagePlacement && a._imagePadding == b._imagePadding && a.imageReservation == b.imageReservation
                 && a.titlePadding == b.titlePadding && a.titleAlignment == b.titleAlignment
                 && a.titleLineBreakMode == b.titleLineBreakMode && a.subtitleLineBreakMode == b.subtitleLineBreakMode
                 && (a.titleTextAttributesTransformer == nil) == (b.titleTextAttributesTransformer == nil)
@@ -270,7 +249,7 @@ extension UIButton {
                 && a.background == b.background && a.cornerStyle == b.cornerStyle && a.buttonSize == b.buttonSize
                 && a.macIdiomStyle == b.macIdiomStyle && a.showsActivityIndicator == b.showsActivityIndicator
                 && a.indicator == b.indicator && a.automaticallyUpdateForSelection == b.automaticallyUpdateForSelection
-                && a.contentInsets == b.contentInsets
+                && a._contentInsets == b._contentInsets
         }
 
         public func hash(into hasher: inout Hasher) {

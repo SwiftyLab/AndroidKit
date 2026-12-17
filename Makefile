@@ -53,6 +53,7 @@ STUBGEN         = swift run -c release --package-path Tools/UIKitStubGen UIKitSt
 help: ## List available tasks
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 	@printf '\n  Options: CONFIG=$(CONFIG) (debug|release)  FILTER=<test filter>  DEVICE=$(DEVICE)  AVD=$(AVD)  VALIDATION=1\n'
+	@printf '           THEME=<theme name> or THEME_FILE=<theme.json>  (apk, install, run)\n'
 	@printf '           ANDROID_HOME=$(ANDROID_HOME)  ANDROID_NDK=$(ANDROID_NDK)\n'
 
 # --- Build container -------------------------------------------------------------------------------
@@ -127,7 +128,7 @@ build-android: container ## Build the package for Android arm64 (CONFIG=debug|re
 
 # Suites run in parallel, but those that share UIKit's global state run one test at a time (SharedStateTests).
 test: container ## Run the tests on Linux (FILTER=<suite or test> to pick some, SANITIZE=thread to find data races)
-	$(DOCKER) swift test --build-system native --scratch-path $(if $(SANITIZE),.build/$(SANITIZE) --sanitize=$(SANITIZE),$(LINUX_SCRATCH)) $(if $(FILTER),--filter $(FILTER))
+	$(DOCKER) swift test --build-system native --scratch-path $(if $(SANITIZE),.build/$(SANITIZE) --sanitize=$(SANITIZE),$(LINUX_SCRATCH)) $(if $(FILTER),--filter '$(FILTER)')
 
 test-fonts: ## Copy Roboto and Noto Color Emoji from the device into build/fonts, for the TextEngine tests
 	@mkdir -p $(FONTS_DIR)
@@ -135,6 +136,12 @@ test-fonts: ## Copy Roboto and Noto Color Emoji from the device into build/fonts
 	$(ADB) pull /system/fonts/NotoColorEmoji.ttf $(FONTS_DIR)/
 
 # --- Example app on a device -----------------------------------------------------------------------
+
+# The app's theme: THEME=material picks one by name, THEME_FILE=mytheme.json one written as JSON. Not both.
+THEME        ?=
+THEME_FILE   ?=
+# They reach the scripts through the environment, so spaces and quotes in them survive.
+export THEME THEME_FILE
 
 # VALIDATION=1 packages Khronos' Vulkan validation layer (its official Android build, downloaded on the host
 # and checked against its known checksum, kept in the git-ignored Docker/cache) and marks the APK
@@ -162,7 +169,8 @@ example-android: container ## Build HelloUIKit for Android without packaging it 
 	$(DOCKER) $(SWIFT_BUILD) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --package-path Examples/$(EXAMPLE) \
 		--scratch-path $(HELLO_SCRATCH)
 
-apk: container $(if $(VALIDATION),$(VVL_LIB)) ## Build HelloUIKit and package it as build/HelloUIKit.apk (CONFIG=release for speed; VALIDATION=1 adds Vulkan validation)
+apk: container $(if $(VALIDATION),$(VVL_LIB)) ## Build HelloUIKit and package it as build/HelloUIKit.apk (CONFIG=release for speed; VALIDATION=1 adds Vulkan validation; THEME=material or THEME_FILE=mytheme.json picks its theme)
+	@bash Scripts/theme-asset.sh
 	$(DOCKER) bash -c '$(SWIFT_BUILD) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --package-path Examples/$(EXAMPLE) \
 		--scratch-path $(HELLO_SCRATCH) && bash Scripts/collect-libs.sh $(HELLO_BIN) $(APK_LIBS) strip'
 	ANDROID_HOME="$(ANDROID_HOME)" $(if $(VALIDATION),EXTRA_LIBS="$(VVL_LIB)" DEBUGGABLE=1) \

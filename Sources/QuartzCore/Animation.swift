@@ -50,12 +50,34 @@ open class CAMediaTimingFunction: NSObject, @unchecked Sendable {
         }
     }
 
+    /// The curves this one is made of, each with where it starts and ends, when it's more than one.
+    private var segments: [(from: CGPoint, to: CGPoint, curve: CAMediaTimingFunction)] = []
+
+    /// Curves joined one after the other, as Android's path interpolators have them: two control points, the point where the
+    /// next curve starts, its two control points, and so on. Four numbers are one curve.
+    public static func _path(_ p: [CGFloat]) -> CAMediaTimingFunction {
+        guard p.count > 4 else { return CAMediaTimingFunction(controlPoints: Float(p[0]), Float(p[1]), Float(p[2]), Float(p[3])) }
+        let path = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
+        var from = CGPoint.zero
+        for i in stride(from: 0, to: p.count, by: 6) {
+            let to = i + 5 < p.count ? CGPoint(x: p[i + 4], y: p[i + 5]) : CGPoint(x: 1, y: 1)
+            let width = to.x - from.x, height = to.y - from.y
+            func y(_ y: CGFloat) -> Float { height == 0 ? 0 : Float((y - from.y) / height) }
+            path.segments.append((from, to, CAMediaTimingFunction(controlPoints: Float((p[i] - from.x) / width), y(p[i + 1]), Float((p[i + 2] - from.x) / width), y(p[i + 3]))))
+            from = to
+        }
+        return path
+    }
+
     var _isLinear: Bool { c1.x == c1.y && c2.x == c2.y }
 
     /// The curve's y for x = `t`: Newton's method on the x polynomial, falling back to bisection.
     public func evaluate(_ t: CGFloat) -> CGFloat {
         if _isLinear { return t }
         if t <= 0 || t >= 1 { return t <= 0 ? 0 : 1 }
+        if let (from, to, curve) = segments.first(where: { t <= $0.to.x }) {
+            return from.y + (to.y - from.y) * curve.evaluate((t - from.x) / (to.x - from.x))
+        }
         // Polynomial coefficients of x(s) and y(s).
         let cx = 3 * c1.x, bx = 3 * (c2.x - c1.x) - cx, ax = 1 - cx - bx
         let cy = 3 * c1.y, by = 3 * (c2.y - c1.y) - cy, ay = 1 - cy - by

@@ -20,6 +20,8 @@ let package = Package(
     name: "AndroidKit",
     products: [
         .library(name: "UIKit", targets: ["UIKit"]),
+        // Themes after phone makers' own looks.
+        .library(name: "UIKitThemes", targets: ["UIKitThemes"]),
     ],
     targets: [
         .target(name: "Rasterizer", swiftSettings: optimizedInDebug),
@@ -72,10 +74,11 @@ let package = Package(
             ] + placeholderModules.map { .target(name: $0) },
             swiftSettings: swift5
         ),
+        .target(name: "UIKitThemes", dependencies: ["UIKit"], swiftSettings: swift5),
         .testTarget(name: "RasterizerTests", dependencies: ["Rasterizer"]),
         .testTarget(name: "CompositorTests", dependencies: ["Compositor"]),
         .testTarget(name: "TextEngineTests", dependencies: ["TextEngine"]),
-        .testTarget(name: "UIKitTests", dependencies: ["UIKit"], swiftSettings: swift5),
+        .testTarget(name: "UIKitTests", dependencies: ["UIKit", "UIKitThemes"], swiftSettings: swift5),
     ] + placeholderModules.map { .target(name: $0, path: "Sources/\($0)", swiftSettings: swift5) },
     cxxLanguageStandard: .cxx17
 )

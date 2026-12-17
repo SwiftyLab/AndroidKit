@@ -18,9 +18,10 @@ import DeveloperToolsSupport
 /// it's held. A half dims when it can't step further (unless `wraps`). Images set for a state replace the
 /// drawn glyphs, background and divider. The two halves are separate "Decrement" and "Increment" buttons for
 /// screen readers, as on iOS.
+///
+/// The theme has its measurements and colors (`UITheme.Controls.Stepper`). Material has no stepper, so `.material` makes
+/// one of its connected button group: two tonal buttons, with a state layer while pressed, as segmented controls have.
 @MainActor open class UIStepper: UIControl {
-    static let _size = CGSize(width: 94, height: 32)
-    private static let _cornerRadius: CGFloat = 8.9
     /// The pause before a held half starts repeating, and the repeat intervals as it speeds up.
     static let _autorepeatDelay: TimeInterval = 0.5
     static let _autorepeatInterval: TimeInterval = 0.1
@@ -41,6 +42,10 @@ import DeveloperToolsSupport
     private let _incrementImageView = UIImageView()
     private let _decrementHighlight = UIView()
     private let _incrementHighlight = UIView()
+    /// The halves' buttons, decrement first, in themes with connected buttons.
+    private(set) var _buttons: [_ConnectedButton] = []
+    /// The theme's style that the stepper is laid out with.
+    private var _style = UITheme.current._control(\.stepper)
 
     private var _backgroundImages = _PerState<UIImage>()
     private var _decrementImages = _PerState<UIImage>()
@@ -54,7 +59,7 @@ import DeveloperToolsSupport
     private(set) var _repeatCount = 0
 
     public override init(frame: CGRect) {
-        super.init(frame: CGRect(origin: frame.origin, size: UIStepper._size))
+        super.init(frame: CGRect(origin: frame.origin, size: UITheme.current._control(\.stepper).size))
         _setUp()
     }
 
@@ -195,12 +200,24 @@ import DeveloperToolsSupport
 
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        _updateStyle()
+    }
+
+    /// Takes the theme's style, and the size that goes with it if the stepper had the last style's.
+    private func _updateStyle() {
+        let style = traitCollection.theme._control(\.stepper)
+        if style != _style {
+            let hadItsSize = bounds.size == intrinsicContentSize
+            _style = style
+            if hadItsSize { _resize(to: intrinsicContentSize) }
+            invalidateIntrinsicContentSize()
+        }
         _updateAppearance()
     }
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        _updateAppearance()
+        _updateStyle()
     }
 
     override func _controlStateDidChange() {
@@ -219,17 +236,15 @@ import DeveloperToolsSupport
         if let image = _backgroundImages.value(for: state) {
             _background.image = image
             _background.backgroundColor = nil
-            _background.layer.cornerRadius = 0
         } else {
             _background.image = nil
-            _background.backgroundColor = UIColor.tertiarySystemFill.resolvedColor(with: traits)
-            _background.layer.cornerRadius = UIStepper._cornerRadius
+            _background.backgroundColor = _style.buttons == nil ? _style.track.resolved(_styleState, with: traits) : nil
         }
         let highlight = UIColor.systemFill.resolvedColor(with: traits)
         _decrementHighlight.backgroundColor = highlight
         _incrementHighlight.backgroundColor = highlight
-        _decrementHighlight.layer.cornerRadius = UIStepper._cornerRadius
-        _incrementHighlight.layer.cornerRadius = UIStepper._cornerRadius
+        _decrementHighlight.isHidden = _style.buttons != nil
+        _incrementHighlight.isHidden = _style.buttons != nil
         _decrementHighlight.layer.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
         _incrementHighlight.layer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
 
@@ -239,8 +254,9 @@ import DeveloperToolsSupport
             _divider.backgroundColor = nil
         } else {
             _divider.image = nil
-            _divider.backgroundColor = UIColor.separator.resolvedColor(with: traits)
+            _divider.backgroundColor = _style.buttons == nil ? UIColor.separator.resolvedColor(with: traits) : nil
         }
+        _updateButtons()
 
         _decrementImageView.image = _decrementImages.value(for: leftState)
         _incrementImageView.image = _incrementImages.value(for: rightState)
@@ -252,13 +268,29 @@ import DeveloperToolsSupport
         _incrementImageView.alpha = _canStep(.increment) ? 1 : 0.4
         _decrementView.setNeedsDisplay()
         _incrementView.setNeedsDisplay()
-        _background.alpha = isEnabled ? 1 : 0.6
+        _background.alpha = isEnabled ? 1 : _style.disabledTrackOpacity
         setNeedsLayout()
     }
 
     private func _glyphColor(for half: _Half) -> UIColor {
-        let base: UIColor = _canStep(half) ? .label : .tertiaryLabel
-        return base.resolvedColor(with: traitCollection)
+        _style.content.resolved(_canStep(half) ? .normal : .disabled, with: traitCollection)
+    }
+
+    private func _updateButtons() {
+        if _style.buttons == nil {
+            for button in _buttons { button.removeFromSuperview() }
+            _buttons = []
+            return
+        }
+        if _buttons.isEmpty {
+            _buttons = [_ConnectedButton(), _ConnectedButton()]
+            for button in _buttons { insertSubview(button, aboveSubview: _background) }
+        }
+        for (button, half) in zip(_buttons, [_Half.decrement, .increment]) {
+            button.isHidden = _background.image != nil
+            button.update(for: self, isPressed: _pressedHalf == half, isFocused: isFocused,
+                          color: _style.track.resolved(_canStep(half) ? .normal : .disabled, with: traitCollection), content: _glyphColor(for: half))
+        }
     }
 
     private func _drawGlyph(_ half: _Half, in rect: CGRect) {
@@ -287,6 +319,16 @@ import DeveloperToolsSupport
         _incrementImageView.frame = incrementFrame
         _decrementHighlight.frame = decrementFrame
         _incrementHighlight.frame = incrementFrame
+        let shapes = traitCollection.theme.shapes, radius = shapes.radius(_style.trackCorner, for: bounds.size)
+        _background.layer.cornerRadius = _background.image == nil ? radius : 0
+        _decrementHighlight.layer.cornerRadius = radius
+        _incrementHighlight.layer.cornerRadius = radius
+        if let style = _style.buttons {
+            for (button, (half, slot)) in zip(_buttons, [(_Half.decrement, decrementFrame), (.increment, incrementFrame)]) {
+                button.layout(in: slot, isFirst: slot == left, isLast: slot == right, isPressed: _pressedHalf == half, style: style,
+                              outerCorner: _style.trackCorner, ownCorner: nil, shapes: shapes)
+            }
+        }
         if let image = _divider.image {
             _divider.frame = CGRect(x: w - image.size.width / 2, y: (h - image.size.height) / 2, width: image.size.width, height: image.size.height)
         } else {
@@ -297,9 +339,9 @@ import DeveloperToolsSupport
 
     open override var intrinsicContentSize: CGSize {
         if let image = _backgroundImages.value(for: .normal) {
-            return CGSize(width: max(UIStepper._size.width, image.size.width), height: max(UIStepper._size.height, image.size.height))
+            return CGSize(width: max(_style.size.width, image.size.width), height: max(_style.size.height, image.size.height))
         }
-        return UIStepper._size
+        return _style.size
     }
 
     open override func sizeThatFits(_ size: CGSize) -> CGSize { intrinsicContentSize }
@@ -307,6 +349,7 @@ import DeveloperToolsSupport
     // MARK: Tracking
 
     override var _primaryActionIsValueChange: Bool { true }
+    override var _hasMinimumTouchTarget: Bool { true }
 
     private func _half(at point: CGPoint) -> _Half {
         let left = point.x < _halfWidth

@@ -543,6 +543,7 @@ import Rasterizer
             (item as? UITableViewCell)?.setNeedsUpdateConfiguration()
             (item as? UICollectionViewCell)?.setNeedsUpdateConfiguration()
             (item as? UITableViewHeaderFooterView)?.setNeedsUpdateConfiguration()
+            (item as? UIControl)?._pointerOrFocusDidChange()
         }
         if let next { remember(next) }
         let coordinator = UIFocusAnimationCoordinator()

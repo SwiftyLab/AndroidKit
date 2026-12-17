@@ -13,16 +13,16 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-/// iOS's slider: a 4-point capsule track, filled with the tint color up to the value, and a white 28-point
-/// thumb with a shadow. Drag the thumb, or touch the track to move the thumb there and drag on. It sends
-/// `.valueChanged` (and `.primaryActionTriggered`) as the value changes, or once at the end of the drag when
-/// `isContinuous` is false. `trackRect(forBounds:)`, `thumbRect(forBounds:trackRect:value:)` and the value
+/// A slider, as the theme has it (`UITheme.Controls.Slider`): a track filled with the tint color up to the value, and a
+/// thumb. iOS's has a 4-point track under a white 28-point thumb with a shadow. Material's has a 16-point track with a gap
+/// on either side of a narrow bar, and a dot at its end. Drag the thumb, or touch the track to move the thumb there and
+/// drag on. It sends `.valueChanged` (and `.primaryActionTriggered`) as the value changes, or once at the end of the drag
+/// when `isContinuous` is false. `trackRect(forBounds:)`, `thumbRect(forBounds:trackRect:value:)` and the value
 /// image rects can be overridden; images set for the current state (falling back to `.normal`) replace the
 /// drawn track and thumb.
 @MainActor open class UISlider: UIControl {
-    private static let _height: CGFloat = 31
-    private static let _trackHeight: CGFloat = 4
-    private static let _thumbDiameter: CGFloat = 28
+    private var _style: UITheme.Controls.Slider { traitCollection.theme._control(\.slider) }
+    private var _appliedStyle = UITheme.current._control(\.slider)
     private static let _imagePadding: CGFloat = 12
 
     private var _value: Float = 0
@@ -32,6 +32,10 @@ import DeveloperToolsSupport
     private let _minimumTrack = UIImageView()
     private let _maximumTrack = UIImageView()
     private let _thumb = UIImageView()
+    /// In themes with a gap around the thumb: the dot at the track's end, and the track before a neutral value with its dot.
+    private var _stop: UIView?
+    private var _startTrack: UIView?
+    private var _startStop: UIView?
     private let _minimumValueImageView = UIImageView()
     private let _maximumValueImageView = UIImageView()
 
@@ -157,12 +161,23 @@ import DeveloperToolsSupport
 
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        _updateStyle()
+    }
+
+    private func _updateStyle() {
+        let style = _style
+        if style != _appliedStyle {
+            // A slider with a height of its own keeps it. Auto Layout asks for the intrinsic size again.
+            if bounds.height == _appliedStyle.height { _resize(to: CGSize(width: bounds.width, height: intrinsicContentSize.height)) }
+            _appliedStyle = style
+            invalidateIntrinsicContentSize()
+        }
         _updateAppearance()
     }
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        _updateAppearance()
+        _updateStyle()
     }
 
     override func _controlStateDidChange() {
@@ -171,20 +186,19 @@ import DeveloperToolsSupport
     }
 
     private func _updateAppearance() {
-        let traits = traitCollection
+        let traits = traitCollection, theme = traits.theme, style = theme._control(\.slider), state = _styleState
         func configure(_ view: UIImageView, image: UIImage?, color: UIColor) {
             if let image {
                 view.image = image
                 view.backgroundColor = nil
-                view.layer.cornerRadius = 0
             } else {
                 view.image = nil
-                view.backgroundColor = color.resolvedColor(with: traits)
-                view.layer.cornerRadius = UISlider._trackHeight / 2
+                view.backgroundColor = color
             }
         }
-        configure(_minimumTrack, image: currentMinimumTrackImage, color: minimumTrackTintColor ?? _effectiveTint)
-        configure(_maximumTrack, image: currentMaximumTrackImage, color: maximumTrackTintColor ?? .systemFill)
+        configure(_minimumTrack, image: currentMinimumTrackImage, color: style.minimumTrack.resolved(state, own: minimumTrackTintColor, tint: _effectiveTint, with: traits))
+        configure(_maximumTrack, image: currentMaximumTrackImage, color: style.maximumTrack.resolved(state, own: maximumTrackTintColor, with: traits))
+        _startTrack?.backgroundColor = _maximumTrack.backgroundColor
 
         if let image = currentThumbImage {
             _thumb.image = image
@@ -193,12 +207,8 @@ import DeveloperToolsSupport
             _thumb.layer.shadowOpacity = 0
         } else {
             _thumb.image = nil
-            _thumb.backgroundColor = (thumbTintColor ?? .white).resolvedColor(with: traits)
-            _thumb.layer.cornerRadius = UISlider._thumbDiameter / 2
-            _thumb.layer.shadowColor = UIColor.black.cgColor
-            _thumb.layer.shadowOpacity = 0.22
-            _thumb.layer.shadowOffset = CGSize(width: 0, height: 2)
-            _thumb.layer.shadowRadius = 3.5
+            _thumb.backgroundColor = style.thumb.resolved(state, own: thumbTintColor, tint: _effectiveTint, with: traits)
+            style.thumbShadow.apply(to: _thumb.layer)
         }
         _thumb.isHidden = sliderStyle == .thumbless
 
@@ -207,9 +217,9 @@ import DeveloperToolsSupport
         _maximumValueImageView.image = maximumValueImage
         _maximumValueImageView.tintColor = UIColor.secondaryLabel.resolvedColor(with: traits)
 
-        let alpha = _disabledAlpha
-        for v in [_minimumTrack, _maximumTrack, _minimumValueImageView, _maximumValueImageView] { v.alpha = alpha }
-        _thumb.alpha = isEnabled ? 1 : 0.8
+        for v in [_minimumTrack, _maximumTrack] { v.alpha = isEnabled ? 1 : style.disabledTrackOpacity }
+        for v in [_minimumValueImageView, _maximumValueImageView] { v.alpha = _disabledAlpha }
+        _thumb.alpha = isEnabled ? 1 : style.disabledThumbOpacity
         setNeedsLayout()
     }
 
@@ -229,7 +239,7 @@ import DeveloperToolsSupport
         var minX = bounds.minX, maxX = bounds.maxX
         if minimumValueImage != nil { minX = minimumValueImageRect(forBounds: bounds).maxX + UISlider._imagePadding }
         if maximumValueImage != nil { maxX = maximumValueImageRect(forBounds: bounds).minX - UISlider._imagePadding }
-        let height = currentMinimumTrackImage?.size.height ?? currentMaximumTrackImage?.size.height ?? UISlider._trackHeight
+        let height = currentMinimumTrackImage?.size.height ?? currentMaximumTrackImage?.size.height ?? traitCollection.theme._control(\.slider.trackHeight)
         // Right to left the value images swap sides (see `_layoutParts`), and the track with them.
         if effectiveUserInterfaceLayoutDirection == .rightToLeft {
             (minX, maxX) = (bounds.minX + bounds.maxX - maxX, bounds.minX + bounds.maxX - minX)
@@ -239,7 +249,7 @@ import DeveloperToolsSupport
 
     private var _thumbSize: CGSize {
         if sliderStyle == .thumbless { return .zero }
-        return currentThumbImage?.size ?? CGSize(width: UISlider._thumbDiameter, height: UISlider._thumbDiameter)
+        return currentThumbImage?.size ?? traitCollection.theme._control(\.slider.thumbSize)
     }
 
     open func thumbRect(forBounds bounds: CGRect, trackRect rect: CGRect, value: Float) -> CGRect {
@@ -253,8 +263,9 @@ import DeveloperToolsSupport
     }
 
     private func _layoutParts() {
+        let theme = traitCollection.theme, style = theme._control(\.slider)
         let track = trackRect(forBounds: bounds)
-        let thumb = thumbRect(forBounds: bounds, trackRect: track, value: _value)
+        var thumb = thumbRect(forBounds: bounds, trackRect: track, value: _value)
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
         // The filled part runs from the minimum end to the thumb's center.
         let split = sliderStyle == .thumbless ? (rtl ? track.maxX - _fraction(_value) * track.width : track.minX + _fraction(_value) * track.width) : thumb.midX
@@ -263,11 +274,80 @@ import DeveloperToolsSupport
         // Track images stretch to fill their part.
         _minimumTrack.frame = rtl ? right : left
         _maximumTrack.frame = rtl ? left : right
+        let hasTrackImages = currentMinimumTrackImage != nil || currentMaximumTrackImage != nil
+        if currentThumbImage == nil {
+            // Only the drawn thumb narrows: its travel is the same while pressed.
+            if _styleState == .pressed || _styleState == .focused {
+                thumb = thumb.insetBy(dx: max(0, (style.thumbSize.width - style.pressedThumbWidth) / 2), dy: 0)
+            }
+            _thumb.layer.cornerRadius = theme.shapes.radius(style.thumbCorner, for: thumb.size)
+        }
+        // Images, for the thumb too, are laid out as iOS does it, with the thumb over the track.
+        let hasGap = style.thumbGap > 0 && !hasTrackImages && currentThumbImage == nil
+        if hasGap {
+            _layoutTrackWithGap(track: track, thumb: thumb, style: style, shapes: theme.shapes, rtl: rtl)
+        } else {
+            for view in [_stop, _startTrack, _startStop] { view?.isHidden = true }
+            let radius = theme.shapes.radius(style.trackCorner, for: track.size)
+            for (view, image) in [(_minimumTrack, currentMinimumTrackImage), (_maximumTrack, currentMaximumTrackImage)] {
+                view.isHidden = false
+                let radius = image == nil ? radius : 0
+                _CornerResolver.apply([radius, radius, radius, radius], to: view.layer)
+            }
+        }
         _thumb.frame = thumb
         let leading = minimumValueImageRect(forBounds: bounds), trailing = maximumValueImageRect(forBounds: bounds)
         _minimumValueImageView.frame = rtl ? CGRect(x: bounds.maxX - leading.maxX, y: leading.minY, width: leading.width, height: leading.height) : leading
         _maximumValueImageView.frame = rtl ? CGRect(x: bounds.maxX - trailing.maxX, y: trailing.minY, width: trailing.width, height: trailing.height) : trailing
-        _layoutTrackConfiguration(track: track, thumb: thumb, minimumTrack: _minimumTrack, maximumTrack: _maximumTrack, thumbView: _thumb)
+        _layoutTrackConfiguration(track: track, thumb: thumb, minimumTrack: _minimumTrack, maximumTrack: _maximumTrack, thumbView: _thumb, hasGap: hasGap, fills: !hasGap && !hasTrackImages)
+    }
+
+    /// The track in pieces with space around the thumb, as drawTrack in material3's Slider.kt has it: a piece no longer
+    /// than its corners isn't shown. The fill from a neutral value has a gap there too, before the rest of the track.
+    private func _layoutTrackWithGap(track: CGRect, thumb: CGRect, style: UITheme.Controls.Slider, shapes: UITheme.Shapes, rtl: Bool) {
+        let end = shapes.radius(style.trackCorner, for: track.size), inside = shapes.radius(style.trackInsideCorner, for: track.size)
+        // Along the track from the minimum value.
+        let value = sliderStyle == .thumbless ? _fraction(_value) * track.width : rtl ? track.maxX - thumb.midX : thumb.midX - track.minX
+        let gap = sliderStyle == .thumbless ? 0 : thumb.width / 2 + style.thumbGap
+        let neutral = CGFloat(trackConfiguration?.neutralValue ?? 0) * track.width
+        let fill = value >= neutral ? (neutral, value - gap) : (value + gap, neutral)
+
+        func place(_ view: UIView, _ from: CGFloat, _ to: CGFloat) {
+            let first = from <= 0 ? end : inside, last = to >= track.width ? end : inside, width = max(0, to - from)
+            view.isHidden = width <= max(first, last)
+            view.frame = CGRect(x: rtl ? track.maxX - from - width : track.minX + from, y: track.minY, width: width, height: track.height)
+            let (left, right) = rtl ? (last, first) : (first, last)
+            _CornerResolver.apply([left, right, left, right], to: view.layer)
+        }
+        place(_minimumTrack, fill.0, fill.1)
+        place(_maximumTrack, max(value, neutral) + gap, track.width)
+        if neutral > 0 {
+            place(_piece(&_startTrack), 0, min(value, neutral) - gap)
+            _startTrack?.backgroundColor = _maximumTrack.backgroundColor
+        } else {
+            _startTrack?.isHidden = true
+        }
+
+        func dot(_ dot: inout UIView?, at along: CGFloat, on piece: UIView?) {
+            // Ticks have their own at the ends.
+            guard style.stopSize > 0, let piece, !piece.isHidden, trackConfiguration?.ticks.isEmpty != false else { dot?.isHidden = true; return }
+            let view = _piece(&dot), side = style.stopSize
+            view.isHidden = false
+            view.backgroundColor = style.maximumTick.resolved(_styleState, with: traitCollection)
+            view.layer.cornerRadius = side / 2
+            view.frame = CGRect(x: (rtl ? track.maxX - along : track.minX + along) - side / 2, y: track.midY - side / 2, width: side, height: side)
+        }
+        dot(&_stop, at: track.width - end, on: _maximumTrack)
+        dot(&_startStop, at: end, on: _startTrack)
+    }
+
+    private func _piece(_ piece: inout UIView?) -> UIView {
+        if let piece { return piece }
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        insertSubview(view, belowSubview: _thumb)
+        piece = view
+        return view
     }
 
     open override func layoutSubviews() {
@@ -276,7 +356,7 @@ import DeveloperToolsSupport
     }
 
     open override var intrinsicContentSize: CGSize {
-        let height = max(UISlider._height, _thumbSize.height, minimumValueImage?.size.height ?? 0, maximumValueImage?.size.height ?? 0)
+        let height = max(_style.height, _thumbSize.height, minimumValueImage?.size.height ?? 0, maximumValueImage?.size.height ?? 0)
         return CGSize(width: UIView.noIntrinsicMetric, height: height)
     }
 
@@ -287,6 +367,8 @@ import DeveloperToolsSupport
     // MARK: Tracking
 
     override var _primaryActionIsValueChange: Bool { true }
+    override var _hasMinimumTouchTarget: Bool { true }
+    override var _staysPressedWhileTracking: Bool { true }
 
     /// The value at `x` along the track, keeping the thumb under the finger where it was grabbed.
     private func _value(atX x: CGFloat) -> Float {
@@ -309,8 +391,7 @@ import DeveloperToolsSupport
             return true
         }
         // A touch on the track moves the thumb there.
-        let hitBand = CGRect(x: track.minX - 6, y: bounds.minY, width: track.width + 12, height: bounds.height)
-        guard hitBand.contains(p) else { return false }
+        guard p.x >= track.minX - 6, p.x < track.maxX + 6, self.point(inside: p, with: event) || bounds.contains(CGPoint(x: bounds.midX, y: p.y)) else { return false }
         _grabOffset = 0
         _move(to: _value(atX: p.x), animated: true)
         return true

@@ -18,29 +18,14 @@ import DeveloperToolsSupport
 // checkmarks on the leading side for elements that are on, a hairline between rows and an 8-point gap
 // between inline groups, red destructive elements, submenus that expand in place, rows of tiles for inline
 // menus with small or medium elements, and palettes. Android draws no blur under it, so the panel is a
-// nearly opaque fill.
+// nearly opaque fill. The theme has the sizes and colors (`UITheme.Controls.Menu`): Material's menus have images before
+// the titles, no lines between rows, and a line between groups.
 
-@MainActor enum _MenuStyle {
-    static let width: CGFloat = 250
-    static let rowHeight: CGFloat = 44
-    static let cornerRadius: CGFloat = 13
-    static let groupGap: CGFloat = 8
-    static let horizontalInset: CGFloat = 16
-    /// Where titles start when the group has checkmarks.
-    static let checkmarkIndent: CGFloat = 44
-    static let imageSize: CGFloat = 20
-
-    static var background: UIColor { UIColor._system((246, 246, 246, 1), (37, 37, 39, 1)) }
-    static var highlight: UIColor { UIColor._system((0, 0, 0, 0.1), (255, 255, 255, 0.12)) }
-    static var groupSeparator: UIColor { UIColor._system((0, 0, 0, 0.07), (0, 0, 0, 0.32)) }
-    static var hairline: UIColor { .separator }
-    /// The dimming behind a context menu (iOS blurs; Android only dims).
-    static var backdrop: UIColor { UIColor._system((0, 0, 0, 0.18), (0, 0, 0, 0.42)) }
-
-    static var titleFont: UIFont { .systemFont(ofSize: 17) }
-    static var subtitleFont: UIFont { .systemFont(ofSize: 15) }
-    static var headerFont: UIFont { .systemFont(ofSize: 13) }
-    static var tileFont: UIFont { .systemFont(ofSize: 13) }
+extension UITheme.Controls.Menu {
+    /// From a row's side to its title where the group has images or checkmarks before the titles.
+    var _titleIndent: CGFloat { images == .leading ? padding + imageSize + imageSpacing : 44 }
+    /// The checkmarks and arrows.
+    var _glyphSize: CGFloat { images == .leading ? 18 : 14 }
 }
 
 // MARK: - Glyphs
@@ -264,49 +249,53 @@ final class _MenuRowView: UIView {
     var leadingGlyph: _MenuGlyphView?
     var trailingGlyph: _MenuGlyphView?
     let indented: Bool
+    private let style: UITheme.Controls.Menu
     var activate: (() -> Void)?
 
-    init(entry: _MenuEntry, indented: Bool, maximumTitleLines: Int) {
+    init(entry: _MenuEntry, indented: Bool, groupHasImages: Bool = false, maximumTitleLines: Int,
+         style: UITheme.Controls.Menu = UITheme.current._control(\.menu)) {
         self.entry = entry
         self.indented = indented
+        self.style = style
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         let disabled = entry.isDisabled
-        let color: UIColor = disabled ? .tertiaryLabel : entry.isDestructive ? .systemRed : .label
+        let color = (disabled ? style.disabledContent : entry.isDestructive ? style.destructive : style.content).dynamic
+        let iconColor = disabled || entry.isDestructive ? color : style.icon.dynamic
         titleLabel.text = entry.title
-        titleLabel.textColor = { if case .loading = entry.kind { return UIColor.secondaryLabel } else { return color } }()
-        titleLabel.font = { if case .collapse = entry.kind { return UIFont.systemFont(ofSize: 17, weight: .semibold) } else { return _MenuStyle.titleFont } }()
+        titleLabel.textColor = { if case .loading = entry.kind { return style.secondaryContent.dynamic } else { return color } }()
+        titleLabel.font = { if case .collapse = entry.kind { return style.submenuHeader._font } else { return style.title._font } }()
         titleLabel.numberOfLines = maximumTitleLines
         addSubview(titleLabel)
         if let subtitle = entry.subtitle {
             subtitleLabel.text = subtitle
-            subtitleLabel.font = _MenuStyle.subtitleFont
-            subtitleLabel.textColor = disabled ? .tertiaryLabel : .secondaryLabel
+            subtitleLabel.font = style.subtitle._font
+            subtitleLabel.textColor = (disabled ? style.disabledContent : style.secondaryContent).dynamic
             subtitleLabel.numberOfLines = 2
             addSubview(subtitleLabel)
         }
         if let image = entry.image {
             let iv = UIImageView(image: image)
             iv.contentMode = .scaleAspectFit
-            iv.tintColor = color
+            iv.tintColor = iconColor
             addSubview(iv)
             imageView = iv
         }
         if entry.isOn || entry.isMixed {
             let g = _MenuGlyphView(entry.isOn ? .checkmark : .ellipsis)
-            g.color = color
+            g.color = iconColor
             addSubview(g)
-            leadingGlyph = g
+            if style.images == .leading, groupHasImages { trailingGlyph = g } else { leadingGlyph = g }
         }
         switch entry.kind {
         case .submenu:
             let g = _MenuGlyphView(.chevronRight)
-            g.color = disabled ? .tertiaryLabel : .secondaryLabel
+            g.color = (disabled ? style.disabledContent : style.submenuIcon).dynamic
             addSubview(g)
             trailingGlyph = g
         case .collapse:
             let g = _MenuGlyphView(.chevronDown)
-            g.color = .label
+            g.color = style.icon.dynamic
             addSubview(g)
             trailingGlyph = g
         default: break
@@ -329,29 +318,43 @@ final class _MenuRowView: UIView {
         if entry.subtitle != nil {
             h += 2 + subtitleLabel.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
         }
-        return max(_MenuStyle.rowHeight, ceil(h + 22))
+        return max(style.rowHeight, ceil(h + 22))
     }
 
     private func titleWidth(for width: CGFloat) -> CGFloat {
-        let leading = indented ? _MenuStyle.checkmarkIndent : _MenuStyle.horizontalInset
-        let trailing = _MenuStyle.horizontalInset + (imageView != nil || trailingGlyph != nil ? _MenuStyle.imageSize + 10 : 0)
-        return max(10, width - leading - trailing)
+        max(10, width - leading - trailing)
+    }
+
+    private var leading: CGFloat { indented ? style._titleIndent : style.padding }
+    private var trailing: CGFloat {
+        let hasTrailing = trailingGlyph != nil || imageView != nil && style.images == .trailing
+        return style.padding + (hasTrailing ? style.imageSize + style.imageSpacing : 0)
+    }
+
+    /// The width that has the titles on one line.
+    var naturalWidth: CGFloat {
+        let labels = entry.subtitle == nil ? [titleLabel] : [titleLabel, subtitleLabel]
+        return leading + trailing + (labels.map { ceil($0.sizeThatFits(CGSize(width: 10000, height: 100)).width) }.max() ?? 0)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let b = bounds
-        let leading = indented ? _MenuStyle.checkmarkIndent : _MenuStyle.horizontalInset
+        let leading = leading
         let w = titleWidth(for: b.width)
         let th = titleLabel.sizeThatFits(CGSize(width: w, height: .greatestFiniteMagnitude)).height
         let sh = entry.subtitle != nil ? subtitleLabel.sizeThatFits(CGSize(width: w, height: .greatestFiniteMagnitude)).height + 2 : 0
         let top = ((b.height - th - sh) / 2).rounded()
         titleLabel.frame = CGRect(x: leading, y: top, width: w, height: th)
         if entry.subtitle != nil { subtitleLabel.frame = CGRect(x: leading, y: top + th + 2, width: w, height: sh - 2) }
-        let s = _MenuStyle.imageSize
-        imageView?.frame = CGRect(x: b.width - _MenuStyle.horizontalInset - s, y: (b.height - s) / 2, width: s, height: s)
-        trailingGlyph?.frame = CGRect(x: b.width - _MenuStyle.horizontalInset - 14, y: (b.height - 14) / 2, width: 14, height: 14)
-        leadingGlyph?.frame = CGRect(x: 16, y: top + (min(th, 22) - 14) / 2 + 1, width: 14, height: 14)
+        let s = style.imageSize, g = style._glyphSize
+        imageView?.frame = CGRect(x: style.images == .leading ? style.padding : b.width - style.padding - s, y: (b.height - s) / 2, width: s, height: s)
+        trailingGlyph?.frame = CGRect(x: b.width - style.padding - g, y: (b.height - g) / 2, width: g, height: g)
+        if style.images == .leading {
+            leadingGlyph?.frame = CGRect(x: style.padding + (s - g) / 2, y: (b.height - g) / 2, width: g, height: g)
+        } else {
+            leadingGlyph?.frame = CGRect(x: 16, y: top + (min(th, 22) - g) / 2 + 1, width: g, height: g)
+        }
         // Right to left, the row mirrors: checkmark and titles on the right, image and chevron on the left.
         let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         if rightToLeft {
@@ -382,15 +385,17 @@ final class _MenuTileView: UIView {
     private var imageView: UIImageView?
     let isPalette: Bool
     let showsTitle: Bool
+    private let style: UITheme.Controls.Menu
 
-    init(entry: _MenuEntry, palette: Bool, size: UIMenu.ElementSize) {
+    init(entry: _MenuEntry, palette: Bool, size: UIMenu.ElementSize, style: UITheme.Controls.Menu) {
         self.entry = entry
+        self.style = style
         isPalette = palette
         let image = entry.image
         showsTitle = !palette && (image == nil || size == .medium)
         super.init(frame: .zero)
         isUserInteractionEnabled = false
-        let color: UIColor = entry.isDisabled ? .tertiaryLabel : entry.isDestructive ? .systemRed : .label
+        let color = (entry.isDisabled ? style.disabledContent : entry.isDestructive ? style.destructive : style.content).dynamic
         if let image {
             let iv = UIImageView(image: image)
             iv.contentMode = .scaleAspectFit
@@ -400,7 +405,7 @@ final class _MenuTileView: UIView {
         }
         if showsTitle || image == nil {
             label.text = entry.title
-            label.font = image == nil && !palette ? _MenuStyle.titleFont : _MenuStyle.tileFont
+            label.font = (image == nil && !palette ? style.title : style.header)._font
             label.textColor = color
             label.textAlignment = .center
             label.numberOfLines = 1
@@ -426,7 +431,7 @@ final class _MenuTileView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let b = bounds
-        let s = _MenuStyle.imageSize
+        let s = style.imageSize
         if let imageView {
             if showsTitle {
                 imageView.frame = CGRect(x: (b.width - s) / 2, y: b.height / 2 - s - 1, width: s, height: s)
@@ -468,9 +473,8 @@ final class _MenuPanelView: UIView {
 
     init(menu: UIMenu) {
         rootMenu = menu
-        super.init(frame: CGRect(x: 0, y: 0, width: _MenuStyle.width, height: 0))
-        backgroundColor = _MenuStyle.background
-        layer.cornerRadius = _MenuStyle.cornerRadius
+        super.init(frame: .zero)
+        applyStyle()
         clipsToBounds = true
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.alwaysBounceVertical = false
@@ -482,6 +486,43 @@ final class _MenuPanelView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("not archivable") }
+
+    private(set) var style = UITheme.current._control(\.menu)
+
+    private func applyStyle() {
+        let theme = traitCollection.theme
+        style = theme._control(\.menu)
+        backgroundColor = style.background.dynamic
+        layer.cornerRadius = theme.shapes.radius(style.corner, for: CGSize(width: style.minimumWidth, height: style.rowHeight))
+        bounds.size.width = style.minimumWidth
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard style != traitCollection.theme._control(\.menu) else { return }
+        applyStyle()
+        rebuild()
+        onResize?()
+    }
+
+    /// The width for the rows in a space, after laying them out for it.
+    func fit(in width: CGFloat) -> CGFloat {
+        guard style.minimumWidth < style.maximumWidth else { return min(style.minimumWidth, width) }
+        let content = max(headerWidth, items.compactMap { ($0.view as? _MenuRowView)?.naturalWidth }.max() ?? 0)
+        let fitting = min(width, max(style.minimumWidth, min(style.maximumWidth, max(content, tilesWidth))))
+        if bounds.width != fitting {
+            bounds.size.width = fitting
+            isFitting = true
+            rebuild()
+            isFitting = false
+        }
+        return fitting
+    }
+
+    private var isFitting = false
+    private var headerWidth: CGFloat = 0
+    /// What a row of tiles or a palette asks for: a touch target for each.
+    private var tilesWidth: CGFloat = 0
 
     func replaceMenu(_ menu: UIMenu) {
         rootMenu = menu
@@ -507,22 +548,31 @@ final class _MenuPanelView: UIView {
         for v in content.subviews { v.removeFromSuperview() }
         items = []
         highlighted = nil
-        let width = bounds.width > 0 ? bounds.width : _MenuStyle.width
-        var y: CGFloat = 0
+        let width = bounds.width > 0 ? bounds.width : style.minimumWidth, style = style
+        (headerWidth, tilesWidth) = (0, 0)
+        var y = style.verticalPadding
         let lines = (rootMenu.displayPreferences?.maximumNumberOfTitleLines).flatMap { $0 > 0 ? $0 : nil } ?? 2
         func hairline(at y: CGFloat, inset: CGFloat = 0) {
+            guard let color = style.separator else { return }
             let line = UIView(frame: CGRect(x: inset, y: y, width: width - inset, height: 1 / max(1, UIScreen.main.scale)))
-            line.backgroundColor = _MenuStyle.hairline
+            line.backgroundColor = color.dynamic
             content.addSubview(line)
         }
         func gap() {
-            let g = UIView(frame: CGRect(x: 0, y: y, width: width, height: _MenuStyle.groupGap))
-            g.backgroundColor = _MenuStyle.groupSeparator
-            content.addSubview(g)
-            y += _MenuStyle.groupGap
+            if let band = style.groupBand {
+                let g = UIView(frame: CGRect(x: 0, y: y, width: width, height: style.groupGap))
+                g.backgroundColor = band.dynamic
+                content.addSubview(g)
+            }
+            if let line = style.groupLine {
+                let l = UIView(frame: CGRect(x: 0, y: y + (style.groupGap - 1) / 2, width: width, height: 1))
+                l.backgroundColor = line.dynamic
+                content.addSubview(l)
+            }
+            y += style.groupGap
         }
-        func addRow(_ entry: _MenuEntry, indented: Bool) {
-            let row = _MenuRowView(entry: entry, indented: indented, maximumTitleLines: lines)
+        func addRow(_ entry: _MenuEntry, indented: Bool, groupHasImages: Bool = false) {
+            let row = _MenuRowView(entry: entry, indented: indented, groupHasImages: groupHasImages, maximumTitleLines: lines, style: style)
             let h = row.height(for: width)
             row.frame = CGRect(x: 0, y: y, width: width, height: h)
             row.activate = { [weak self] in self?.onActivate?(entry) }
@@ -537,23 +587,26 @@ final class _MenuPanelView: UIView {
         if !title.isEmpty {
             let header = UILabel()
             header.text = title
-            header.font = _MenuStyle.headerFont
-            header.textColor = .secondaryLabel
+            header.font = style.header._font
+            header.textColor = style.secondaryContent.dynamic
             header.numberOfLines = 2
-            let h = header.sizeThatFits(CGSize(width: width - 32, height: 100)).height
-            header.frame = CGRect(x: 16, y: 10, width: width - 32, height: h)
+            let inner = width - 2 * style.padding
+            let h = header.sizeThatFits(CGSize(width: inner, height: 100)).height
+            header.frame = CGRect(x: style.padding, y: y + 10, width: inner, height: h)
+            headerWidth = ceil(header.sizeThatFits(CGSize(width: 10000, height: 100)).width) + 2 * style.padding
             content.addSubview(header)
-            y = h + 20
+            y += h + 20
             hairline(at: y - 1 / max(1, UIScreen.main.scale))
         }
         // An expanded submenu shows its parent's row as a header that collapses it.
         if let sub = expanded.last {
-            addRow(_MenuEntry(element: sub, kind: .collapse, parent: nil), indented: false)
+            let collapse = _MenuEntry(element: sub, kind: .collapse, parent: nil)
+            addRow(collapse, indented: style.images == .leading && collapse.image != nil)
             let header = items.last!.view
-            header.backgroundColor = _MenuStyle.groupSeparator
+            header.backgroundColor = style.submenuHeaderBackground.dynamic
             if header.frame.minY < 1 {
                 // The panel's rounded corners don't clip through its scroll view, so the header rounds its own.
-                header.layer.cornerRadius = _MenuStyle.cornerRadius
+                header.layer.cornerRadius = layer.cornerRadius
                 header.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
             }
             collapseRow = header
@@ -567,17 +620,19 @@ final class _MenuPanelView: UIView {
                 if let header {
                     let label = UILabel()
                     label.text = header
-                    label.font = _MenuStyle.headerFont
-                    label.textColor = .secondaryLabel
-                    label.frame = CGRect(x: 16, y: y + 8, width: width - 32, height: 18)
+                    label.font = style.header._font
+                    label.textColor = style.secondaryContent.dynamic
+                    label.frame = CGRect(x: style.padding, y: y + 8, width: width - 2 * style.padding, height: 18)
+                    headerWidth = max(headerWidth, ceil(label.sizeThatFits(CGSize(width: 10000, height: 100)).width) + 2 * style.padding)
                     content.addSubview(label)
                     y += 32
                     if !entries.isEmpty { hairline(at: y - 0.5) }
                 }
                 let indented = entries.contains { $0.isOn || $0.isMixed } || (entries.first?.parent?.options.contains(.singleSelection) ?? false)
+                let hasImages = style.images == .leading && entries.contains { $0.image != nil }
                 for (k, entry) in entries.enumerated() {
                     if k > 0 { hairline(at: y) }
-                    addRow(entry, indented: indented)
+                    addRow(entry, indented: indented || hasImages, groupHasImages: hasImages)
                 }
             case .tiles, .palette:
                 let entries = section.entries
@@ -585,30 +640,32 @@ final class _MenuPanelView: UIView {
                 let size: UIMenu.ElementSize = { if case .tiles(_, let s) = section { return s }; return .small }()
                 let h: CGFloat = palette ? 52 : size == .medium ? 68 : 52
                 let count = max(1, entries.count)
+                tilesWidth = max(tilesWidth, CGFloat(count) * (palette ? 52 : 64))
                 let tileWidth = palette ? min(52, width / CGFloat(count)) : width / CGFloat(count)
                 let startX = palette ? (width - tileWidth * CGFloat(count)) / 2 : 0
                 for (k, entry) in entries.enumerated() {
-                    let tile = _MenuTileView(entry: entry, palette: palette, size: size)
+                    let tile = _MenuTileView(entry: entry, palette: palette, size: size, style: style)
                     let x = startX + CGFloat(k) * tileWidth
                     tile.frame = palette ? CGRect(x: x + (tileWidth - 36) / 2, y: y + 8, width: 36, height: 36)
                         : CGRect(x: x, y: y, width: tileWidth, height: h)
                     tile.activate = { [weak self] in self?.onActivate?(entry) }
                     content.addSubview(tile)
                     items.append((tile, entry))
-                    if !palette, k > 0 {
+                    if !palette, k > 0, let separator = style.separator {
                         let line = UIView(frame: CGRect(x: x, y: y, width: 1 / max(1, UIScreen.main.scale), height: h))
-                        line.backgroundColor = _MenuStyle.hairline
+                        line.backgroundColor = separator.dynamic
                         content.addSubview(line)
                     }
                 }
                 y += h
             }
         }
+        y += style.verticalPadding
         content.frame = CGRect(x: 0, y: 0, width: width, height: y)
         scrollView.contentSize = CGSize(width: width, height: y)
         let changed = contentHeight != y
         contentHeight = y
-        if changed { onResize?() }
+        if changed, !isFitting { onResize?() }
     }
 
     override func layoutSubviews() {
@@ -628,10 +685,12 @@ final class _MenuPanelView: UIView {
 
     func setHighlight(_ view: UIView?, feedback: Bool = false) {
         guard view !== highlighted else { return }
-        if let old = highlighted { old.backgroundColor = old === collapseRow ? _MenuStyle.groupSeparator : .clear }
+        let hasRipples = traitCollection.theme._motion(\.ripples)
+        if let highlighted { _Ripple.release(highlighted) }
+        if let old = highlighted { old.backgroundColor = old === collapseRow ? style.submenuHeaderBackground.dynamic : .clear }
         if let view, let entry = items.first(where: { $0.view === view })?.entry, !entry.isDisabled {
             highlighted = view
-            view.backgroundColor = _MenuStyle.highlight
+            if hasRipples { _Ripple.press(view, color: style.highlight.dynamic) } else { view.backgroundColor = style.highlight.dynamic }
             if feedback { selectionFeedback.selectionChanged() }
         } else {
             highlighted = nil

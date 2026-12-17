@@ -3,7 +3,7 @@ import UIKit
 /// Interaction: gesture recognizers with a live readout of their states, a context menu with a lifted
 /// preview, buttons and a bar button item with menus, the text edit menu and selection handles, haptics,
 /// and keyboard shortcuts (Ctrl+R resets the readout, Tab moves between the text fields).
-final class InteractionDemoViewController: UIViewController, UIGestureRecognizerDelegate, SelectorPerforming {
+final class InteractionDemoViewController: UIViewController, UIGestureRecognizerDelegate {
     private let pad = UIView()
     private let padLabel = UILabel()
     private let edgeLabel = UILabel()
@@ -67,12 +67,13 @@ final class InteractionDemoViewController: UIViewController, UIGestureRecognizer
         addKeyCommand(UIKeyCommand(title: "Reset", action: "reset:", input: "r", modifierFlags: .command))
     }
 
-    func perform(_ selector: Selector, with sender: Any?) {
-        if selector == "reset:" {
-            lines = [:]
-            render()
-            note("Reset with a keyboard shortcut")
-        }
+    #if !os(Android)
+    @objc(reset:)
+    #endif
+    func reset(_ sender: Any?) {
+        lines = [:]
+        render()
+        note("Reset with a keyboard shortcut")
     }
 
     // MARK: Sections
@@ -268,3 +269,11 @@ private extension UIGestureRecognizer.State {
         }
     }
 }
+
+#if os(Android)
+extension InteractionDemoViewController: SelectorPerforming {
+    func perform(_ selector: Selector, with sender: Any?) {
+        if selector == "reset:" { reset(sender) }
+    }
+}
+#endif

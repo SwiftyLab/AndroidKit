@@ -124,6 +124,12 @@ import DeveloperToolsSupport
             _isHighlighted = newValue
             _updateSelectedBackground()
             _stateChanged()
+            guard let view = _backgroundConfigurationView else { return }
+            if !newValue {
+                _Ripple.release(view)
+            } else if view.configuration._isListBackground, automaticallyUpdatesBackgroundConfiguration || _backgroundIsAutomatic {
+                _look.press(view, isPressed: true)
+            }
         }
     }
 
@@ -155,6 +161,33 @@ import DeveloperToolsSupport
     func _listInfoDidChange() {
         if _backgroundIsAutomatic { _applyBackgroundConfiguration() }
         setNeedsUpdateConfiguration()
+    }
+
+    // MARK: Theme
+
+    /// The theme's list style the cell was last updated for.
+    private var _shownLook: _ListLook?
+    var _look: _ListLook { _ListLook.of(self) }
+
+    private func _themeMayHaveChanged() {
+        let look = _look
+        guard look !== _shownLook else { return }
+        _shownLook = look
+        if _backgroundIsAutomatic || _backgroundConfiguration != nil { _applyBackgroundConfiguration() }
+        setNeedsUpdateConfiguration()
+        _lookDidChange()
+    }
+
+    func _lookDidChange() {}
+
+    open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _themeMayHaveChanged()
+    }
+
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { _themeMayHaveChanged() }
     }
 
     var _isEditing = false

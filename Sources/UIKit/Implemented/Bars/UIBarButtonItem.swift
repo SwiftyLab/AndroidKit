@@ -274,23 +274,31 @@ import DeveloperToolsSupport
     // MARK: The view a bar shows
 
     /// The view the navigation bar or toolbar shows for this item: its custom view, or a button. `appearance`
-    /// is the bar's button appearance for the item's style.
-    func _makeView(appearance: UIBarButtonItemAppearance? = nil, dark: Bool = false) -> UIView {
+    /// is the bar's button appearance for the item's style, `style` the bar's in its theme, and `icon` the color of
+    /// images where it isn't the style's.
+    func _makeView(appearance: UIBarButtonItemAppearance? = nil, dark: Bool = false, traits: UITraitCollection = .current,
+                   style barStyle: KeyPath<UITheme.Controls, UITheme.Controls.BarButtons> = \.navigationBar.buttons,
+                   icon: UITheme.StyleColor? = nil) -> UIView {
         if let customView {
             _view = customView
             return customView
         }
         let button = _BarButton(type: .system)
         button._item = self
+        let theme = traits.theme, barStyle = theme._control(barStyle), buttonStyle = theme._control(\.button)
+        button._style = barStyle
+        button._icon = icon ?? barStyle.icon
         let systemGlyph: UIImage? = _systemItem.flatMap { item in
-            item == .close ? _BarGlyphs.closeImage(dark: dark) : _BarGlyphs.image(for: item)
+            guard item == .close else { return _BarGlyphs.image(for: item) }
+            return buttonStyle.closeDisc == nil ? _BarGlyphs.image(for: .stop) : _BarGlyphs.closeImage(dark: dark)
         }
         if let glyph = systemGlyph ?? image {
             button.setImage(glyph, for: .normal)
             button._isImageItem = true
             button.imageEdgeInsets = imageInsets
         } else {
-            let font = style == .prominent ? UIFont.systemFont(ofSize: 17, weight: .semibold) : UIFont.systemFont(ofSize: 17)
+            let font = (style == .prominent ? barStyle.prominentTitle : barStyle.title)._font
+            let disabledColor = buttonStyle.palette?.plain.content.resolved(.disabled, with: traits) ?? .tertiaryLabel
             for state in [UIControl.State.normal, .highlighted, .disabled] {
                 var attributes: [NSAttributedString.Key: Any] = [.font: font]
                 if let appearance { attributes.merge(appearance._titleAttributes(for: state)) { _, new in new } }
@@ -298,7 +306,7 @@ import DeveloperToolsSupport
                 if let own = titleTextAttributes(for: .normal) { attributes.merge(own) { _, new in new } }
                 if state != .normal, let own = titleTextAttributes(for: state) { attributes.merge(own) { _, new in new } }
                 if state == .disabled, attributes[.foregroundColor] == nil {
-                    attributes[.foregroundColor] = UIColor.tertiaryLabel
+                    attributes[.foregroundColor] = disabledColor
                 }
                 button.setAttributedTitle(NSAttributedString(string: title ?? "", attributes: attributes), for: state)
                 if let background = _shownBackgroundImage(for: state) { button.setBackgroundImage(background, for: state) }
@@ -484,6 +492,9 @@ final class _BarButton: UIButton {
     weak var _item: UIBarButtonItem?
     /// Whether it shows an image or glyph rather than a title.
     var _isImageItem = false
+    /// The bar's style, and the color of an image without a tint of the app's.
+    var _style = UITheme.iOS._control(\.navigationBar.buttons)
+    var _icon = UITheme.StyleColor.tint
     /// The item's `width`, when set.
     var _fixedWidth: CGFloat?
     /// The widest of the item's `possibleTitles`.
@@ -501,6 +512,20 @@ final class _BarButton: UIButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         _layoutBadge()
+        // A capsule as high as Material's small buttons, which is a circle around an icon.
+        if let _stateLayer, currentBackgroundImage == nil {
+            let height = min(bounds.height, traitCollection.theme._control(\.button).medium.height)
+            let width = _isImageItem ? max(height, bounds.width - 2 * _style.imagePadding + 16) : bounds.width
+            _stateLayer.layout(CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height), cornerRadius: height / 2)
+        }
+    }
+
+    /// Images have the theme's color, unless the app sets a tint on the item, the bar or what it's in. Selected ones have the tint.
+    override func _defaultTitleColor(for state: UIControl.State) -> UIColor? {
+        guard _isImageItem, _icon != .tint, tintColor === UIColor.tintColor, state.isDisjoint(with: [.disabled, .selected]) else {
+            return super._defaultTitleColor(for: state)
+        }
+        return _icon.resolved(with: traitCollection)
     }
 }
 
@@ -568,18 +593,16 @@ final class _BarButton: UIButton {
 
 // MARK: - Laying out a row of items
 
-/// How navigation bars and toolbars place bar button items, with iOS's metrics.
+/// How navigation bars and toolbars place bar button items, with the theme's metrics.
 @MainActor enum _BarLayout {
-    /// Space between two items' visible content.
-    static let itemSpacing: CGFloat = 16
     /// The bar's margin to the first and last items' visible content.
-    static func margin(width: CGFloat) -> CGFloat { width >= 400 ? 20 : 16 }
+    static func margin(width: CGFloat, _ style: UITheme.Controls.BarButtons) -> CGFloat { width >= 400 ? style.wideMargin : style.margin }
     static let defaultFixedSpace: CGFloat = 8
 
     /// Extra touch area on each side of a button's visible content.
     static func padding(for view: UIView) -> CGFloat {
         guard let button = view as? _BarButton else { return 0 }
-        return button._isImageItem ? 10 : 6
+        return button._isImageItem ? button._style.imagePadding : button._style.titlePadding
     }
 
     /// The width of a view's visible content.

@@ -269,9 +269,8 @@ open class UIFontDescriptor: NSObject {
                 if symbolic.contains(.traitBold) { weight = max(weight, 700) }
                 if symbolic.contains(.traitItalic) { italic = true }
                 if symbolic.contains(.traitMonoSpace), isSystem { applyDesign(.monospaced) }
-                if symbolic.contains(.traitCondensed), isSystem,
-                   _Fonts.collection.families.contains(_Fonts.systemFamily + " Condensed") {
-                    family = _Fonts.systemFamily + " Condensed"
+                if symbolic.contains(.traitCondensed), isSystem, let condensed = _Fonts.condensedFamily {
+                    family = condensed
                 }
             }
             if let slant = UIFontDescriptor._cgFloat(traits[.slant]), slant > 0 { italic = true }

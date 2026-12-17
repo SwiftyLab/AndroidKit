@@ -67,3 +67,15 @@ final class _Locked<Value>: @unchecked Sendable {
         return try body(&stored)
     }
 }
+
+/// Whether the main actor is running the caller. It runs on the main queue, which is not always the main thread
+/// (in tests).
+enum _MainQueue {
+    nonisolated(unsafe) private static let key: DispatchSpecificKey<Bool> = {
+        let key = DispatchSpecificKey<Bool>()
+        DispatchQueue.main.setSpecific(key: key, value: true)
+        return key
+    }()
+
+    static var isCurrent: Bool { Thread.isMainThread || DispatchQueue.getSpecific(key: key) == true }
+}

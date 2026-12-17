@@ -1,4 +1,5 @@
 import Testing
+@testable import UIKit
 
 /// The parent of every suite that uses UIKit's process-wide state, so only one of their tests runs at a time.
 ///
@@ -15,4 +16,18 @@ import Testing
 ///
 /// Suites that only use values and thread-safe API (the other test targets, `FontListCacheTests`) stay outside
 /// and run at the same time as these.
-@Suite(.serialized) enum SharedStateTests {}
+@Suite(.serialized, .iOSTheme) enum SharedStateTests {}
+
+/// Starts each test with the iOS theme, whose sizes and colors most suites expect. The theme suites choose their own.
+struct IOSThemeTrait: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool { true }
+
+    func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+        if testCase != nil { await MainActor.run { UITheme.current = .iOS } }
+        try await function()
+    }
+}
+
+extension Trait where Self == IOSThemeTrait {
+    static var iOSTheme: Self { Self() }
+}

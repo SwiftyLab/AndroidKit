@@ -13,7 +13,8 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-/// A toolbar: a 44-point row (32 in compact height) of bar button items, with flexible and fixed spaces.
+/// A toolbar: a row of bar button items, with flexible and fixed spaces, in the theme's measurements
+/// (`UITheme.Controls.Toolbar`): 44 points high on iOS (32 in compact height), 64 in Material.
 /// A navigation controller's toolbar extends its background down behind the home indicator.
 @MainActor open class UIToolbar: UIView, UIBarPositioning, _BarItemHost {
     weak var _controller: UINavigationController?
@@ -83,7 +84,11 @@ import DeveloperToolsSupport
         _rebuild()
     }
 
+    /// The theme the items' views were made in.
+    private var _builtTheme: UITheme?
+
     private func _rebuild() {
+        _builtTheme = traitCollection.theme
         let old = _views
         _views = []
         let appearance = _resolvedAppearance()
@@ -93,7 +98,7 @@ import DeveloperToolsSupport
             if item.isHidden { continue }
             if item._isSpace { _views.append((nil, item)); continue }
             let buttonAppearance = item.style == .prominent ? appearance.prominentButtonAppearance : appearance.buttonAppearance
-            let v = item._makeView(appearance: buttonAppearance, dark: dark)
+            let v = item._makeView(appearance: buttonAppearance, dark: dark, traits: traitCollection, style: \.toolbar.buttons)
             addSubview(v)
             _views.append((v, item))
         }
@@ -213,14 +218,14 @@ import DeveloperToolsSupport
     private var _isCompact: Bool { traitCollection.verticalSizeClass == .compact }
 
     /// As for navigation bars: the compact appearance in compact height, and at the scroll edge the scroll edge
-    /// appearance, by default the standard one with a transparent background.
+    /// appearance, by default the standard one, with a transparent background where the theme has it so.
     func _resolvedAppearance() -> UIToolbarAppearance {
         var standard = _standardAppearance
         if _isCompact, let compact = compactAppearance { standard = compact }
         guard _atScrollEdge else { return standard }
         if _isCompact, let edge = compactScrollEdgeAppearance { return edge }
         if let edge = scrollEdgeAppearance { return edge }
-        if !isTranslucent { return standard }
+        if !isTranslucent || !_style.background.isClearAtScrollEdge { return standard }
         let transparent: UIToolbarAppearance = standard.copy()
         transparent.configureWithTransparentBackground()
         return transparent
@@ -244,7 +249,9 @@ import DeveloperToolsSupport
 
     // MARK: Layout
 
-    var _rowHeight: CGFloat { _isCompact && traitCollection.userInterfaceIdiom != .pad ? 32 : 44 }
+    private var _style: UITheme.Controls.Toolbar { traitCollection.theme._control(\.toolbar) }
+
+    var _rowHeight: CGFloat { _isCompact && traitCollection.userInterfaceIdiom != .pad ? _style.compactHeight : _style.height }
 
     open override func sizeThatFits(_ size: CGSize) -> CGSize { CGSize(width: size.width, height: _rowHeight) }
     open override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: _rowHeight) }
@@ -255,19 +262,20 @@ import DeveloperToolsSupport
         let top = barPosition == .top || barPosition == .topAttached
         _background.frame = CGRect(x: 0, y: top ? -_extendsDown : 0, width: bounds.width, height: bounds.height + _extendsDown)
         let safe = safeAreaInsets
-        let margin = _BarLayout.margin(width: bounds.width)
+        let style = _style.buttons, margin = _BarLayout.margin(width: bounds.width, style)
         let start = safe.left + margin, end = bounds.width - safe.right - margin
         let height = min(bounds.height, _rowHeight)
         // Widths of the items' visible content; flexible spaces share what's left.
         var widths: [CGFloat] = []
         var used: CGFloat = 0
-        var flexible = 0
+        var flexible = 0, gaps = 0
         var previousWasView = false
         for (v, item) in _views {
             if let v {
                 let w = _BarLayout.contentWidth(of: v, height: height)
                 widths.append(w)
-                used += w + (previousWasView ? _BarLayout.itemSpacing : 0)
+                used += w
+                if previousWasView { gaps += 1 }
                 previousWasView = true
             } else {
                 let w = item._isFixedSpace ? item.width : 0
@@ -277,12 +285,16 @@ import DeveloperToolsSupport
                 previousWasView = false
             }
         }
+        // Items that don't fit at the theme's spacing move closer, up to iOS's.
+        let room = gaps > 0 ? (end - start - used) / CGFloat(gaps) : style.spacing
+        let spacing = min(style.spacing, max(room, 16))
+        used += spacing * CGFloat(gaps)
         let extra = flexible > 0 ? max(0, (end - start - used) / CGFloat(flexible)) : 0
         var x = start
         previousWasView = false
         for (i, (v, item)) in _views.enumerated() {
             if let v {
-                if previousWasView { x += _BarLayout.itemSpacing }
+                if previousWasView { x += spacing }
                 x = _BarLayout.place(v, at: x, leftwards: false, y: 0, height: height)
                 previousWasView = true
             } else {
@@ -302,14 +314,18 @@ import DeveloperToolsSupport
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        // The items' proxies depend on what the toolbar is in.
-        if window != nil, _BarItemAppearance.isUsed { _rebuild() }
+        // The items' proxies and the theme depend on what the toolbar is in.
+        guard window != nil else { return }
+        if _builtTheme != traitCollection.theme { _appearanceChanged() } else if _BarItemAppearance.isUsed { _rebuild() }
     }
 
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         _applyAppearance(animated: false)
         _rebuild()
+        // Another theme has another height.
+        invalidateIntrinsicContentSize()
+        _controller?._barNeedsLayout()
     }
 
     open override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

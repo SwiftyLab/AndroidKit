@@ -15,6 +15,13 @@ import DeveloperToolsSupport
 
 // MARK: - UIListContentConfiguration
 
+/// Keeps a property out of its type's `==` and hash: what the app can't see doesn't tell two values apart.
+@propertyWrapper struct _NotCompared<Value>: Hashable {
+    var wrappedValue: Value
+    static func == (a: Self, b: Self) -> Bool { true }
+    func hash(into hasher: inout Hasher) {}
+}
+
 /// A list row's content: an image, a text and a secondary text with their styling, shown by
 /// `UIListContentView` (a cell's `contentConfiguration`, or `defaultContentConfiguration()`).
 public struct UIListContentConfiguration: Hashable, Equatable, UIContentConfiguration {
@@ -27,16 +34,75 @@ public struct UIListContentConfiguration: Hashable, Equatable, UIContentConfigur
     public var secondaryAttributedText: NSAttributedString?
     public var secondaryTextProperties = UIListContentConfiguration.TextProperties(font: .preferredFont(forTextStyle: .subheadline), color: .secondaryLabel)
     public var axesPreservingSuperviewLayoutMargins: UIAxis = .horizontal
-    public var directionalLayoutMargins = NSDirectionalEdgeInsets(top: 11, leading: 16, bottom: 11, trailing: 16)
+    public var directionalLayoutMargins = NSDirectionalEdgeInsets(top: 11, leading: 16, bottom: 11, trailing: 16) { didSet { _changed.insert(.margins) } }
     public var prefersSideBySideTextAndSecondaryText = false
-    public var imageToTextPadding: CGFloat = 16
+    public var imageToTextPadding: CGFloat = 16 { didSet { _changed.insert(.imagePadding) } }
     public var textToSecondaryTextHorizontalPadding: CGFloat = 8
-    public var textToSecondaryTextVerticalPadding: CGFloat = 3
+    public var textToSecondaryTextVerticalPadding: CGFloat = 3 { didSet { _changed.insert(.textSpacing) } }
     public var alpha: CGFloat = 1
 
     /// The style the configuration came from, which decides how `updated(for:)` changes it.
-    enum _Style: Hashable { case cell, sidebarCell, header, footer }
+    enum _Style: Hashable { case cell, sidebarCell, header, footer, plainHeader, groupedHeader, prominentHeader }
     var _style: _Style = .cell
+
+    /// What the app changed. In the rest, the view shows the theme's values in place of UIKit's, which these properties keep.
+    struct _Changes: OptionSet { let rawValue: UInt8; static let margins = _Changes(rawValue: 1), imagePadding = _Changes(rawValue: 2), textSpacing = _Changes(rawValue: 4) }
+    @_NotCompared private var _changed: _Changes = []
+
+    /// The state `updated(for:)` was last called with, as far as themes have colors for it.
+    enum _State { case normal, selected, dragged }
+    private var _state = _State.normal
+
+    /// With everything in it counting as UIKit's own.
+    private func _asDefault(_ style: _Style) -> UIListContentConfiguration {
+        var c = self
+        c._style = style
+        c._changed = []
+        c.textProperties._changed = []
+        c.secondaryTextProperties._changed = []
+        return c
+    }
+
+    /// The configuration as shown in a theme.
+    @MainActor func _themed(_ look: _ListLook) -> UIListContentConfiguration {
+        guard let content = look.style.content else { return self }
+        var c = self
+        func set(_ font: @autoclosure () -> UIFont?, _ color: UIColor?, on text: inout TextProperties) {
+            if !text._changed.contains(.font), let font = font() { text.font = font }
+            if !text._changed.contains(.color), let color { text.color = color }
+        }
+        let sidebar = _style == .sidebarCell ? look.style.sidebar : nil
+        switch _style {
+        case .cell, .sidebarCell:
+            if !_changed.contains(.margins) {
+                c.directionalLayoutMargins.top = content.verticalPadding
+                c.directionalLayoutMargins.bottom = content.verticalPadding
+            }
+            if !_changed.contains(.imagePadding) { c.imageToTextPadding = content.imageSpacing }
+            if !_changed.contains(.textSpacing) { c.textToSecondaryTextVerticalPadding = content.textSpacing }
+            let active = _state == .selected ? sidebar?.selectedContent ?? look.style.selection?.content
+                : look.content(isSelected: false, isDragged: _state == .dragged)
+            let color = active?.dynamic
+            if let color {
+                if look.isLabelColor(textProperties.color) { c.textProperties.color = color }
+                if look.isLabelColor(secondaryTextProperties.color) { c.secondaryTextProperties.color = color }
+            }
+            set(sidebar.map { _ListLook.font($0.title) }, color ?? sidebar?.content.dynamic, on: &c.textProperties)
+            set(prefersSideBySideTextAndSecondaryText && sidebar == nil ? content.valueText.font : nil, color, on: &c.secondaryTextProperties)
+            if c.imageProperties.tintColor == nil { c._icon = active ?? sidebar?.content ?? content.icon }
+        case .header, .plainHeader, .groupedHeader:
+            guard let header = look.style.header else { break }
+            set(_ListLook.font(header.title), (_style == .groupedHeader ? header.groupedColor : header.plainColor).dynamic, on: &c.textProperties)
+            if !textProperties._changed.contains(.transform) { c.textProperties.transform = .none }
+            if _style == .groupedHeader, !_changed.contains(.margins) { c.directionalLayoutMargins.bottom = header.bottomPadding }
+        case .footer, .prominentHeader:
+            break
+        }
+        return c
+    }
+
+    /// The theme's color for a template image, which a tint of the app's on anything it's in wins over.
+    private(set) var _icon: UITheme.StyleColor?
 
     init() {}
 
@@ -50,58 +116,55 @@ public struct UIListContentConfiguration: Hashable, Equatable, UIContentConfigur
         var c = UIListContentConfiguration()
         c.prefersSideBySideTextAndSecondaryText = true
         c.secondaryTextProperties = TextProperties(font: .preferredFont(forTextStyle: .body), color: .secondaryLabel)
-        return c
+        return c._asDefault(.cell)
     }
 
     /// Sidebar rows: shorter than table rows, with the image in the tint color; selected rows (on the
     /// tint-colored background) turn their text and image white.
     public static func sidebarCell() -> UIListContentConfiguration {
         var c = cell()
-        c._style = .sidebarCell
         c.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
         c.imageToTextPadding = 12
         c.imageProperties.reservedLayoutSize = CGSize(width: 28, height: 0)
         c.secondaryTextProperties = TextProperties(font: .preferredFont(forTextStyle: .footnote), color: .secondaryLabel)
-        return c
+        return c._asDefault(.sidebarCell)
     }
     public static func sidebarSubtitleCell() -> UIListContentConfiguration { sidebarCell() }
     public static func accompaniedSidebarCell() -> UIListContentConfiguration { sidebarCell() }
     public static func accompaniedSidebarSubtitleCell() -> UIListContentConfiguration { sidebarCell() }
 
-    private static func headerFooter(font: UIFont, color: UIColor, margins: NSDirectionalEdgeInsets) -> UIListContentConfiguration {
+    private static func headerFooter(_ style: _Style, font: UIFont, color: UIColor, margins: NSDirectionalEdgeInsets) -> UIListContentConfiguration {
         var c = UIListContentConfiguration()
         c.textProperties = TextProperties(font: font, color: color)
         c.secondaryTextProperties = TextProperties(font: .preferredFont(forTextStyle: .footnote), color: .secondaryLabel)
         c.directionalLayoutMargins = margins
-        return c
+        return c._asDefault(style)
     }
 
     public static func plainHeader() -> UIListContentConfiguration {
-        headerFooter(font: .systemFont(ofSize: 15, weight: .semibold), color: .label, margins: NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+        headerFooter(.plainHeader, font: .systemFont(ofSize: 15, weight: .semibold), color: .label, margins: NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
     }
 
     public static func plainFooter() -> UIListContentConfiguration {
-        headerFooter(font: .preferredFont(forTextStyle: .footnote), color: .secondaryLabel, margins: NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+        headerFooter(.footer, font: .preferredFont(forTextStyle: .footnote), color: .secondaryLabel, margins: NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
     }
 
     public static func groupedHeader() -> UIListContentConfiguration {
-        var c = headerFooter(font: .preferredFont(forTextStyle: .footnote), color: .secondaryLabel,
+        var c = headerFooter(.groupedHeader, font: .preferredFont(forTextStyle: .footnote), color: .secondaryLabel,
                              margins: NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 6, trailing: 16))
         c.textProperties.transform = .uppercase
-        return c
+        return c._asDefault(.groupedHeader)
     }
 
     public static func groupedFooter() -> UIListContentConfiguration {
-        headerFooter(font: .preferredFont(forTextStyle: .footnote), color: .secondaryLabel, margins: NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 16, trailing: 16))
+        headerFooter(.footer, font: .preferredFont(forTextStyle: .footnote), color: .secondaryLabel, margins: NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 16, trailing: 16))
     }
 
     public static func header() -> UIListContentConfiguration { plainHeader() }
     public static func footer() -> UIListContentConfiguration { plainFooter() }
     public static func sidebarHeader() -> UIListContentConfiguration {
-        var c = headerFooter(font: .systemFont(ofSize: 15, weight: .semibold), color: .secondaryLabel,
-                             margins: NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 6, trailing: 16))
-        c._style = .header
-        return c
+        headerFooter(.header, font: .systemFont(ofSize: 15, weight: .semibold), color: .secondaryLabel,
+                     margins: NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 6, trailing: 16))
     }
 
     /// The default content for a list cell, header or footer in a list of `appearance`.
@@ -118,19 +181,27 @@ public struct UIListContentConfiguration: Hashable, Equatable, UIContentConfigur
     }
 
     public static func prominentInsetGroupedHeader() -> UIListContentConfiguration {
-        headerFooter(font: .systemFont(ofSize: 20, weight: .bold), color: .label, margins: NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 8, trailing: 16))
+        headerFooter(.prominentHeader, font: .systemFont(ofSize: 20, weight: .bold), color: .label, margins: NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 8, trailing: 16))
     }
 
     public static func extraProminentInsetGroupedHeader() -> UIListContentConfiguration {
-        headerFooter(font: .systemFont(ofSize: 28, weight: .bold), color: .label, margins: NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 8, trailing: 16))
+        headerFooter(.prominentHeader, font: .systemFont(ofSize: 28, weight: .bold), color: .label, margins: NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 8, trailing: 16))
     }
 
     // MARK: UIContentConfiguration
 
     @MainActor public func makeContentView() -> any UIView & UIContentView { UIListContentView(configuration: self) }
 
-    /// Selected and highlighted sidebar rows sit on the tint color, so their text and image turn white.
+    /// Selected and highlighted sidebar rows sit on the tint color, so their text and image turn white. In themes with
+    /// colors of their own for selected rows, the view shows those.
     public func updated(for state: any UIConfigurationState) -> UIListContentConfiguration {
+        if let cell = state as? UICellConfigurationState {
+            if _ListLook.of(cell.traitCollection.theme).style.selection != nil {
+                var c = self
+                c._state = cell.isReordering ? .dragged : cell.isSelected ? .selected : .normal
+                return c
+            }
+        }
         guard _style == .sidebarCell, let cell = state as? UICellConfigurationState,
               cell.isSelected || cell.isHighlighted, !cell.isEditing else { return self }
         var c = self
@@ -226,18 +297,22 @@ extension UIListContentConfiguration {
     }
 
     public struct TextProperties: Hashable, Equatable {
-        public var font: UIFont = .preferredFont(forTextStyle: .body)
-        public var color: UIColor = .label
+        public var font: UIFont = .preferredFont(forTextStyle: .body) { didSet { _changed.insert(.font) } }
+        public var color: UIColor = .label { didSet { _changed.insert(.color) } }
         public var numberOfLines = 0
         public var lineBreakMode: NSLineBreakMode = .byTruncatingTail
         public var alignment: UIListContentConfiguration.TextProperties.TextAlignment = .natural
-        public var transform: UIListContentConfiguration.TextProperties.TextTransform = .none
+        public var transform: UIListContentConfiguration.TextProperties.TextTransform = .none { didSet { _changed.insert(.transform) } }
         public var adjustsFontSizeToFitWidth = false
         public var minimumScaleFactor: CGFloat = 0
         public var allowsDefaultTighteningForTruncation = true
         public var adjustsFontForContentSizeCategory = true
         public var showsExpansionTextWhenTruncated = false
         public var colorTransformer: UIConfigurationColorTransformer?
+
+        struct _Changes: OptionSet { let rawValue: UInt8; static let font = _Changes(rawValue: 1), color = _Changes(rawValue: 2), transform = _Changes(rawValue: 4) }
+        /// What the app changed, as in the configuration.
+        @_NotCompared var _changed: _Changes = []
 
         init() {}
 
@@ -301,6 +376,9 @@ extension UIListContentConfiguration {
 /// secondary text, or beside it (`prefersSideBySideTextAndSecondaryText`, the value cell).
 @MainActor open class UIListContentView: UIView, UIContentView {
     private var _configuration = UIListContentConfiguration()
+    /// The configuration with the theme's values.
+    private var _shown = UIListContentConfiguration()
+    private var _look: _ListLook?
     private let _imageView = UIImageView()
     private let _textLabel = UILabel()
     private let _secondaryLabel = UILabel()
@@ -340,8 +418,10 @@ extension UIListContentConfiguration {
 
     @MainActor public func supports(_ configuration: any UIContentConfiguration) -> Bool { configuration is UIListContentConfiguration }
 
-    private func _apply(_ config: UIListContentConfiguration) {
-        _configuration = config
+    private func _apply(_ configuration: UIListContentConfiguration) {
+        _configuration = configuration
+        let look = _ListLook.of(self), config = configuration._themed(look)
+        (_look, _shown) = (look, config)
         config.textProperties._apply(to: _textLabel)
         if let attributed = config.attributedText { _textLabel.attributedText = attributed } else { _textLabel.text = config.text.map(config.textProperties._transformed) }
         config.secondaryTextProperties._apply(to: _secondaryLabel)
@@ -353,15 +433,43 @@ extension UIListContentConfiguration {
         if config.prefersSideBySideTextAndSecondaryText { _secondaryLabel.textAlignment = .right }
         _imageView.image = config.image
         _imageView.tintColor = config.imageProperties.tintColor.map { config.imageProperties.resolvedTintColor(for: $0) }
-            ?? config.imageProperties.tintColorTransformer.map { $0(tintColor ?? .systemBlue) }
+            ?? config._icon.flatMap { _undimmedTintColor === UIColor.tintColor && $0 != .tint ? $0.dynamic : nil }.map { config.imageProperties.resolvedTintColor(for: $0) }
+            ?? config.imageProperties.tintColorTransformer.map { $0(tintColor ?? .tintColor) }
         _imageView.layer.borderWidth = config.imageProperties.strokeWidth
         _imageView.layer.borderColor = config.imageProperties.strokeWidth > 0
-            ? config.imageProperties.resolvedStrokeColor(for: tintColor ?? .systemBlue).resolvedColor(with: traitCollection).cgColor : nil
+            ? config.imageProperties.resolvedStrokeColor(for: tintColor ?? .tintColor).resolvedColor(with: traitCollection).cgColor : nil
         _imageView.layer.cornerRadius = config.imageProperties.cornerRadius
         _imageView.clipsToBounds = config.imageProperties.cornerRadius > 0
         _imageView.contentMode = .scaleAspectFit
         alpha = config.alpha
         setNeedsLayout()
+    }
+
+    private func _themeMayHaveChanged() {
+        guard _ListLook.of(self) !== _look else { return }
+        _apply(_configuration)
+        invalidateIntrinsicContentSize()
+    }
+
+    open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _themeMayHaveChanged()
+    }
+
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { _themeMayHaveChanged() }
+    }
+
+    open override func tintColorDidChange() {
+        super.tintColorDidChange()
+        if _shown._icon != nil { _apply(_configuration) }
+    }
+
+    /// How many lines of text are one below the other, up to three.
+    func _lineCount(width: CGFloat) -> Int {
+        guard _look?.style.content != nil, _hasText, _hasSecondary, !_shown.prefersSideBySideTextAndSecondaryText else { return 1 }
+        return _frames(width: width).secondary.height > 1.5 * _secondaryLabel.font.lineHeight ? 3 : 2
     }
 
     private var _hasText: Bool { config(_textLabel) }
@@ -379,7 +487,7 @@ extension UIListContentConfiguration {
 
     /// Frames for the image and both labels in a view `width` wide; the height is what they need.
     private func _frames(width: CGFloat) -> (image: CGRect, text: CGRect, secondary: CGRect, height: CGFloat) {
-        let c = _configuration
+        let c = _shown
         let m = c.directionalLayoutMargins
         let leftToRight = effectiveUserInterfaceLayoutDirection == .leftToRight
         var x = m.leading
@@ -429,7 +537,7 @@ extension UIListContentConfiguration {
     /// Where the text starts, for list cells' separators.
     func _textMinX() -> CGFloat {
         let f = _frames(width: bounds.width)
-        return f.text == .zero ? _configuration.directionalLayoutMargins.leading : f.text.minX
+        return f.text == .zero ? _shown.directionalLayoutMargins.leading : f.text.minX
     }
 
     open override func sizeThatFits(_ size: CGSize) -> CGSize {

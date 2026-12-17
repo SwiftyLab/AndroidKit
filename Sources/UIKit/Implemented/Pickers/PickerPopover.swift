@@ -38,11 +38,8 @@ final class _PickerPopover: UIView {
         popover.layoutIfNeeded()
         current = popover
         popover.card.alpha = 0
-        popover.card.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut], animations: {
-            popover.card.alpha = 1
-            popover.card.transform = .identity
-        })
+        popover.card.transform = popover.cardTransform(entering: true)
+        popover.motion.animate(entering: true, movement: { popover.card.transform = .identity }, fade: { popover.card.alpha = 1 })
         UIAccessibility.post(notification: .screenChanged, argument: content)
         return popover
     }
@@ -54,20 +51,27 @@ final class _PickerPopover: UIView {
         _onDismiss = onDismiss
         super.init(frame: .zero)
         isOpaque = false
-        backgroundColor = UIColor(white: 0, alpha: 0.08)
         accessibilityViewIsModal = true
-        card.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.17, alpha: 1) : .systemBackground }
-        card.layer.cornerRadius = 13
-        card.layer.shadowColor = UIColor.black.cgColor
-        card.layer.shadowOpacity = 0.18
-        card.layer.shadowRadius = 24
-        card.layer.shadowOffset = CGSize(width: 0, height: 8)
+        applyTheme()
         content.frame = CGRect(origin: .zero, size: size)
         card.addSubview(content)
         addSubview(card)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    private func applyTheme() {
+        let theme = traitCollection.theme, style = theme._control(\.compactDatePicker)
+        backgroundColor = style.backdrop.dynamic
+        card.backgroundColor = style.cardBackground.dynamic
+        card.layer.cornerRadius = theme.shapes.radius(style.cardCorner, for: contentSize)
+        style.cardShadow.apply(to: card.layer)
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.theme != traitCollection.theme { applyTheme() }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -103,13 +107,21 @@ final class _PickerPopover: UIView {
         return true
     }
 
+    private var motion: UITheme.Motion.Popup { traitCollection.theme._motion(\.picker) }
+
+    private func cardTransform(entering: Bool) -> CGAffineTransform {
+        guard !traitCollection.theme._reducesMotion else { return .identity }
+        return motion.transform(entering: entering, frame: card.frame, source: _source.map { convert($0.bounds, from: $0) })
+    }
+
     func dismiss(animated: Bool) {
         guard !isDismissed else { return }
         isDismissed = true
         if Self.current === self { Self.current = nil }
         _onDismiss()
         if animated, window != nil {
-            UIView.animate(withDuration: 0.15, animations: { self.alpha = 0 }, completion: { _ in self.removeFromSuperview() })
+            motion.animate(entering: false, movement: { self.card.transform = self.cardTransform(entering: false) }, fade: { self.alpha = 0 },
+                           completion: { self.removeFromSuperview() })
         } else {
             removeFromSuperview()
         }

@@ -43,6 +43,21 @@ import UIKitFoundationShims
         }
     }
 
+    /// Material's back arrow (its `arrow_back` icon), 24 by 24 points.
+    static var backArrow: UIImage {
+        cached("arrow", size: CGSize(width: 24, height: 24)) { ctx in
+            fill(ctx) { p in
+                p.move(to: pt(20, 11))
+                for point in [pt(7.83, 11), pt(13.42, 5.41), pt(12, 4), pt(4, 12), pt(12, 20), pt(13.41, 18.59), pt(7.83, 13), pt(20, 13)] {
+                    p.addLine(to: point)
+                }
+                p.closeSubpath()
+            }
+        }
+    }
+
+    static func backIndicator(_ style: UITheme.Controls.NavigationBar.BackIndicator) -> UIImage { style == .arrow ? backArrow : backChevron }
+
     /// The search field's magnifying glass, 16 by 16 points.
     static var magnifier: UIImage {
         cached("magnifier", size: CGSize(width: 16, height: 16)) { ctx in

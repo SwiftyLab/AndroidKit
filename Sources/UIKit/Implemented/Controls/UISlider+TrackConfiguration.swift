@@ -78,8 +78,6 @@ extension UISlider.TrackConfiguration {
 final class _UISliderTickView: UIImageView {}
 
 extension UISlider {
-    static let _tickDiameter: CGFloat = 4
-
     func _trackConfigurationChanged() {
         if trackConfiguration != nil {
             let constrained = _constrainedByTrackConfiguration(value)
@@ -114,22 +112,23 @@ extension UISlider {
         return config.ticks.first { abs($0.position - f) < 0.0005 }
     }
 
-    /// With a configuration: the fill runs between the neutral value and the thumb, and the ticks sit on
-    /// the track below the thumb.
-    func _layoutTrackConfiguration(track: CGRect, thumb: CGRect, minimumTrack: UIView, maximumTrack: UIView, thumbView: UIView) {
+    /// With a configuration: the fill runs between the neutral value and the thumb (where `fills`: otherwise it's already
+    /// laid out), and the ticks sit on the track below the thumb.
+    func _layoutTrackConfiguration(track: CGRect, thumb: CGRect, minimumTrack: UIView, maximumTrack: UIView, thumbView: UIView, hasGap: Bool, fills: Bool) {
         let existing = subviews.compactMap { $0 as? _UISliderTickView }
         guard let config = trackConfiguration else {
             for t in existing { t.removeFromSuperview() }
             return
         }
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let traits = traitCollection, style = traits.theme._control(\.slider), state = _styleState
         func x(_ f: Float) -> CGFloat {
             let inset = thumbView.isHidden ? 0 : thumb.width / 2
             let usable = max(0, track.width - 2 * inset)
             let along = inset + CGFloat(f) * usable
             return rtl ? track.maxX - along : track.minX + along
         }
-        if currentMinimumTrackImage == nil && currentMaximumTrackImage == nil {
+        if fills {
             let neutral = x(config.neutralValue)
             let at = thumbView.isHidden ? x(_fraction(of: value)) : thumb.midX
             maximumTrack.frame = track
@@ -144,11 +143,18 @@ extension UISlider {
             views.append(v)
         }
         while views.count > config.ticks.count { views.removeLast().removeFromSuperview() }
-        let traits = traitCollection
         let filledRange = minimumTrack.frame
         for (tick, v) in zip(config.ticks, views) {
-            let cx = x(tick.position)
-            let filled = cx >= filledRange.minX && cx <= filledRange.maxX && filledRange.width > 0
+            var cx = x(tick.position)
+            let filled = !minimumTrack.isHidden && cx >= filledRange.minX && cx <= filledRange.maxX && filledRange.width > 0
+            v.isHidden = false
+            if hasGap {
+                // Within the track's round ends, and not in the gaps at the thumb and the neutral value.
+                cx = _clamp(cx, track.minX + track.height / 2, track.maxX - track.height / 2)
+                let reach = thumb.width / 2 + style.thumbGap + style.tickSize / 2, along = CGFloat(config.neutralValue) * track.width
+                v.isHidden = !thumbView.isHidden && (abs(cx - thumb.midX) <= reach
+                    || along > 0 && abs(cx - (rtl ? track.maxX - along : track.minX + along)) <= reach)
+            }
             if let image = tick.image {
                 v.image = image.renderingMode == .alwaysOriginal ? image : image.withRenderingMode(.alwaysTemplate)
                 v.backgroundColor = nil
@@ -156,9 +162,9 @@ extension UISlider {
                 v.tintColor = UIColor.secondaryLabel.resolvedColor(with: traits)
                 v.frame = CGRect(x: cx - 5, y: track.midY - 5, width: 10, height: 10)
             } else {
-                let d = UISlider._tickDiameter
+                let d = style.tickSize
                 v.image = nil
-                v.backgroundColor = (filled ? UIColor.white.withAlphaComponent(0.8) : UIColor.secondaryLabel).resolvedColor(with: traits)
+                v.backgroundColor = (filled ? style.minimumTick : style.maximumTick).resolved(state, with: traits)
                 v.layer.cornerRadius = d / 2
                 v.frame = CGRect(x: cx - d / 2, y: track.midY - d / 2, width: d, height: d)
             }

@@ -13,7 +13,8 @@ extension JNIServices: SystemServicesProviding {}
 /// - the requested orientation through `Activity.setRequestedOrientation`;
 /// - URLs and the app's settings page through `startActivity`, and `PackageManager.resolveActivity`;
 /// - the launching intent (`getIntent()`), and dynamic launcher shortcuts through `ShortcutManager`;
-/// - night mode and the layout direction from the activity's `Configuration`.
+/// - night mode and the layout direction from the activity's `Configuration`;
+/// - the device's colors from the `android.R.color.system_*` resources.
 final class JNISystem: SystemService {
     private let context: ActivityContext
     /// The last intent `takeLaunchIntent` returned (a global reference), so the same one isn't returned again.
@@ -73,6 +74,28 @@ final class JNISystem: SystemService {
             let direction = jni.call(configuration, .configuration, "getLayoutDirection", "()I", returning: .int)?.i ?? 0
             // Configuration.UI_MODE_NIGHT_MASK 0x30, UI_MODE_NIGHT_YES 0x20; View.LAYOUT_DIRECTION_RTL 1.
             return SystemAppearance(isDark: uiMode & 0x30 == 0x20, isRightToLeft: direction == 1)
+        }
+    }
+
+    // MARK: Colors
+
+    /// The resource IDs of `android.R.color`'s fields, which don't change while the process runs; 0 for a missing one.
+    nonisolated(unsafe) private static var colorIDs: [String: Int32] = [:]
+
+    /// From the activity's resources, which Android replaces when the colors change.
+    func deviceColors() -> DeviceColors? {
+        let apiLevel = Int(context.sdkLevel)
+        guard apiLevel >= 31, let jni = JNI.current() else { return nil }
+        return jni.withLocalFrame {
+            guard let resources = jni.call(context.activity, .context, "getResources", "()Landroid/content/res/Resources;", returning: .object)?.l
+            else { return nil }
+            return DeviceColorRoles.colors(apiLevel: apiLevel) { name in
+                let id = Self.colorIDs[name] ?? jni.staticIntField(.color, name) ?? 0
+                Self.colorIDs[name] = id
+                guard id != 0, let color = jni.call(resources, .resources, "getColor", "(ILandroid/content/res/Resources$Theme;)I",
+                                                    [jvalue(int: id), jvalue(object: nil)], returning: .int)?.i else { return nil }
+                return UInt32(bitPattern: color)
+            }
         }
     }
 
@@ -308,6 +331,7 @@ final class JNISystem: SystemService {
 
 extension JavaClass {
     nonisolated(unsafe) static let build = JavaClass("android/os/Build")
+    nonisolated(unsafe) static let color = JavaClass("android/R$color")
     nonisolated(unsafe) static let settingsSystem = JavaClass("android/provider/Settings$System")
     nonisolated(unsafe) static let intent = JavaClass("android/content/Intent")
     nonisolated(unsafe) static let intentFilter = JavaClass("android/content/IntentFilter")

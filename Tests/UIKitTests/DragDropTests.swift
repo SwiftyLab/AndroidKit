@@ -627,12 +627,10 @@ extension SharedStateTests {
         #expect(!progress.isRunning && !progress.isProgressVisible)
         progress.resumeTimer()
         #expect(progress.isRunning && progress.isProgressVisible)
-        try await Task.sleep(for: .milliseconds(260))
+        // It moves to page 1, where the timer stops, as the delegate refuses page 2.
+        for _ in 0..<500 where progress.isRunning { try await Task.sleep(for: .milliseconds(10)) }
         #expect(pages.currentPage == 1)
         #expect(changes == 1)
-        try await Task.sleep(for: .milliseconds(300))
-        // The delegate refused page 2: the timer stops on page 1.
-        #expect(pages.currentPage == 1)
         #expect(!progress.isRunning)
         progress.setDuration(2, forPage: 1)
         #expect(progress.duration(forPage: 1) == 2 && progress.duration(forPage: 0) == 0.15)

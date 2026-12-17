@@ -764,7 +764,9 @@ enum _TextEditing {
     /// Set while `endEditing(true)` resigns a text control, so its delegate can't refuse.
     nonisolated(unsafe) static var forcingEnd = false
     /// Unselected text around a selection is drawn with this behind the selected part.
-    @MainActor static func selectionColor(_ tint: UIColor) -> UIColor { tint.withAlphaComponent(0.25) }
+    @MainActor static func selectionColor(_ tint: UIColor, traits: UITraitCollection) -> UIColor {
+        tint.withAlphaComponent(traits.theme._control(\.textSelectionOpacity))
+    }
 }
 
 extension UIView {

@@ -240,6 +240,11 @@ import DeveloperToolsSupport
         _band.isHidden = _wheels.isEmpty
     }
 
+    open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if let previous = previousTraitCollection?.theme, previous._control(\.picker) != traitCollection.theme._control(\.picker) { _refreshVisibleRows() }
+    }
+
     open override func layoutSubviews() {
         super.layoutSubviews()
         _reloadIfNeeded()
@@ -260,8 +265,18 @@ final class _PickerSelectionBand: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isOpaque = false
-        layer.cornerRadius = 8
-        backgroundColor = .tertiarySystemFill
+        backgroundColor = UIColor(dynamicProvider: { $0.theme._control(\.picker).band.resolved(with: $0) })
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let theme = traitCollection.theme
+        layer.cornerRadius = theme.shapes.radius(theme._control(\.picker).bandCorner, for: bounds.size)
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        setNeedsLayout()
     }
 
     required init?(coder: NSCoder) { super.init(coder: coder) }
@@ -269,11 +284,13 @@ final class _PickerSelectionBand: UIView {
 
 /// A title row: a centred label.
 final class _PickerRowLabel: UILabel {
+    static let themeColor = UIColor(dynamicProvider: { $0.theme._control(\.picker).content.resolved(with: $0) })
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         textAlignment = .center
-        font = .systemFont(ofSize: 22)
-        textColor = .label
+        font = UITheme.current._control(\.picker).title._font
+        textColor = Self.themeColor
         lineBreakMode = .byTruncatingTail
         isUserInteractionEnabled = false
     }
@@ -416,13 +433,13 @@ final class _PickerWheel: UIScrollView, UIScrollViewDelegate {
         let label = _reusableLabels.popLast() ?? _PickerRowLabel()
         if let d = p.delegate, let attributed = d.pickerView(p, attributedTitleForRow: row, forComponent: component) {
             // Attributed titles keep their own attributes; the label supplies what they lack.
-            label.font = .systemFont(ofSize: 22)
-            label.textColor = .label
+            label.font = traitCollection.theme._control(\.picker).title._font
+            label.textColor = _PickerRowLabel.themeColor
             label.attributedText = attributed
         } else {
             label.attributedText = nil
-            label.font = .systemFont(ofSize: 22)
-            label.textColor = .label
+            label.font = traitCollection.theme._control(\.picker).title._font
+            label.textColor = _PickerRowLabel.themeColor
             label.text = p.delegate?.pickerView(p, titleForRow: row, forComponent: component) ?? "?"
         }
         return label

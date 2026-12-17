@@ -93,7 +93,7 @@ import DeveloperToolsSupport
     /// The operation and animation of the latest change, for the transition that catches up with it.
     private var _nextOperation: UINavigationController.Operation = .push
     private var _nextAnimated = false
-    private var _transitioning = false
+    private(set) var _transitioning = false
     /// The stack as it was before the changes the next transition shows, so a cancelled interactive
     /// transition can put all of it back (a pop to root takes several controllers off at once).
     private var _stackBeforeChange: [UIViewController]?
@@ -377,15 +377,64 @@ import DeveloperToolsSupport
             self._transitioning = false
             self._catchUp()
         }) { return }
+        let motion = traitCollection.theme._motion(\.navigation)
+        if motion.style == .shift { return _shift(from: fromView, to: toView, push: push, motion, finish: finish) }
         UIView.performWithoutAnimation {
             toView.transform = CGAffineTransform(translationX: push ? width : -width / 3, y: 0)
         }
-        UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseInOut], animations: {
+        UIView._animate(motion.movement, options: .curveEaseInOut, animations: {
             toView.transform = .identity
             fromView.transform = CGAffineTransform(translationX: push ? -width / 3 : width, y: 0)
             self._navigationBar._updateTransition(progress: 1)
             self._layoutBars()
         }, completion: { _ in finish() })
+    }
+
+    /// Android's push and pop: both screens move a little the same way, and the upper one fades.
+    private func _shift(from fromView: UIView, to toView: UIView, push: Bool, _ motion: UITheme.Motion.Navigation, finish: @escaping () -> Void) {
+        let distance = motion.distance * (push ? 1 : -1) * (_isMirrored ? -1 : 1)
+        let upper = push ? toView : fromView, lower = push ? fromView : toView, alpha = upper.alpha
+        // The sides they move away from are filled with their backgrounds, where Android extends what's at their edges.
+        func strip(_ page: UIView, dx: CGFloat) -> UIView {
+            let strip = UIView()
+            strip.backgroundColor = page.backgroundColor ?? .systemBackground
+            strip.isUserInteractionEnabled = false
+            strip.bounds = CGRect(x: 0, y: 0, width: abs(distance), height: page.bounds.height)
+            strip.center = CGPoint(x: page.center.x + dx, y: page.center.y)
+            view.insertSubview(strip, belowSubview: page)
+            return strip
+        }
+        var toStrip = UIView(), fromStrip = UIView()
+        UIView.performWithoutAnimation {
+            let side: CGFloat = _isMirrored ? -1 : 1
+            let upperStrip = strip(upper, dx: -side * (upper.bounds.width + motion.distance) / 2)
+            let lowerStrip = strip(lower, dx: side * (lower.bounds.width + motion.distance) / 2)
+            (toStrip, fromStrip) = push ? (upperStrip, lowerStrip) : (lowerStrip, upperStrip)
+            for v in [toView, toStrip] {
+                v.transform = CGAffineTransform(translationX: distance, y: 0)
+                if push { v.alpha = 0 }
+            }
+        }
+        UIView._animate([(motion.movement, {
+            for v in [toView, toStrip] { v.transform = .identity }
+            for v in [fromView, fromStrip] { v.transform = CGAffineTransform(translationX: -distance, y: 0) }
+            self._navigationBar._updateTransition(progress: 1)
+            self._layoutBars()
+        }), (push ? motion.fadeIn : motion.fadeOut, {
+            upper.alpha = push ? alpha : 0
+            (push ? toStrip : fromStrip).alpha = push ? 1 : 0
+        })], completion: {
+            toStrip.removeFromSuperview()
+            fromStrip.removeFromSuperview()
+            UIView.performWithoutAnimation { upper.alpha = alpha }
+            finish()
+        })
+    }
+
+    /// Whether screens come from the left, and the swipe back is from the right edge: in right-to-left layouts of themes
+    /// that move both screens. iOS's slide is the same in both directions.
+    var _isMirrored: Bool {
+        traitCollection.theme._motion(\.navigation).style == .shift && viewIfLoaded?.effectiveUserInterfaceLayoutDirection == .rightToLeft
     }
 
     /// The navigation items the bar shows with `vc` on top.
@@ -428,6 +477,8 @@ import DeveloperToolsSupport
         var fromItems: [UINavigationItem]
         var fromGeometry: UINavigationBar._Geometry
         var toGeometry: UINavigationBar._Geometry
+        /// 1 for a swipe to the right, -1 for one to the left.
+        var direction: CGFloat
     }
 
     private var _interactiveSerial = 0
@@ -439,7 +490,8 @@ import DeveloperToolsSupport
 
     func _interactivePopChanged(_ recognizer: _InteractivePopGestureRecognizer) {
         let width = max(1, view.bounds.width)
-        let tx = recognizer.translation(in: view).x
+        let direction: CGFloat = _isMirrored ? -1 : 1
+        let tx = recognizer.translation(in: view).x * direction
         let progress = min(1, max(0, tx / width))
         switch recognizer.state {
         case .began:
@@ -455,9 +507,14 @@ import DeveloperToolsSupport
         case .changed:
             _setInteractiveProgress(progress)
         case .ended:
-            let v = recognizer.velocity(in: view).x
+            let v = recognizer.velocity(in: view).x * direction
             let finish = v > 300 || (progress > 0.5 && v > -300)
-            if finish { _finishInteractivePop(from: progress, velocity: v) } else { _cancelInteractivePop(animated: true) }
+            if finish {
+                _InteractivePopGestureRecognizer.lastPop = (CACurrentMediaTime(), view.window)
+                _finishInteractivePop(from: progress, velocity: v)
+            } else {
+                _cancelInteractivePop(animated: true)
+            }
         case .cancelled, .failed:
             _cancelInteractivePop(animated: true)
         default:
@@ -483,13 +540,14 @@ import DeveloperToolsSupport
         }
         let toGeometry = _barGeometry(for: to)
         _interactiveSerial += 1
-        _interactive = _InteractivePop(serial: _interactiveSerial, from: from, to: to, fromItems: fromItems, fromGeometry: fromGeometry, toGeometry: toGeometry)
+        _interactive = _InteractivePop(serial: _interactiveSerial, from: from, to: to, fromItems: fromItems, fromGeometry: fromGeometry, toGeometry: toGeometry,
+                                       direction: _isMirrored ? -1 : 1)
         _addTransitionShadow(to: from.view)
     }
 
     private func _setInteractiveProgress(_ p: CGFloat) {
         guard let t = _interactive else { return }
-        let width = view.bounds.width
+        let width = view.bounds.width * t.direction
         UIView.performWithoutAnimation {
             t.from.view.transform = CGAffineTransform(translationX: width * p, y: 0)
             t.to.view.transform = CGAffineTransform(translationX: -width / 3 * (1 - p), y: 0)
@@ -509,7 +567,7 @@ import DeveloperToolsSupport
         t.from.willMove(toParent: nil)
         _displayed = t.to
         UIView.animate(withDuration: remaining, delay: 0, options: [.curveEaseOut], animations: {
-            t.from.view.transform = CGAffineTransform(translationX: width, y: 0)
+            t.from.view.transform = CGAffineTransform(translationX: width * t.direction, y: 0)
             t.to.view.transform = .identity
             self._navigationBar._updateTransition(progress: 1)
             self._applyBarGeometry(t.toGeometry)
@@ -561,18 +619,18 @@ import DeveloperToolsSupport
         guard animated else { restore(); return }
         UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut], animations: {
             t.from.view.transform = .identity
-            t.to.view.transform = CGAffineTransform(translationX: -self.view.bounds.width / 3, y: 0)
+            t.to.view.transform = CGAffineTransform(translationX: -self.view.bounds.width * t.direction / 3, y: 0)
             self._navigationBar._updateTransition(progress: 0)
             self._applyBarGeometry(t.fromGeometry)
         }, completion: { _ in restore() })
     }
 
-    /// The soft shadow on the left edge of the view sliding over the one below, as on iOS.
+    /// The soft shadow on the leading edge of the view sliding over the one below, as on iOS.
     private func _addTransitionShadow(to view: UIView) {
         view.layer.shadowColor = UIColor.black.cgColor
         view.layer.shadowOpacity = 0.15
         view.layer.shadowRadius = 8
-        view.layer.shadowOffset = CGSize(width: -3, height: 0)
+        view.layer.shadowOffset = CGSize(width: _isMirrored ? 3 : -3, height: 0)
     }
 
     private func _removeTransitionShadow(from view: UIView) {
@@ -802,7 +860,7 @@ import DeveloperToolsSupport
         g.extendsUp = view.safeAreaInsets.top
         if let search = _activeSearch, search._navigationItem === item, search.hidesNavigationBarDuringPresentation {
             g.rowHidden = true
-            g.searchFull = UINavigationBar._searchHeight
+            g.searchFull = _navigationBar._searchHeight
             g.search = g.searchFull
             g.row = _navigationBar._rowHeight
             return g
@@ -810,7 +868,7 @@ import DeveloperToolsSupport
         g.prompt = item.prompt != nil ? UINavigationBar._promptHeight : 0
         g.row = _navigationBar._rowHeight
         g.largeFull = _navigationBar._largeTitleAreaHeight(for: item, below: Array(items.dropLast()))
-        g.searchFull = item.searchController != nil ? UINavigationBar._searchHeight : 0
+        g.searchFull = item.searchController != nil ? _navigationBar._searchHeight : 0
         let hidesSearch = item.hidesSearchBarWhenScrolling && _activeSearch?._navigationItem !== item
         // How far the content has scrolled from its rest (negative when pulled down); collapsing only
         // follows content that runs under the bar.
@@ -1027,7 +1085,20 @@ final class _InteractivePopGestureRecognizer: UIPanGestureRecognizer {
     /// How far from the edge a swipe may start. Wider than iOS's, since Android's back gesture takes the
     /// outermost part of the edge when gesture navigation is on.
     static let edgeWidth: CGFloat = 44
-    private var startX: CGFloat = 0
+    /// Whether it starts at the right edge and goes left.
+    private var isMirrored = false
+
+    /// When a swipe last popped, and in which window, until the next touch.
+    static var lastPop: (time: CFTimeInterval, window: UIWindow?)?
+
+    /// Whether the system's back is the same swipe that just popped here. When the system is slow to claim a swipe from the
+    /// edge, the app sees the finger lift first, and back still follows.
+    static func takesBack(in window: UIWindow?) -> Bool {
+        defer { lastPop = nil }
+        guard let lastPop, let window else { return false }
+        // Only gesture navigation does this; Android's bar with buttons is 48 points high.
+        return lastPop.window === window && window.safeAreaInsets.bottom < 40 && CACurrentMediaTime() - lastPop.time < 3
+    }
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -1041,26 +1112,27 @@ final class _InteractivePopGestureRecognizer: UIPanGestureRecognizer {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesBegan(touches, with: event)
         guard state == .possible, let view, let touch = touches.first else { return }
-        startX = touch.location(in: view).x
-        let edge = view.safeAreaInsets.left + Self.edgeWidth
-        if startX > edge || !(_controller?._canBeginInteractivePop ?? false) { state = .failed }
+        isMirrored = _controller?._isMirrored ?? false
+        let x = touch.location(in: view).x
+        let distance = isMirrored ? view.bounds.maxX - view.safeAreaInsets.right - x : x - view.safeAreaInsets.left
+        if distance > Self.edgeWidth || !(_controller?._canBeginInteractivePop ?? false) { state = .failed }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesMoved(touches, with: event)
-        // Only a rightward swipe pops; one that goes another way first isn't this gesture. (Measured after
+        // Only a swipe away from the edge pops; one that goes another way first isn't this gesture. (Measured after
         // this event, so a first move past the threshold can't begin it whichever way it goes.)
-        if state == .possible, Self._headsAway(translation(in: view), beyond: 6) == false { state = .failed }
+        if state == .possible, _headsAway(translation(in: view), beyond: 6) == false { state = .failed }
     }
 
     override func _canBegin(translation: CGPoint) -> Bool {
-        Self._headsAway(translation, beyond: 0) ?? true
+        _headsAway(translation, beyond: 0) ?? true
     }
 
-    /// Whether a swipe this far heads right, more than up or down; nil while it's within `beyond` points.
-    private static func _headsAway(_ t: CGPoint, beyond distance: CGFloat) -> Bool? {
+    /// Whether a swipe this far heads away from the edge, more than up or down; nil while it's within `beyond` points.
+    private func _headsAway(_ t: CGPoint, beyond distance: CGFloat) -> Bool? {
         guard hypot(t.x, t.y) > distance else { return nil }
-        return t.x > 0 && abs(t.y) <= abs(t.x)
+        return (isMirrored ? t.x < 0 : t.x > 0) && abs(t.y) <= abs(t.x)
     }
 
     /// Scroll views and other pans in the content wait for the edge swipe to fail.

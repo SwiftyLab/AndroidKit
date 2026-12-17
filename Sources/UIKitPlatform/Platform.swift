@@ -173,6 +173,8 @@ public protocol Platform: AnyObject {
     func now() -> Double
 
     func fontFiles() -> [FontFile]
+    /// The font file behind the system's default sans-serif at regular weight, or nil when the system can't say.
+    func systemFontFile() -> FontFile?
     /// A file from the app's assets (the APK's `assets/` folder), by relative path.
     func asset(named path: String) -> [UInt8]?
     /// Decodes PNG, JPEG, WebP, GIF (first frame) or HEIF into premultiplied RGBA.
@@ -193,6 +195,7 @@ public protocol Platform: AnyObject {
 }
 
 extension Platform {
+    public func systemFontFile() -> FontFile? { nil }
     public var accessibility: (any AccessibilityService)? { nil }
     public var textInput: (any TextInputService)? { nil }
     public var pasteboard: (any PasteboardService)? { nil }

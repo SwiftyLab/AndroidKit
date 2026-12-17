@@ -21,6 +21,58 @@ enum _SystemEnvironment {
     static var service: (any SystemService)? { platform?.system }
     static var appearance: SystemAppearance { platform?.appearance ?? SystemAppearance() }
 
+    /// The device's colors once they've been read, with a list by role, as every themed color looks one up when it's
+    /// drawn.
+    private final class KnownColors: Sendable {
+        /// Nil when the device has none.
+        let colors: DeviceColors?
+        /// By the role's raw value.
+        let light, dark: [UInt32?]
+
+        init(_ colors: DeviceColors?) {
+            self.colors = colors
+            light = UITheme.Role.allCases.map { colors?.light[$0.name] }
+            dark = UITheme.Role.allCases.map { colors?.dark[$0.name] }
+        }
+    }
+    private static let colors = _Locked<KnownColors?>(nil)
+
+    /// They're read when first asked for, on the main thread as the system service needs; another thread gets nil
+    /// until then.
+    private static var knownColors: KnownColors? {
+        if let known = colors.value { return known }
+        guard _MainQueue.isCurrent, let service else { return nil }
+        let read = KnownColors(service.deviceColors())
+        colors.value = read
+        return read
+    }
+
+    /// Has the device's colors ready for other threads. Call it on the main thread.
+    static func readDeviceColors() { _ = knownColors }
+
+    /// The device's own color for a role (Android 12's wallpaper colors), as 0xAARRGGBB, or nil when it has none.
+    static func deviceColor(_ role: UITheme.Role, isDark: Bool) -> UInt32? {
+        guard let known = knownColors else { return nil }
+        return (isDark ? known.dark : known.light)[role.rawValue]
+    }
+
+    /// Looks for new colors after the system's settings changed. Costs nothing until something uses the colors.
+    @MainActor static func checkDeviceColors() {
+        guard let known = colors.value, let service, service.deviceColors() != known.colors else { return }
+        deviceColorsDidChange()
+    }
+
+    /// How often the device's colors have changed (see `_UITraitDeviceColors`).
+    static var deviceColorChanges: Int { colorChanges.value }
+    private static let colorChanges = _Locked(0)
+
+    /// The device's colors changed: `deviceColor` gives the new ones from here on, and what's on screen takes them.
+    @MainActor static func deviceColorsDidChange() {
+        colors.value = service.map { KnownColors($0.deviceColors()) }
+        colorChanges.withLock { $0 += 1 }
+        UITheme._screenLookDidChange()
+    }
+
     /// `<files>/uikit`, where UIKit keeps what it persists (the vendor identifier, scene state), made on first use.
     static var directory: URL {
         let base = platform?.filesDirectory ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("AndroidKit")

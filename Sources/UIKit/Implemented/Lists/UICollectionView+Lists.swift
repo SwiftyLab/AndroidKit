@@ -199,7 +199,9 @@ extension UICollectionView {
             scroller.alwaysBounceHorizontal = vertical
             scroller.alwaysBounceVertical = !vertical
             scroller.isPagingEnabled = behavior == .paging
-            scroller.decelerationRate = behavior == .continuous || behavior == .paging ? .normal : .fast
+            // Only a rate that isn't the theme's counts as the app's.
+            let rate: UIScrollView.DecelerationRate = behavior == .continuous || behavior == .paging ? .normal : .fast
+            if scroller.decelerationRate != rate { scroller.decelerationRate = rate }
             switch section.section.orthogonalScrollingProperties.bounce {
             case .never: scroller.bounces = false
             default: scroller.bounces = true

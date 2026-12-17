@@ -178,6 +178,7 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
     }
     let app = UIApplication()
     UIApplication._shared = app
+    UITheme._readPackagedTheme(from: platform)
     if let type = delegateType {
         guard let responderType = type as? UIResponder.Type, let made = responderType.init(coder: NSCoder()) else {
             fatalError("UIKit: the app delegate \(type) must subclass UIResponder (and inherit init(coder:)) on Android")
@@ -234,6 +235,7 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
         NotificationCenter.default.post(name: UIApplication.didFinishLaunchingNotification, object: app,
                                         userInfo: options.isEmpty ? nil : Dictionary(uniqueKeysWithValues: options.map { ($0.key.rawValue, $0.value) }))
         connectScene(launch: launch, shortcut: shortcut)
+        UITheme._finishReadingPackagedTheme()
         // View controller state, once the windows are up (built in didFinishLaunching or willConnectTo).
         _StateRestoration.restoreApplication(app)
         // As on iOS, a delegate that returns false from a launch method isn't asked to open the URL.
@@ -422,6 +424,8 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
             // Dark mode or the language's direction changed while the window kept its size.
             let appearance = _SystemEnvironment.appearance
             if appearance != lastAppearance, let display = platform.display { displayChanged(display) }
+            // After the appearance, whose change the scene delegate hears about: this gives the screen both.
+            _SystemEnvironment.checkDeviceColors()
             if app.isIdleTimerDisabled { _SystemEnvironment.service?.setKeepScreenOn(true) }
             _OrientationLock.reapply()
             _SystemBars.reapply()
@@ -535,7 +539,7 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
     /// a tap outside would, see `_backDismissesPresentation()`); else the visible navigation stack pops, through
     /// containers' visible children (a tab bar controller's selected tab, a split view's shown columns).
     private func _handleBack() -> Bool {
-        _MenuPresentation.dismissAll() || Self._dismissPickerPopover() || _TextServicesBack.handle() || Self._handleBack(root: app.keyWindow?.rootViewController)
+        _InteractivePopGestureRecognizer.takesBack(in: app.keyWindow) || _MenuPresentation.dismissAll() || Self._dismissPickerPopover() || _TextServicesBack.handle() || Self._handleBack(root: app.keyWindow?.rootViewController)
     }
 
     private static func _dismissPickerPopover() -> Bool {

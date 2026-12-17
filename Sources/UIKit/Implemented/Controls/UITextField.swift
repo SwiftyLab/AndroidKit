@@ -16,11 +16,14 @@ import UIKitPlatform
 
 /// A single line of editable text: the border, placeholder, clear button and side views are drawn and laid
 /// out here; editing, the caret and selection come from `_TextEditor` (TextEditing.swift). Text longer than
-/// the field scrolls sideways to keep the caret in view.
+/// the field scrolls sideways to keep the caret in view. `.roundedRect` fields have the theme's border, height and
+/// padding (`UITheme.Controls.TextField`): iOS's are white with a hairline, Material's are its outlined text
+/// field. The other border styles are the same in every theme.
 @MainActor open class UITextField: UIControl, UITextInput, UIKeyInput, UITextInputTraits, UIContentSizeCategoryAdjusting, UILetterformAwareAdjusting, UITextDraggable, UITextDroppable, UITextPasteConfigurationSupporting, _FormattableText, _TextKeyCommands, _ContentSizeCategoryAdjustingView {
     let _editor = _TextEditor()
     let _canvas = _TextCanvasView()
     private let _clearButton = _TextFieldClearButton()
+    private var _style: UITheme.Controls.TextField { traitCollection.theme._control(\.textField) }
     private var _font: UIFont = .systemFont(ofSize: 17)
     private var _textColor: UIColor = .label
     private var _placeholder: NSAttributedString?
@@ -249,6 +252,34 @@ import UIKitPlatform
         _canvas.setNeedsDisplay()
     }
 
+    open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _themeDidChange()
+    }
+
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        _themeDidChange()
+    }
+
+    private func _themeDidChange() {
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+        setNeedsDisplay()
+        _canvas.setNeedsDisplay()
+        _clearButton.setNeedsDisplay()
+    }
+
+    /// The state the border shows: `focused` while editing.
+    private var _borderState: UITheme._InteractionState {
+        !isEnabled ? .disabled : _isEditing ? .focused : _isHovered ? .hovered : .normal
+    }
+
+    override func _controlStateDidChange() {
+        super._controlStateDidChange()
+        if borderStyle == .roundedRect { setNeedsDisplay() }
+    }
+
     open override var isEnabled: Bool {
         didSet {
             setNeedsDisplay()
@@ -290,7 +321,7 @@ import UIKitPlatform
         switch borderStyle {
         case .none: return 0
         case .line, .bezel: return 3
-        case .roundedRect: return 7
+        case .roundedRect: return _style.padding
         }
     }
 
@@ -329,8 +360,8 @@ import UIKitPlatform
     }
 
     open func clearButtonRect(forBounds bounds: CGRect) -> CGRect {
-        let size: CGFloat = 19
-        var maxX = bounds.maxX - max(_padding - 1, 4)
+        let size = _style.clearButtonSize
+        var maxX = bounds.maxX - (borderStyle == .roundedRect ? _style.clearButtonPadding : 4)
         if rightView != nil, _shows(rightViewMode) { maxX = min(maxX, rightViewRect(forBounds: bounds).minX - 4) }
         return CGRect(x: maxX - size, y: (bounds.midY - size / 2).rounded(), width: size, height: size)
     }
@@ -365,6 +396,7 @@ import UIKitPlatform
         _clearButton.frame = clearButtonRect(forBounds: b)
         let frame = _isEditing ? editingRect(forBounds: b) : textRect(forBounds: b)
         if _canvas.frame != frame { _canvas.frame = frame }
+        _canvas.alpha = isEnabled || borderStyle != .roundedRect ? 1 : _style.disabledContentOpacity
         _updateTextLayout()
     }
 
@@ -384,7 +416,8 @@ import UIKitPlatform
             width += s.width
             height = max(height, s.height)
         }
-        if _showsClearButton { width += 23 }
+        if _showsClearButton { width += _style.clearButtonSize + 4 }
+        if borderStyle == .roundedRect { height = max(height, _style.height) }
         return CGSize(width: ceil(width), height: ceil(height))
     }
 
@@ -502,13 +535,18 @@ import UIKitPlatform
             ctx.setFillColor(UIColor.systemGray2.cgColor)
             ctx.fill(CGRect(x: b.minX, y: b.minY, width: b.width, height: 1.5))
         case .roundedRect:
-            let inner = b.insetBy(dx: hairline / 2, dy: hairline / 2)
-            let path = CGPath(roundedRect: inner, cornerWidth: 5, cornerHeight: 5, transform: nil)
-            ctx.setFillColor((isEnabled ? UIColor.systemBackground : UIColor.secondarySystemBackground).cgColor)
+            let style = _style, state = _borderState, traits = traitCollection
+            let width = state == .focused ? style.focusedOutlineWidth : style.outlineWidth
+            let inset = max(width, hairline) / 2
+            let inner = b.insetBy(dx: inset, dy: inset)
+            guard inner.width > 0, inner.height > 0 else { return }
+            let radius = min(traits.theme.shapes.radius(style.corner, for: b.size), inner.width / 2, inner.height / 2)
+            let path = CGPath(roundedRect: inner, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            ctx.setFillColor(style.background.resolved(state, tint: tintColor, with: traits).cgColor)
             ctx.addPath(path)
             ctx.fillPath()
-            ctx.setStrokeColor(UIColor.systemGray4.cgColor)
-            ctx.setLineWidth(max(hairline, 0.5))
+            ctx.setStrokeColor(style.outline.resolved(state, tint: tintColor, with: traits).cgColor)
+            ctx.setLineWidth(width > 0 ? width : max(hairline, 0.5))
             ctx.addPath(path)
             ctx.strokePath()
         }
@@ -518,7 +556,7 @@ import UIKitPlatform
     open func drawText(in rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         if _isEditing, _editor.selection.length > 0 {
-            ctx.setFillColor(_TextEditing.selectionColor(tintColor).cgColor)
+            ctx.setFillColor(_TextEditing.selectionColor(tintColor, traits: traitCollection).cgColor)
             for r in _editor.selectionRects(for: _editor.selection) { ctx.fill(r) }
         }
         _Text.draw(_editor.block, at: _editor.origin, in: ctx)
@@ -548,6 +586,7 @@ import UIKitPlatform
         if let delegate, _OptionalRequirement.probe({ delegate.textFieldShouldBeginEditing(self) }) == false { return false }
         guard super.becomeFirstResponder() else { return false }
         _isEditing = true
+        setNeedsDisplay()
         if clearsOnBeginEditing, _editor.length > 0 {
             _editor.setText(NSAttributedString(string: ""))
             _sendEditingChanged()
@@ -576,6 +615,7 @@ import UIKitPlatform
     private func _endEditing() {
         guard _isEditing else { return }
         _isEditing = false
+        setNeedsDisplay()
         _editor.unmarkText()
         _editor.showsCaret = false
         _editor.setSelection(NSRange(location: _editor.length, length: 0), notify: false)
@@ -975,11 +1015,17 @@ final class _TextFieldClearButton: UIControl {
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let traits = traitCollection, style = traits.theme._control(\.textField), state = _styleState
+        let color = style.clearButton.resolved(state, with: traits)
+        guard let disc = style.clearButtonDisc else {
+            // Material's close icon: 14 units of 24, with lines 2 wide.
+            return _ControlGlyph.cross(in: bounds, length: bounds.width * 14 / 24, width: bounds.width / 12, color: color)
+        }
         let circle = bounds.insetBy(dx: 2, dy: 2)
-        ctx.setFillColor((isHighlighted ? UIColor.systemGray : UIColor.systemGray3).cgColor)
+        ctx.setFillColor(disc.resolved(state, with: traits).cgColor)
         ctx.fillEllipse(in: circle)
         let c = CGPoint(x: circle.midX, y: circle.midY), d = circle.width * 0.2
-        ctx.setStrokeColor(UIColor.systemBackground.cgColor)
+        ctx.setStrokeColor(color.cgColor)
         ctx.setLineWidth(1.6)
         ctx.setLineCap(.round)
         ctx.move(to: CGPoint(x: c.x - d, y: c.y - d))

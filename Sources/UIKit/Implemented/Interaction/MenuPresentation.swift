@@ -95,7 +95,7 @@ final class _MenuPresentation: UIView {
         self.dims = dims
         super.init(frame: window.bounds)
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        backgroundColor = dims ? _MenuStyle.backdrop : .clear
+        backgroundColor = dims ? UIColor(dynamicProvider: { $0.theme._control(\.menu).backdrop.resolved(with: $0) }) : .clear
         accessibilityViewIsModal = true
 
         if let preview {
@@ -113,22 +113,26 @@ final class _MenuPresentation: UIView {
             addSubview(previewShadow)
         }
         if let panel {
-            panelShadow.layer.shadowColor = UIColor.black.cgColor
-            panelShadow.layer.shadowOpacity = 0.16
-            panelShadow.layer.shadowRadius = 28
-            panelShadow.layer.shadowOffset = CGSize(width: 0, height: 10)
-            panelShadow.layer.cornerRadius = _MenuStyle.cornerRadius
             panelShadow.addSubview(panel)
+            applyPanelShadow()
             addSubview(panelShadow)
             panel.onActivate = { [weak self] entry in self?.activate(entry) }
             panel.onResize = { [weak self] in
-                guard let self, self.superview != nil else { return }
+                guard let self else { return }
+                self.applyPanelShadow()
+                guard self.superview != nil else { return }
                 UIView.animate(withDuration: 0.25, delay: 0, options: .allowUserInteraction) { self.layoutMenu() }
             }
         }
     }
 
     required init?(coder: NSCoder) { fatalError("not archivable") }
+
+    private func applyPanelShadow() {
+        guard let panel else { return }
+        panel.style.shadow.apply(to: panelShadow.layer)
+        panelShadow.layer.cornerRadius = panel.layer.cornerRadius
+    }
 
     // MARK: Showing and hiding
 
@@ -141,8 +145,9 @@ final class _MenuPresentation: UIView {
         // The menu grows out of the point it's attached to; the backdrop and preview fade in.
         let backdrop = backgroundColor
         backgroundColor = .clear
+        let motion = motion
         panelShadow.alpha = 0
-        panelShadow.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
+        panelShadow.transform = panelTransform(entering: true)
         if let origin = preview?.origin {
             let f = previewShadow.frame
             previewShadow.transform = CGAffineTransform(translationX: origin.midX - f.midX, y: origin.midY - f.midY)
@@ -151,12 +156,13 @@ final class _MenuPresentation: UIView {
             previewShadow.alpha = 0
         }
         UIView.animate(withDuration: 0.2, delay: 0, options: .allowUserInteraction) { self.backgroundColor = backdrop }
-        UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0, options: .allowUserInteraction) {
-            self.panelShadow.alpha = 1
+        motion.animate(entering: true, options: .allowUserInteraction, movement: {
             self.panelShadow.transform = .identity
-            self.previewShadow.alpha = 1
             self.previewShadow.transform = .identity
-        }
+        }, fade: {
+            self.panelShadow.alpha = 1
+            self.previewShadow.alpha = 1
+        })
         UIAccessibility.post(notification: .screenChanged, argument: panel)
     }
 
@@ -176,19 +182,26 @@ final class _MenuPresentation: UIView {
             UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
         guard animated, window != nil else { finish(); return }
-        UIView.animate(withDuration: 0.25, delay: 0, options: [], animations: {
-            self.backgroundColor = .clear
-            self.panelShadow.alpha = 0
-            self.panelShadow.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        motion.animate(entering: false, movement: {
+            self.panelShadow.transform = self.panelTransform(entering: false)
             if let origin = self.preview?.origin {
                 // The preview settles back where its source is.
                 let f = self.previewShadow.frame
                 self.previewShadow.transform = CGAffineTransform(translationX: origin.midX - f.midX, y: origin.midY - f.midY)
                     .scaledBy(x: origin.width / max(f.width, 1), y: origin.height / max(f.height, 1))
-            } else {
-                self.previewShadow.alpha = 0
             }
-        }, completion: { _ in finish() })
+        }, fade: {
+            self.backgroundColor = .clear
+            self.panelShadow.alpha = 0
+            if self.preview?.origin == nil { self.previewShadow.alpha = 0 }
+        }, completion: finish)
+    }
+
+    private var motion: UITheme.Motion.Popup { traitCollection.theme._motion(\.menu) }
+
+    private func panelTransform(entering: Bool) -> CGAffineTransform {
+        guard !traitCollection.theme._reducesMotion else { return .identity }
+        return motion.transform(entering: entering, frame: panelShadow.frame, source: preview == nil ? sourceRect : previewShadow.frame)
     }
 
     // MARK: Layout
@@ -206,7 +219,7 @@ final class _MenuPresentation: UIView {
     /// the menu shrinks.
     func layoutMenu() {
         let safe = bounds.inset(by: window?.safeAreaInsets ?? .zero).insetBy(dx: 8, dy: 8)._clearingKeyboard(in: bounds)
-        let width = min(_MenuStyle.width, safe.width)
+        let width = panel?.fit(in: safe.width) ?? 0
         let menuContent = panel?.contentHeight ?? 0
         let gap: CGFloat = panel == nil ? 0 : (preview == nil ? 8 : 16)
 

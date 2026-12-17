@@ -386,6 +386,8 @@ extension UICellAccessory {
     weak var cell: UICollectionViewListCell?
     var isExpanded = false { didSet { if isExpanded != oldValue { _applyRotation(animated: true) } } }
     var isCellSelected = false { didSet { if isCellSelected != oldValue, case .multiselect = accessory._type { setNeedsDisplay() } } }
+    /// The theme's color for what's on the cell's selected or dragged background.
+    var activeContent: UITheme.StyleColor? { didSet { if activeContent != oldValue { _styleLabel(); setNeedsDisplay() } } }
     private var _reorderRecognizer: _UIImmediatePanGestureRecognizer?
 
     init(accessory: UICellAccessory) {
@@ -406,11 +408,10 @@ extension UICellAccessory {
         case .label:
             let l = _label ?? UILabel()
             l.text = new._text
-            l.font = new._font ?? .preferredFont(forTextStyle: .body)
             l.adjustsFontForContentSizeCategory = new._adjustsFont
-            l.textColor = new._tintColor ?? .secondaryLabel
-            if l.superview !== self { addSubview(l) }
             _label = l
+            _styleLabel()
+            if l.superview !== self { addSubview(l) }
         case .customView(let v):
             if v.superview !== self { addSubview(v) }
             if let tint = new._tintColor { v.tintColor = tint }
@@ -441,8 +442,22 @@ extension UICellAccessory {
         setNeedsLayout()
     }
 
+    private func _styleLabel() {
+        guard let l = _label else { return }
+        let style = _ListLook.of(self).style
+        l.font = accessory._font ?? style.content?.valueText.font ?? .preferredFont(forTextStyle: .body)
+        l.textColor = accessory._tintColor ?? activeContent?.dynamic ?? .secondaryLabel
+    }
+
+    func lookDidChange() {
+        _styleLabel()
+        setNeedsDisplay()
+        setNeedsLayout()
+    }
+
     /// The accessory's own size (its glyph, label or view).
     var naturalSize: CGSize {
+        if _icon != nil, _ListLook.of(self).style.glyphs == .icons { return CGSize(width: _ListIcon.side, height: _ListIcon.side) }
         switch accessory._type {
         case .checkmark: return CGSize(width: 16, height: 14)
         case .disclosureIndicator: return CGSize(width: 9, height: 15)
@@ -491,12 +506,60 @@ extension UICellAccessory {
         }
     }
 
+    /// Right-to-left, accessories are on the left and chevrons point there.
+    private var _isMirroredChevron: Bool {
+        switch accessory._type {
+        case .disclosureIndicator, .outlineDisclosure: return (cell ?? self).effectiveUserInterfaceLayoutDirection == .rightToLeft
+        default: return false
+        }
+    }
+
     /// The outline chevron points down while the item is expanded.
     private func _applyRotation(animated: Bool) {
         guard case .outlineDisclosure = accessory._type else { return }
-        let t: CGAffineTransform = isExpanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
+        let t: CGAffineTransform = isExpanded ? CGAffineTransform(rotationAngle: _isMirroredChevron ? -.pi / 2 : .pi / 2) : .identity
         guard transform != t else { return }
         if animated { UIView.animate(withDuration: 0.25, delay: 0, options: .allowUserInteraction) { self.transform = t } } else { UIView.performWithoutAnimation { self.transform = t } }
+    }
+
+    /// The icon in themes with Material's.
+    private var _icon: _ListIcon? {
+        switch accessory._type {
+        case .disclosureIndicator, .outlineDisclosure: return .chevron
+        case .checkmark: return .check
+        case .delete: return .delete
+        case .insert: return .insert
+        case .multiselect: return isCellSelected ? .boxChecked : .boxEmpty
+        case .reorder: return .reorder
+        case .detail: return .info
+        case .popUpMenu: return .menu
+        case .label, .customView: return nil
+        }
+    }
+
+    private func _drawIcon(_ icon: _ListIcon, style: UITheme.Controls.List, in ctx: CGContext) {
+        let themed: UITheme.StyleColor
+        switch icon {
+        case .chevron where _isHeaderStyle: themed = .tint
+        case .chevron, .menu, .boxEmpty: themed = style.accessory
+        case .check, .boxChecked: themed = style.checkmark
+        case .info: themed = style.detail
+        case .delete: themed = style.delete
+        case .insert: themed = style.insert
+        case .reorder: themed = style.reorder
+        }
+        func color(_ c: UIColor?) -> CGColor? { c?.resolvedColor(with: traitCollection).cgColor }
+        // The tint of these is for what's on the disc or box, as on iOS.
+        let hasMark: Bool
+        switch icon {
+        case .delete, .insert, .boxChecked: hasMark = true
+        default: hasMark = false
+        }
+        let onSelection = hasMark || icon == .check ? nil : activeContent
+        let own = hasMark ? accessory._backgroundColor : accessory._tintColor
+        let tint = hasMark ? superview?.tintColor : tintColor
+        icon.draw(in: ctx, bounds: bounds, color: color(own) ?? (onSelection ?? themed).resolved(with: traitCollection, tint: tint).cgColor,
+                  mark: hasMark ? color(accessory._tintColor) : nil)
     }
 
     private var _isHeaderStyle: Bool {
@@ -509,22 +572,28 @@ extension UICellAccessory {
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let style = _ListLook.of(self).style
+        if _isMirroredChevron {
+            ctx.translateBy(x: bounds.width, y: 0)
+            ctx.scaleBy(x: -1, y: 1)
+        }
+        if style.glyphs == .icons, let icon = _icon { return _drawIcon(icon, style: style, in: ctx) }
         let b = bounds
-        let tint = (accessory._tintColor ?? tintColor ?? .systemBlue).resolvedColor(with: traitCollection)
+        let tint = (accessory._tintColor ?? tintColor ?? .tintColor).resolvedColor(with: traitCollection)
         func color(_ c: UIColor) -> CGColor { c.resolvedColor(with: traitCollection).cgColor }
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
         let g = CGRect(x: (b.width - naturalSize.width) / 2, y: (b.height - naturalSize.height) / 2, width: naturalSize.width, height: naturalSize.height)
         switch accessory._type {
         case .disclosureIndicator:
-            ctx.setStrokeColor(color(accessory._tintColor ?? .tertiaryLabel))
+            ctx.setStrokeColor(color(accessory._tintColor ?? style.accessory.dynamic))
             ctx.setLineWidth(2)
             ctx.move(to: CGPoint(x: g.minX + 1.5, y: g.minY + 1.5))
             ctx.addLine(to: CGPoint(x: g.maxX - 1.5, y: g.midY))
             ctx.addLine(to: CGPoint(x: g.minX + 1.5, y: g.maxY - 1.5))
             ctx.strokePath()
         case .outlineDisclosure:
-            ctx.setStrokeColor(color(accessory._tintColor ?? (_isHeaderStyle ? tint : .tertiaryLabel)))
+            ctx.setStrokeColor(color(accessory._tintColor ?? (_isHeaderStyle ? tint : style.accessory.dynamic)))
             ctx.setLineWidth(_isHeaderStyle ? 2.25 : 2)
             ctx.move(to: CGPoint(x: g.minX + 4.5, y: g.minY + 2))
             ctx.addLine(to: CGPoint(x: g.maxX - 4, y: g.midY))
@@ -540,7 +609,7 @@ extension UICellAccessory {
         case .delete, .insert:
             let isDelete: Bool
             if case .delete = accessory._type { isDelete = true } else { isDelete = false }
-            ctx.setFillColor(color(accessory._backgroundColor ?? (isDelete ? .systemRed : .systemGreen)))
+            ctx.setFillColor(color(accessory._backgroundColor ?? (isDelete ? style.delete : style.insert).dynamic))
             ctx.fillEllipse(in: g)
             ctx.setStrokeColor(color(accessory._tintColor ?? .white))
             ctx.setLineWidth(2.5)
@@ -562,12 +631,12 @@ extension UICellAccessory {
                 ctx.addLine(to: CGPoint(x: g.maxX - 5.5, y: g.minY + 7))
                 ctx.strokePath()
             } else {
-                ctx.setStrokeColor(color(.tertiaryLabel))
+                ctx.setStrokeColor(color(style.accessory.dynamic))
                 ctx.setLineWidth(1.5)
                 ctx.strokeEllipse(in: g.insetBy(dx: 0.75, dy: 0.75))
             }
         case .reorder:
-            ctx.setStrokeColor(color(accessory._tintColor ?? .systemGray2))
+            ctx.setStrokeColor(color(accessory._tintColor ?? style.reorder.dynamic))
             ctx.setLineWidth(1.75)
             for i in 0..<3 {
                 let y = g.minY + 1 + CGFloat(i) * (g.height - 2) / 2

@@ -20,7 +20,6 @@ import UIKitFoundationShims
 @MainActor enum _MessageBridge {
     nonisolated(unsafe) private static var installed = false
     nonisolated(unsafe) private static var tokens: [any NSObjectProtocol] = []
-    nonisolated(unsafe) private static let mainQueueKey = DispatchSpecificKey<Bool>()
 
     /// Each classic name and how its message is posted.
     nonisolated(unsafe) static let routes: [(Notification.Name, @MainActor (Notification) -> Void)] = [
@@ -103,13 +102,11 @@ import UIKitFoundationShims
     nonisolated static func install() {
         guard !installed else { return }
         installed = true
-        DispatchQueue.main.setSpecific(key: mainQueueKey, value: true)
         let center = NotificationCenter.default
         for (name, route) in routes {
             tokens.append(center.addObserver(forName: name, object: nil, queue: nil) { notification in
                 let box = _UncheckedNotification(notification)
-                // The main actor runs on the main queue, which is not always the main thread (in tests).
-                if Thread.isMainThread || DispatchQueue.getSpecific(key: mainQueueKey) == true {
+                if _MainQueue.isCurrent {
                     MainActor.assumeIsolated { route(box.notification) }
                 } else {
                     DispatchQueue.main.async { MainActor.assumeIsolated { route(box.notification) } }

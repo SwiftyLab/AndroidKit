@@ -1,8 +1,9 @@
 // The device and app environment UIKit's `UIDevice`, `UIScreen`, `UIApplication` and `UIWindowScene` report and
 // control: device details, battery, display rotation and refresh rate, brightness, keeping the screen on, the
-// requested orientation, opening URLs and settings, the launching intent, app shortcuts, and the system's
-// appearance (dark mode, layout direction). Android offers most of it only in Java, so AndroidJNIServices
-// provides the `SystemService` through JNI; the files directory comes from the NDK.
+// requested orientation, opening URLs and settings, the launching intent, app shortcuts, the system's
+// appearance (dark mode, layout direction) and the colors it takes from the wallpaper. Android offers most of it
+// only in Java, so AndroidJNIServices provides the `SystemService` through JNI; the files directory comes from the
+// NDK.
 
 import Foundation
 import Rasterizer
@@ -17,6 +18,18 @@ public struct SystemAppearance: Equatable, Sendable {
     public init(isDark: Bool = false, isRightToLeft: Bool = false) {
         self.isDark = isDark
         self.isRightToLeft = isRightToLeft
+    }
+}
+
+/// The colors Android makes from the wallpaper or the user's choice (Material You), as 0xAARRGGBB by Material role
+/// (`primary`, `onSurfaceVariant`, `surfaceContainerHigh`, …). A role the device has no color for is absent.
+public struct DeviceColors: Equatable, Sendable {
+    public var light: [String: UInt32]
+    public var dark: [String: UInt32]
+
+    public init(light: [String: UInt32] = [:], dark: [String: UInt32] = [:]) {
+        self.light = light
+        self.dark = dark
     }
 }
 
@@ -121,10 +134,13 @@ public protocol SystemService: AnyObject {
     func setShortcuts(_ shortcuts: [AppShortcut])
     /// The activity's current configuration (night mode, layout direction), or nil when it can't be read.
     func systemAppearance() -> SystemAppearance?
+    /// The device's own colors as they are now, or nil when it has none (before Android 12).
+    func deviceColors() -> DeviceColors?
 }
 
 extension SystemService {
     public func systemAppearance() -> SystemAppearance? { nil }
+    public func deviceColors() -> DeviceColors? { nil }
 }
 
 /// Platform services (`PlatformServices`) that include the system service. `JNIServices` adopts it.
@@ -182,10 +198,12 @@ public final class HeadlessSystem: SystemService, SystemPlatform {
     /// No system encoder: UIKit's own PNG encoder takes over, and JPEG is unavailable.
     public func encodeImage(_ bitmap: Bitmap, format: ImageFileFormat, quality: Int) -> [UInt8]? { nil }
     public var appearance = SystemAppearance()
+    public var colors: DeviceColors?
 
     public init() {}
 
     public var system: (any SystemService)? { self }
+    public func deviceColors() -> DeviceColors? { colors }
     public func battery() -> BatteryStatus? { batteryStatus }
     public func displayRotation() -> Int? { rotation }
     public func refreshRate() -> Float? { rate }

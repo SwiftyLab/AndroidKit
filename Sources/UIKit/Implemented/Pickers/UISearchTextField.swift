@@ -13,8 +13,8 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-/// The search field: a `UITextField` in iOS's search look (a gray rounded rect with a magnifying glass and a
-/// "Search" placeholder), with tokens. Tokens sit before the text as tinted chips; they aren't characters in
+/// The search field: a `UITextField` in the theme's search look (`UITheme.Controls.SearchBar`: iOS's gray rounded rect or
+/// Material's capsule, with a magnifying glass and a "Search" placeholder), with tokens. Tokens sit before the text as tinted chips; they aren't characters in
 /// the text, so the text's positions start after them. Delete at the start of the text selects the last
 /// token, and Delete again removes it.
 @MainActor open class UISearchTextField: UITextField {
@@ -27,7 +27,11 @@ import DeveloperToolsSupport
     var _iconAdjustment = UIOffset.zero { didSet { setNeedsLayout() } }
     var _textAdjustment = UIOffset.zero { didSet { setNeedsLayout() } }
 
-    static let height: CGFloat = 36
+    var _searchStyle: UITheme.Controls.SearchBar { traitCollection.theme._control(\.searchBar) }
+    /// What the field has from the theme, which the app's own font and corners replace.
+    private var _themeFont: UIFont?
+    private var _themeRadius: CGFloat?
+    static let _themeBackground = UIColor(dynamicProvider: { $0.theme._control(\.searchBar).background.resolved(with: $0) })
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -41,15 +45,48 @@ import DeveloperToolsSupport
 
     private func _searchFieldSetup() {
         borderStyle = .none
-        _withoutAppearanceTracking { backgroundColor = .tertiarySystemFill }
-        layer.cornerRadius = 10
-        font = .systemFont(ofSize: 17)
+        _withoutAppearanceTracking { backgroundColor = Self._themeBackground }
+        _applySearchStyle()
         leftView = _magnifier
         leftViewMode = .always
         clearButtonMode = .whileEditing
         returnKeyType = .search
         placeholder = "Search"
         _suggestions = _SearchSuggestionsController(field: self)
+    }
+
+    private func _applySearchStyle() {
+        _withoutAppearanceTracking {
+            let style = _searchStyle
+            if _themeFont == nil || font === _themeFont {
+                let themed = style.text._font
+                font = themed
+                _themeFont = font
+            }
+        }
+        _applyCorner()
+        if _magnifier.bounds.width != _searchStyle.iconSize { _magnifier.bounds.size = CGSize(width: _searchStyle.iconSize, height: _searchStyle.iconSize) }
+        _magnifier.setNeedsDisplay()
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+    }
+
+    /// A capsule's corners follow the field's size.
+    private func _applyCorner() {
+        guard _themeRadius == nil || layer.cornerRadius == _themeRadius else { return }
+        let radius = traitCollection.theme.shapes.radius(_searchStyle.corner, for: bounds.size)
+        layer.cornerRadius = radius
+        _themeRadius = radius
+    }
+
+    open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _applySearchStyle()
+    }
+
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        _applySearchStyle()
     }
 
     // MARK: Placeholder: secondary label gray, as iOS draws it
@@ -121,7 +158,7 @@ import DeveloperToolsSupport
         for (i, token) in _tokens.enumerated() {
             let view = _tokenViews[i]
             view.token = token
-            view.fillColor = tokenBackgroundColor ?? tintColor
+            view.fillColor = tokenBackgroundColor
             view.isTokenSelected = i == _selectedTokenIndex
         }
         invalidateIntrinsicContentSize()
@@ -166,42 +203,45 @@ import DeveloperToolsSupport
 
     open override func leftViewRect(forBounds bounds: CGRect) -> CGRect {
         var r = super.leftViewRect(forBounds: bounds)
-        r.origin.x += 8 + _iconAdjustment.horizontal
+        r.origin.x += _searchStyle.leadingPadding + _iconAdjustment.horizontal
         r.origin.y += _iconAdjustment.vertical
         return r
     }
 
     open override func rightViewRect(forBounds bounds: CGRect) -> CGRect {
         var r = super.rightViewRect(forBounds: bounds)
-        r.origin.x -= 6
+        r.origin.x -= _searchStyle.trailingPadding
         return r
     }
 
     open override func clearButtonRect(forBounds bounds: CGRect) -> CGRect {
         var r = super.clearButtonRect(forBounds: bounds)
-        r.origin.x -= 2
+        r.origin.x -= max(0, _searchStyle.trailingPadding - 4) // the field leaves 4
         return r
     }
 
     open override func textRect(forBounds bounds: CGRect) -> CGRect {
         var r = super.textRect(forBounds: bounds)
-        let lead: CGFloat = leftView != nil && leftViewMode != .never ? 6 : 8
+        let style = _searchStyle
+        let lead = leftView != nil && leftViewMode != .never ? style.iconSpacing : style.leadingPadding
         r.origin.x += lead + _tokensWidth + _textAdjustment.horizontal
         r.origin.y += _textAdjustment.vertical
-        r.size.width = max(0, r.width - lead - _tokensWidth - 6)
+        r.size.width = max(0, r.width - lead - _tokensWidth - style.trailingPadding)
         return r
     }
 
     open override var intrinsicContentSize: CGSize {
         var s = super.intrinsicContentSize
-        s.width += 8 + 6 + 6 + _tokensWidth
-        s.height = max(Self.height, s.height)
+        let style = _searchStyle
+        s.width += style.leadingPadding + style.iconSpacing + style.trailingPadding + _tokensWidth
+        s.height = max(style.fieldHeight, s.height)
         return s
     }
 
     open override func layoutSubviews() {
         super.layoutSubviews()
-        var x = (leftView.map { _ in leftViewRect(forBounds: bounds).maxX } ?? 0) + 6
+        _applyCorner()
+        var x = (leftView.map { _ in leftViewRect(forBounds: bounds).maxX } ?? 0) + _searchStyle.iconSpacing
         for view in _tokenViews {
             let s = view.intrinsicContentSize
             view.frame = CGRect(x: x, y: ((bounds.height - s.height) / 2).rounded(), width: s.width, height: s.height)
@@ -211,7 +251,7 @@ import DeveloperToolsSupport
 
     open override func tintColorDidChange() {
         super.tintColorDidChange()
-        if tokenBackgroundColor == nil { for view in _tokenViews { view.fillColor = tintColor } }
+        for view in _tokenViews { view.applyTheme() }
     }
 
     // MARK: Accessibility: the tokens read before the text
@@ -258,7 +298,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-/// A token's chip: tinted rounded rect, white text, the icon before it.
+/// A token's chip: a tinted rounded rect with the text, and the icon before it. In Material it's an outlined input chip.
 final class _SearchTokenView: UIView {
     private let _label = UILabel()
     private let _icon = UIImageView()
@@ -271,45 +311,67 @@ final class _SearchTokenView: UIView {
             setNeedsLayout()
         }
     }
-    var fillColor: UIColor = .systemBlue { didSet { _update() } }
-    var isTokenSelected = false { didSet { _update() } }
+    /// The app's color. The theme's are used without one.
+    var fillColor: UIColor? { didSet { applyTheme() } }
+    var isTokenSelected = false { didSet { applyTheme() } }
+    private var style: UITheme.Controls.SearchToken { traitCollection.theme._control(\.searchToken) }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.cornerRadius = 6
-        _label.font = .systemFont(ofSize: 15)
         _label.isUserInteractionEnabled = false
         _icon.contentMode = .scaleAspectFit
         isUserInteractionEnabled = false
         addSubview(_icon)
         addSubview(_label)
-        _update()
+        applyTheme()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    private func _update() {
+    func applyTheme() {
+        let style = style, traits = traitCollection
+        func color(_ color: UITheme.StyleColor) -> UIColor { color.resolved(with: traits, tint: tintColor) }
+        _label.font = style.title._font
+        layer.cornerRadius = traits.theme.shapes.radius(style.corner, for: CGSize(width: 100, height: style.height))
+        layer.borderWidth = isTokenSelected || fillColor != nil ? 0 : style.outlineWidth
+        layer.borderColor = color(style.outline).cgColor
         // A selected token (the next Delete removes it) is drawn solid; others are tinted lightly.
-        backgroundColor = isTokenSelected ? fillColor : fillColor.withAlphaComponent(0.2)
-        _label.textColor = isTokenSelected ? .white : .label
-        _icon.tintColor = isTokenSelected ? .white : fillColor
+        if let fillColor {
+            backgroundColor = isTokenSelected ? fillColor : fillColor.withAlphaComponent(0.2)
+            _label.textColor = isTokenSelected ? .white : .label
+            _icon.tintColor = isTokenSelected ? .white : fillColor
+        } else {
+            backgroundColor = color(isTokenSelected ? style.selectedBackground : style.background)
+            _label.textColor = color(isTokenSelected ? style.selectedContent : style.content)
+            _icon.tintColor = color(isTokenSelected ? style.selectedIcon : style.icon)
+        }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        applyTheme()
+        guard previousTraitCollection?.theme != traitCollection.theme else { return }
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+        superview?.setNeedsLayout()
     }
 
     override var intrinsicContentSize: CGSize {
-        let s = _label.intrinsicContentSize
-        let icon: CGFloat = _icon.isHidden ? 0 : 18
-        return CGSize(width: ceil(s.width) + 12 + icon, height: 26)
+        let s = _label.intrinsicContentSize, style = style
+        let icon = _icon.isHidden ? 0 : style.iconSize + style.iconSpacing
+        return CGSize(width: ceil(s.width) + 2 * style.padding + icon, height: style.height)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        var x: CGFloat = 6
+        let style = style
+        var x = style.padding
         if !_icon.isHidden {
-            _icon.frame = CGRect(x: x, y: (bounds.height - 14) / 2, width: 14, height: 14)
-            x += 18
+            _icon.frame = CGRect(x: x, y: (bounds.height - style.iconSize) / 2, width: style.iconSize, height: style.iconSize)
+            x += style.iconSize + style.iconSpacing
         }
         let s = _label.intrinsicContentSize
-        _label.frame = CGRect(x: x, y: (bounds.height - s.height) / 2, width: max(0, bounds.width - x - 6), height: s.height)
+        _label.frame = CGRect(x: x, y: (bounds.height - s.height) / 2, width: max(0, bounds.width - x - style.padding), height: s.height)
     }
 }
 
@@ -318,7 +380,13 @@ final class _SearchTokenView: UIView {
 final class _SearchGlyphView: UIView {
     enum Glyph { case magnifier, bookmark, resultsList }
     let glyph: Glyph
-    var color: UIColor = .secondaryLabel { didSet { setNeedsDisplay() } }
+    /// The search icon's in the theme, unless the app or a button sets one.
+    var color: UIColor! {
+        get { ownColor ?? Self.themeColor }
+        set { ownColor = newValue; setNeedsDisplay() }
+    }
+    private var ownColor: UIColor?
+    private static let themeColor = UIColor(dynamicProvider: { $0.theme._control(\.searchBar).searchIcon.resolved(with: $0) })
     /// An image set with `setImage(_:for:state:)`, drawn instead.
     var image: UIImage? { didSet { invalidateIntrinsicContentSize(); setNeedsDisplay() } }
 
@@ -337,13 +405,16 @@ final class _SearchGlyphView: UIView {
         get { super.tintColor }
         set {
             super.tintColor = newValue
-            color = newValue ?? .secondaryLabel
+            color = newValue
         }
     }
 
     override var intrinsicContentSize: CGSize {
         if let image { return image.size }
-        return glyph == .magnifier ? CGSize(width: 18, height: 18) : CGSize(width: 22, height: 22)
+        let size = traitCollection.theme._control(\.searchBar).iconSize
+        // iOS's bookmark and results glyphs are larger than its magnifying glass.
+        let side = glyph == .magnifier ? size : max(22, size)
+        return CGSize(width: side, height: side)
     }
 
     override func sizeThatFits(_ size: CGSize) -> CGSize { intrinsicContentSize }

@@ -15,7 +15,8 @@ import DeveloperToolsSupport
 
 /// The search bar: an optional prompt, a `UISearchTextField` (with the bookmark or results button), an
 /// optional Cancel button that slides in, and an optional scope bar below. The bar is the field's delegate
-/// and passes editing on to its own delegate, as iOS does; the keyboard's action key is Search.
+/// and passes editing on to its own delegate, as iOS does; the keyboard's action key is Search. Its measurements are the
+/// theme's (`UITheme.Controls.SearchBar`).
 @MainActor open class UISearchBar: UIView, UIBarPositioning, UITextInputTraits, UILookToDictateCapable {
     private let _field = UISearchTextField()
     private let _fieldDelegate = _SearchFieldDelegate()
@@ -32,10 +33,8 @@ import DeveloperToolsSupport
     private var _backgroundImages: [Int: UIImage] = [:]
     private var _searchFieldBackgroundImages: [UInt: UIImage] = [:]
 
-    /// The bar's height without a prompt or scope bar.
-    static let barHeight: CGFloat = 56
+    private var _searchStyle: UITheme.Controls.SearchBar { traitCollection.theme._control(\.searchBar) }
     static let promptHeight: CGFloat = 20
-    static let scopeHeight: CGFloat = 44
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -64,7 +63,7 @@ import DeveloperToolsSupport
         _promptLabel.isHidden = true
         addSubview(_promptLabel)
         _cancelButton.setTitle("Cancel", for: .normal)
-        _cancelButton.titleLabel?.font = .systemFont(ofSize: 17)
+        _cancelButton.titleLabel?.font = _searchStyle.cancelTitle._font
         _cancelButton.isHidden = true
         _cancelButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -181,6 +180,22 @@ import DeveloperToolsSupport
         }
         if barStyle == .black { _field.keyboardAppearance = .dark }
         setNeedsDisplay()
+    }
+
+    open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _applyTheme()
+    }
+
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { _applyTheme() }
+    }
+
+    private func _applyTheme() {
+        _cancelButton.titleLabel?.font = _searchStyle.cancelTitle._font
+        _scopeBar.setNeedsDisplay()
+        _sizeChanged()
     }
 
     open override func tintColorDidChange() {
@@ -300,7 +315,7 @@ import DeveloperToolsSupport
         let normal = _searchFieldBackgroundImages[UIControl.State.normal.rawValue]
         _field.background = normal
         _field.disabledBackground = _searchFieldBackgroundImages[UIControl.State.disabled.rawValue]
-        _field._withoutAppearanceTracking { _field.backgroundColor = normal == nil ? .tertiarySystemFill : nil }
+        _field._withoutAppearanceTracking { _field.backgroundColor = normal == nil ? UISearchTextField._themeBackground : nil }
         _field.setNeedsDisplay()
         _appearanceDidSet(_AppearanceKey(slot: .searchBarFieldBackgroundImage, a: Int(state.rawValue))) {
             ($0 as? UISearchBar)?.setSearchFieldBackgroundImage(backgroundImage, for: state)
@@ -459,9 +474,9 @@ import DeveloperToolsSupport
     // MARK: Layout
 
     private var _contentHeight: CGFloat {
-        var h = Self.barHeight
+        var h = _searchStyle.height
         if prompt != nil { h += Self.promptHeight }
-        if _showsScope { h += Self.scopeHeight }
+        if _showsScope { h += _searchStyle.scopeHeight }
         return h
     }
 
@@ -473,7 +488,7 @@ import DeveloperToolsSupport
 
     open override func layoutSubviews() {
         super.layoutSubviews()
-        let b = bounds
+        let b = bounds, style = _searchStyle, fieldHeight = style.fieldHeight
         _backgroundImageView.frame = b
         let inset: CGFloat = 8
         var top: CGFloat = 0
@@ -483,16 +498,17 @@ import DeveloperToolsSupport
         }
         // The Cancel button slides in from the trailing edge.
         let cancelSize = _cancelButton.intrinsicContentSize
-        let cancelWidth = _showsCancelButton ? cancelSize.width + 8 : 0
+        let cancelWidth = _showsCancelButton ? cancelSize.width + style.cancelSpacing : 0
         let fieldWidth = max(0, b.width - inset * 2 - cancelWidth)
-        let fieldY = top + (Self.barHeight - UISearchTextField.height) / 2
+        let fieldY = top + (style.height - fieldHeight) / 2
         let adjust = searchFieldBackgroundPositionAdjustment
-        _field.frame = CGRect(x: inset + adjust.horizontal, y: fieldY + adjust.vertical, width: fieldWidth, height: UISearchTextField.height)
+        _field.frame = CGRect(x: inset + adjust.horizontal, y: fieldY + adjust.vertical, width: fieldWidth, height: fieldHeight)
         _cancelButton.frame = CGRect(x: _showsCancelButton ? b.width - inset - cancelSize.width : b.width,
-                                     y: fieldY, width: cancelSize.width, height: UISearchTextField.height)
+                                     y: fieldY, width: cancelSize.width, height: fieldHeight)
         _scopeBar.isHidden = !_showsScope
         if _showsScope {
-            _scopeBar.frame = CGRect(x: inset, y: top + Self.barHeight - 4, width: b.width - inset * 2, height: 32)
+            _scopeBar.frame = CGRect(x: inset, y: fieldY + fieldHeight + style.scopeSpacing, width: b.width - inset * 2,
+                                     height: traitCollection.theme._control(\.segmentedControl).height)
         }
         _bookmarkButton.frame.size = CGSize(width: 28, height: 28)
         _resultsButton.frame.size = CGSize(width: 28, height: 28)
@@ -554,6 +570,13 @@ final class _SearchIconButton: UIControl {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override var _defaultActionIsSingleTap: Bool { true }
+    override var _hasMinimumTouchTarget: Bool { true }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _controlStateDidChange()
+        setNeedsLayout()
+    }
 
     override var intrinsicContentSize: CGSize { CGSize(width: 28, height: 28) }
 
@@ -565,13 +588,13 @@ final class _SearchIconButton: UIControl {
 
     override func _controlStateDidChange() {
         super._controlStateDidChange()
-        glyphView.color = isSelected ? (tintColor ?? .systemBlue) : .secondaryLabel
+        glyphView.color = isSelected ? (tintColor ?? .tintColor) : traitCollection.theme._control(\.searchBar).icon.dynamic
         glyphView.alpha = isHighlighted ? 0.4 : 1
     }
 }
 
-/// The scope bar: iOS's segmented control look, drawn here (a gray track with the selected segment raised
-/// on a white card).
+/// The scope bar, which looks like the theme's segmented control: iOS's gray track with the selected segment raised on a
+/// white card, or Material's connected buttons.
 final class _SearchScopeBar: UIControl {
     var titles: [String] = [] { didSet { setNeedsDisplay(); _AccessibilityTree.setNeedsUpdate() } }
     var selectedIndex = 0 { didSet { if selectedIndex != oldValue { setNeedsDisplay(); _AccessibilityTree.setNeedsUpdate() } } }
@@ -609,9 +632,10 @@ final class _SearchScopeBar: UIControl {
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let style = traitCollection.theme._control(\.segmentedControl)
         if let backgroundImage {
             backgroundImage.draw(in: bounds)
-        } else {
+        } else if style.buttons == nil {
             let track = CGPath(roundedRect: bounds, cornerWidth: 9, cornerHeight: 9, transform: nil)
             ctx.addPath(track)
             ctx.setFillColor(UIColor.tertiarySystemFill.cgColor)
@@ -622,6 +646,8 @@ final class _SearchScopeBar: UIControl {
             let selected = i == selectedIndex
             if let image = segmentImages[selected ? UIControl.State.selected.rawValue : UIControl.State.normal.rawValue] {
                 image.draw(in: r)
+            } else if let buttons = style.buttons {
+                drawButton(i, in: r, style: style, buttons: buttons, ctx: ctx)
             } else if selected {
                 let card = r.insetBy(dx: 2, dy: 2)
                 ctx.setFillColor(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.39, alpha: 1) : .white }.cgColor)
@@ -633,12 +659,38 @@ final class _SearchScopeBar: UIControl {
             }
             var attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 13, weight: selected ? .semibold : .medium),
                                                         .foregroundColor: UIColor.label]
+            if style.buttons != nil {
+                attrs = [.font: (selected ? style.selectedTitle : style.title)._font,
+                         .foregroundColor: (selected ? style.selectedContent : style.content).resolved(.normal, tint: tintColor, with: traitCollection)]
+            }
             if let custom = titleAttributes[UIControl.State.normal.rawValue] { attrs.merge(custom) { $1 } }
             if selected, let custom = titleAttributes[UIControl.State.selected.rawValue] { attrs.merge(custom) { $1 } }
             let title = titles[i] as NSString
             let size = title.size(withAttributes: attrs)
             title.draw(at: CGPoint(x: r.midX - size.width / 2, y: r.midY - size.height / 2), withAttributes: attrs)
         }
+    }
+
+    /// A segment of its own beside the others: the selected one has round ends, the others small corners between them.
+    private func drawButton(_ i: Int, in r: CGRect, style: UITheme.Controls.SegmentedControl, buttons: UITheme.Controls.ConnectedButtons, ctx: CGContext) {
+        let selected = i == selectedIndex, theme = traitCollection.theme
+        let isFirst = i == 0, isLast = i == titles.count - 1
+        let frame = CGRect(x: r.minX + (isFirst ? 0 : buttons.gap / 2), y: r.minY,
+                           width: r.width - (isFirst ? 0 : buttons.gap / 2) - (isLast ? 0 : buttons.gap / 2), height: r.height)
+        guard frame.width > 0, frame.height > 0 else { return }
+        let outer = theme.shapes.radius(selected ? style.selectionCorner : style.trackCorner, for: frame.size)
+        let inner = selected ? outer : theme.shapes.radius(buttons.innerCorner, for: frame.size)
+        let left = isFirst ? outer : inner, right = isLast ? outer : inner
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: frame.minX, y: frame.midY))
+        path.addArc(tangent1End: CGPoint(x: frame.minX, y: frame.minY), tangent2End: CGPoint(x: frame.midX, y: frame.minY), radius: left)
+        path.addArc(tangent1End: CGPoint(x: frame.maxX, y: frame.minY), tangent2End: CGPoint(x: frame.maxX, y: frame.midY), radius: right)
+        path.addArc(tangent1End: CGPoint(x: frame.maxX, y: frame.maxY), tangent2End: CGPoint(x: frame.midX, y: frame.maxY), radius: right)
+        path.addArc(tangent1End: CGPoint(x: frame.minX, y: frame.maxY), tangent2End: CGPoint(x: frame.minX, y: frame.midY), radius: left)
+        path.closeSubpath()
+        ctx.addPath(path)
+        ctx.setFillColor((selected ? style.selection : style.track).resolved(.normal, tint: tintColor, with: traitCollection).cgColor)
+        ctx.fillPath()
     }
 
     // MARK: Accessibility: one button per scope

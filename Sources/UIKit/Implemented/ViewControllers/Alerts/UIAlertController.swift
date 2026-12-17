@@ -18,7 +18,8 @@ import DeveloperToolsSupport
 /// message and text fields, and its actions side by side (two short ones, cancel on the left) or stacked
 /// (cancel last); an action sheet rises from the bottom with its cancel action in a separate group, or shows
 /// in a popover in regular widths. The preferred action is bold (else the cancel action), destructive
-/// actions are red. Tapping an action dismisses the controller, then calls the action's handler.
+/// actions are red. In Material they're a basic dialog and a modal bottom sheet (`UITheme.Controls.Alert` and
+/// `ActionSheet`). Tapping an action dismisses the controller, then calls the action's handler.
 @MainActor open class UIAlertController: UIViewController, UISpringLoadedInteractionSupporting {
     private var _preferredStyle: UIAlertController.Style = .alert
     private var _actions: [UIAlertAction] = []
@@ -61,13 +62,7 @@ import DeveloperToolsSupport
             return
         }
         let field = _AlertTextField(frame: CGRect(x: 0, y: 0, width: 238, height: 30))
-        field.font = .preferredFont(forTextStyle: .subheadline)
-        field.backgroundColor = UIColor(dynamicProvider: { t in
-            t.userInterfaceStyle == .dark ? UIColor(red: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1) : .white
-        })
-        field.layer.cornerRadius = 7
-        field.layer.borderWidth = 0.5
-        field.layer.borderColor = UIColor.opaqueSeparator.cgColor
+        field._applyTheme()
         field.addAction(UIAction { [weak self] _ in self?._returnPressed() }, for: .primaryActionTriggered)
         _textFields.append(field)
         configurationHandler?(field)
@@ -174,47 +169,77 @@ import DeveloperToolsSupport
 
 // MARK: - Views
 
-/// A text field in an alert: its text inset from the rounded border.
+/// A text field in an alert: its text inset from the rounded border, or the theme's `.roundedRect` field where alerts
+/// are dialogs. What the app changes in it stays.
 final class _AlertTextField: UITextField {
+    private static let background = UIColor(dynamicProvider: { t in
+        t.userInterfaceStyle == .dark ? UIColor(red: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1) : .white
+    })
+    private var themeFont: UIFont?
+    private var isOutlined: Bool?
+    private var insetsText: Bool { isOutlined != true || borderStyle != .roundedRect }
+
+    func _applyTheme() {
+        let outlined = traitCollection.theme._control(\.alert).dialog != nil
+        if themeFont == nil || font == themeFont {
+            font = .preferredFont(forTextStyle: outlined ? .body : .subheadline)
+            themeFont = font
+        }
+        guard outlined != isOutlined else { return }
+        let isFirst = isOutlined == nil
+        isOutlined = outlined
+        if isFirst || backgroundColor === (outlined ? Self.background : nil) { backgroundColor = outlined ? nil : Self.background }
+        if isFirst || borderStyle == (outlined ? .none : .roundedRect) { borderStyle = outlined ? .roundedRect : .none }
+        if isFirst || layer.cornerRadius == (outlined ? 7 : 0) { layer.cornerRadius = outlined ? 0 : 7 }
+        if isFirst || layer.borderWidth == (outlined ? 0.5 : 0) { layer.borderWidth = outlined ? 0 : 0.5 }
+        if isFirst { layer.borderColor = UIColor.opaqueSeparator.cgColor }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        _applyTheme()
+    }
+
     override func textRect(forBounds bounds: CGRect) -> CGRect {
-        super.textRect(forBounds: bounds).insetBy(dx: 6, dy: 0)
+        insetsText ? super.textRect(forBounds: bounds).insetBy(dx: 6, dy: 0) : super.textRect(forBounds: bounds)
     }
     override func editingRect(forBounds bounds: CGRect) -> CGRect { textRect(forBounds: bounds) }
     override func placeholderRect(forBounds bounds: CGRect) -> CGRect { textRect(forBounds: bounds) }
 }
 
-/// The colors iOS's alerts use (their blurred material, flattened).
-enum _AlertColors {
-    static let background = UIColor(dynamicProvider: { t in
-        t.userInterfaceStyle == .dark ? UIColor(red: 37 / 255, green: 37 / 255, blue: 39 / 255, alpha: 1)
-            : UIColor(red: 242 / 255, green: 242 / 255, blue: 242 / 255, alpha: 1)
-    })
-    static let cancelBackground = UIColor(dynamicProvider: { t in
-        t.userInterfaceStyle == .dark ? UIColor(red: 44 / 255, green: 44 / 255, blue: 46 / 255, alpha: 1) : .white
-    })
-    static let highlight = UIColor(dynamicProvider: { t in
+/// A button for an action: its title in the action's style, and a highlight or the theme's state layer while touched.
+final class _AlertActionButton: UIControl {
+    private static let highlight = UIColor(dynamicProvider: { t in
         t.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.1) : UIColor(white: 0, alpha: 0.1)
     })
-}
-
-/// A button for an action: its title in the action's style, a highlight while touched.
-final class _AlertActionButton: UIControl {
     let label = UILabel()
     let action: UIAlertAction
     private let base: UIColor?
+    private let stateLayer: _ControlStateLayer?
+    /// At the title's sides.
+    private let padding: CGFloat
+    /// The capsule or rectangle that the state layer covers, in the middle of the button.
+    private let shape: UITheme.Controls.ButtonSize?
 
-    init(action: UIAlertAction, font: UIFont, color: UIColor, background: UIColor?) {
+    /// A row of an alert or action sheet, with its title in the center or, with `isLeading`, at its start. With a `shape`,
+    /// a button of that size.
+    init(action: UIAlertAction, font: UIFont, color: UIColor, background: UIColor?, theme: UITheme, isLeading: Bool = false, padding: CGFloat = 12,
+         shape: UITheme.Controls.ButtonSize? = nil) {
         self.action = action
         base = background
+        self.padding = padding
+        self.shape = shape
+        stateLayer = theme._control(\.stateLayer) == .none ? nil : _ControlStateLayer(frame: .zero)
         super.init(frame: .zero)
         backgroundColor = background
         label.text = action.title
         label.font = font
         label.textColor = color
-        label.textAlignment = .center
+        label.textAlignment = isLeading ? .natural : .center
         label.numberOfLines = 1
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.7
+        if let stateLayer { addSubview(stateLayer) }
         addSubview(label)
         isEnabled = action.isEnabled
         isAccessibilityElement = true
@@ -226,12 +251,27 @@ final class _AlertActionButton: UIControl {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override var isHighlighted: Bool {
-        didSet { backgroundColor = isHighlighted ? _AlertColors.highlight.resolvedColor(with: traitCollection).blended(over: base) : base }
+        didSet {
+            guard stateLayer == nil else { return }
+            backgroundColor = isHighlighted ? Self.highlight.resolvedColor(with: traitCollection).blended(over: base) : base
+        }
     }
+
+    override func _controlStateDidChange() {
+        super._controlStateDidChange()
+        stateLayer?.update(for: self, color: label.textColor)
+    }
+
+    /// The button's width with the whole title.
+    var titleWidth: CGFloat { ceil(label.sizeThatFits(CGSize(width: 10000, height: 100)).width) + 2 * padding }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        label.frame = bounds.insetBy(dx: 12, dy: 0)
+        label.frame = bounds.insetBy(dx: padding, dy: 0)
+        guard let stateLayer else { return }
+        let height = min(bounds.height, shape.map { max($0.height, ceil(label.font.lineHeight)) } ?? bounds.height)
+        let frame = CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
+        stateLayer.layout(frame, cornerRadius: shape.map { traitCollection.theme.shapes.radius($0.corner, for: frame.size) } ?? 0)
     }
 }
 
@@ -265,9 +305,16 @@ final class _AlertView: UIView {
     private var separators: [UIView] = []
     /// Two short actions side by side.
     private var sideBySide = false
+    private var alertStyle: UITheme.Controls.Alert { traitCollection.theme._control(\.alert) }
+    private var sheetStyle: UITheme.Controls.ActionSheet { traitCollection.theme._control(\.actionSheet) }
+    /// Material's arrangements, where the theme has them.
+    private var dialog: UITheme.Controls.AlertDialog? { _mode == .alert ? alertStyle.dialog : nil }
+    private var list: UITheme.Controls.ActionList? { _mode == .alert ? nil : sheetStyle.list }
+    private let handle = UIView()
+    private var appliedTheme: UITheme?
+    /// What the screen's bottom edge takes of a sheet that reaches it.
+    var _bottomInset: CGFloat = 0 { didSet { if _bottomInset != oldValue { setNeedsLayout() } } }
 
-    static let alertWidth: CGFloat = 270
-    static let sheetRowHeight: CGFloat = 57
     static let alertRowHeight: CGFloat = 44
 
     override init(frame: CGRect) {
@@ -279,6 +326,8 @@ final class _AlertView: UIView {
         addSubview(cancelGroup)
         group.addSubview(headerScroll)
         group.addSubview(buttonScroll)
+        handle.isUserInteractionEnabled = false
+        group.addSubview(handle)
         headerScroll.addSubview(titleLabel)
         headerScroll.addSubview(messageLabel)
         for l in [titleLabel, messageLabel] {
@@ -294,18 +343,41 @@ final class _AlertView: UIView {
     /// Rebuilds the labels, fields and buttons from the controller.
     func _reload() {
         guard let c = _controller else { return }
-        let sheet = _mode != .alert
-        group.backgroundColor = _mode == .popover ? .clear : _AlertColors.background
-        group.layer.cornerRadius = _mode == .popover ? 0 : (sheet ? 13 : 14)
-        cancelGroup.backgroundColor = _AlertColors.cancelBackground
-        cancelGroup.layer.cornerRadius = 13
-        cancelGroup.isHidden = !(_mode == .sheet && c.actions.contains { $0.style == .cancel })
+        let sheet = _mode != .alert, theme = traitCollection.theme, dialog = dialog, list = list
+        let alertStyle = alertStyle, sheetStyle = sheetStyle
+        appliedTheme = theme
+        group.backgroundColor = _mode == .popover ? .clear : (sheet ? sheetStyle.background : alertStyle.background).dynamic
+        // Round enough for the largest theme: a box's `full` is half of its shorter side.
+        func radius(_ corner: UITheme.Corner) -> CGFloat { theme.shapes.radius(corner, for: CGSize(width: alertStyle.minimumWidth, height: 200)) }
+        group.layer.cornerRadius = _mode == .popover ? 0 : radius(sheet ? sheetStyle.corner : alertStyle.corner)
+        // A list reaches the screen's bottom edge.
+        group.layer.maskedCorners = list == nil ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+            : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        cancelGroup.backgroundColor = sheetStyle.cancelBackground.dynamic
+        cancelGroup.layer.cornerRadius = radius(sheetStyle.corner)
+        cancelGroup.isHidden = !(_mode == .sheet && list == nil && c.actions.contains { $0.style == .cancel })
+        let grabber = theme._control(\.sheet)
+        handle.isHidden = _mode != .sheet || list == nil
+        handle.bounds.size = grabber.grabberSize
+        handle.layer.cornerRadius = grabber.grabberSize.height / 2
+        handle.backgroundColor = grabber.grabber.dynamic
 
         titleLabel.text = c.title
         titleLabel.isHidden = (c.title ?? "").isEmpty
         messageLabel.text = c.message
         messageLabel.isHidden = (c.message ?? "").isEmpty
-        if sheet {
+        for l in [titleLabel, messageLabel] { l.textAlignment = dialog == nil && list == nil ? .center : .natural }
+        if let dialog {
+            titleLabel.font = dialog.title._scaledFont
+            messageLabel.font = dialog.message._scaledFont
+            titleLabel.textColor = dialog.titleColor.dynamic
+            messageLabel.textColor = dialog.messageColor.dynamic
+        } else if let list {
+            titleLabel.font = list.title._scaledFont
+            messageLabel.font = list.message._scaledFont
+            titleLabel.textColor = list.titleColor.dynamic
+            messageLabel.textColor = list.messageColor.dynamic
+        } else if sheet {
             titleLabel.font = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .semibold)
             messageLabel.font = .preferredFont(forTextStyle: .footnote)
             titleLabel.textColor = .secondaryLabel
@@ -329,22 +401,42 @@ final class _AlertView: UIView {
         separators = []
         let bold = c.preferredAction ?? (c.actions.contains { $0.style == .cancel } && c.preferredAction == nil ? c.actions.first { $0.style == .cancel } : nil)
         let body = UIFont.preferredFont(forTextStyle: sheet ? .title3 : .body)
+        let buttonStyle = theme._control(\.button)
+        func themed(_ action: UIAlertAction) -> _AlertActionButton? {
+            if let dialog {
+                let size = buttonStyle.medium
+                let disabled = buttonStyle.palette?.plain.content.resolved(.disabled, with: traitCollection) ?? .tertiaryLabel
+                let color = !action.isEnabled ? disabled : action.style == .destructive ? dialog.destructive.dynamic : tintColor ?? .tintColor
+                let title = action === c.preferredAction ? dialog.preferredAction : size.title ?? buttonStyle.title
+                return _AlertActionButton(action: action, font: title._scaledFont, color: color, background: nil, theme: theme,
+                                          padding: size.plainPadding, shape: size)
+            }
+            guard let list else { return nil }
+            var color = action.style == .destructive ? list.destructive : list.actionColor
+            if !action.isEnabled { color.opacity *= list.disabledOpacity }
+            return _AlertActionButton(action: action, font: list.action._scaledFont, color: color.dynamic, background: nil, theme: theme,
+                                      isLeading: true, padding: list.padding)
+        }
         func make(_ action: UIAlertAction, background: UIColor?) -> _AlertActionButton {
+            if let button = themed(action) {
+                button.addAction(UIAction { [weak c] _ in c?._perform(action) }, for: .touchUpInside)
+                return button
+            }
             let font = action === bold ? UIFont.systemFont(ofSize: body.pointSize, weight: .semibold) : body
-            let color: UIColor = !action.isEnabled ? .tertiaryLabel : (action.style == .destructive ? .systemRed : (tintColor ?? .systemBlue))
-            let button = _AlertActionButton(action: action, font: font, color: color, background: background)
+            let color: UIColor = !action.isEnabled ? .tertiaryLabel : (action.style == .destructive ? .systemRed : (tintColor ?? .tintColor))
+            let button = _AlertActionButton(action: action, font: font, color: color, background: background, theme: theme)
             button.addAction(UIAction { [weak c] _ in c?._perform(action) }, for: .touchUpInside)
             return button
         }
         var ordered = c.actions.filter { $0.style != .cancel }
         let cancel = c.actions.first { $0.style == .cancel }
-        if _mode == .sheet, let cancel {
+        if _mode == .sheet, list == nil, let cancel {
             let b = make(cancel, background: nil)
             cancelGroup.addSubview(b)
             cancelButton = b
         } else if let cancel, _mode != .popover {
-            // An alert: cancel on the left of two, else last.
-            if ordered.count == 1 { ordered.insert(cancel, at: 0) } else { ordered.append(cancel) }
+            // An alert: cancel on the left of two, else last, as in a list.
+            if ordered.count == 1, list == nil { ordered.insert(cancel, at: 0) } else { ordered.append(cancel) }
         }
         for a in ordered {
             let b = make(a, background: nil)
@@ -352,8 +444,9 @@ final class _AlertView: UIView {
             buttons.append(b)
         }
         sideBySide = false
+        guard dialog == nil, list == nil else { return setNeedsLayout() }
         if _mode == .alert, buttons.count == 2 {
-            let half = (Self.alertWidth - 0.5) / 2 - 24
+            let half = (alertStyle.minimumWidth - 0.5) / 2 - 24
             sideBySide = buttons.allSatisfy { $0.label.sizeThatFits(CGSize(width: 1000, height: 44)).width <= half }
         }
         let separatorCount = max(0, buttons.count - (sideBySide ? 1 : 0)) + (sideBySide ? 1 : 0)
@@ -369,6 +462,19 @@ final class _AlertView: UIView {
         setNeedsLayout()
     }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard let appliedTheme, appliedTheme != traitCollection.theme else { return }
+        _reload()
+        // The container gives the alert its new size.
+        superview?.setNeedsLayout()
+    }
+
+    override func tintColorDidChange() {
+        super.tintColorDidChange()
+        if dialog != nil { _reload() }
+    }
+
     // MARK: Layout
 
     private struct Metrics {
@@ -380,6 +486,7 @@ final class _AlertView: UIView {
 
     /// The header's height at a width (labels and fields), laying them out at `apply`.
     private func layoutHeader(width: CGFloat, apply: Bool) -> CGFloat {
+        if dialog != nil || list != nil { return layoutLeadingHeader(width: width, apply: apply) }
         let sheet = _mode != .alert
         let side: CGFloat = 16
         let inner = width - 2 * side
@@ -409,47 +516,112 @@ final class _AlertView: UIView {
         return y + (sheet ? 14 : (fieldViews.isEmpty ? 20 : 16))
     }
 
-    private var rowHeight: CGFloat { _mode == .alert ? Self.alertRowHeight : Self.sheetRowHeight }
+    /// The same for a dialog or a list, whose texts start at the leading side.
+    private func layoutLeadingHeader(width: CGFloat, apply: Bool) -> CGFloat {
+        let padding = dialog?.padding ?? list?.padding ?? 0, inner = width - 2 * padding
+        var y = dialog == nil ? 0 : padding
+        var isEmpty = true
+        func place(_ view: UIView, height: CGFloat, after spacing: CGFloat) {
+            if !isEmpty { y += spacing }
+            if apply { view.frame = CGRect(x: padding, y: y, width: inner, height: height) }
+            y += height
+            isEmpty = false
+        }
+        if dialog == nil, handle.isHidden { y = padding }
+        for label in [titleLabel, messageLabel] where !label.isHidden {
+            place(label, height: ceil(label.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height), after: dialog?.titleSpacing ?? 4)
+        }
+        for field in fieldViews { place(field, height: field.intrinsicContentSize.height, after: dialog?.fieldSpacing ?? 0) }
+        // Actions alone still have a dialog's padding above them.
+        guard !isEmpty else { return dialog?.padding ?? 0 }
+        return y + (dialog?.contentSpacing ?? padding)
+    }
+
+    private var rowHeight: CGFloat {
+        guard list != nil else { return _mode == .alert ? Self.alertRowHeight : sheetStyle.rowHeight }
+        return max(sheetStyle.rowHeight, titleHeight + 16)
+    }
+
+    /// A dialog's action, with room for titles in the largest text sizes.
+    private func actionHeight(_ dialog: UITheme.Controls.AlertDialog) -> CGFloat { max(dialog.actionHeight, titleHeight + 8) }
+
+    private var titleHeight: CGFloat { ceil(buttons.reduce(0) { max($0, $1.label.font?.lineHeight ?? 0) }) }
+
+    /// A dialog's actions: in one row at the trailing side, cancel first, or one below the other, cancel last, where they
+    /// don't fit.
+    private func isOneRow(width: CGFloat) -> Bool {
+        guard let dialog else { return false }
+        return rowWidth(dialog) <= width - 2 * dialog.padding
+    }
+
+    private func rowWidth(_ dialog: UITheme.Controls.AlertDialog) -> CGFloat {
+        buttons.reduce(0) { $0 + $1.titleWidth } + dialog.actionSpacing * CGFloat(max(0, buttons.count - 1))
+    }
 
     private func metrics(width: CGFloat) -> Metrics {
+        if let dialog {
+            let header = layoutHeader(width: width, apply: false)
+            let rows = buttons.isEmpty ? 0 : isOneRow(width: width) ? 1 : buttons.count
+            return Metrics(width: width, header: header, buttons: rows == 0 ? 0 : CGFloat(rows) * actionHeight(dialog) + dialog.padding, cancel: 0)
+        }
+        if list != nil {
+            return Metrics(width: width, header: layoutHeader(width: width, apply: false), buttons: CGFloat(buttons.count) * rowHeight, cancel: 0)
+        }
         let header = layoutHeader(width: width, apply: false)
         let rows = sideBySide ? 1 : buttons.count
         let buttonsHeight = CGFloat(rows) * rowHeight + (header > 0 || !sideBySide ? CGFloat(rows) * 0.5 : 0)
-        let cancel: CGFloat = cancelButton != nil ? Self.sheetRowHeight + 8 : 0
+        let cancel: CGFloat = cancelButton != nil ? rowHeight + 8 : 0
         return Metrics(width: width, header: header, buttons: rows == 0 ? 0 : buttonsHeight, cancel: cancel)
     }
 
     /// The width the content takes in a space of `size`.
     private func contentWidth(for size: CGSize) -> CGFloat {
         switch _mode {
-        case .alert: return Self.alertWidth
-        case .sheet: return min(size.width, 414)
+        case .alert: return dialog.map { dialogWidth($0, in: size.width) } ?? alertStyle.minimumWidth
+        case .sheet: return min(size.width, sheetStyle.maximumWidth)
         case .popover: return size.width
         }
     }
 
+    private func dialogWidth(_ dialog: UITheme.Controls.AlertDialog, in available: CGFloat) -> CGFloat {
+        let texts = [titleLabel, messageLabel].filter { !$0.isHidden }.map { ceil($0.sizeThatFits(CGSize(width: 10000, height: 10000)).width) }
+        let limit = min(available, alertStyle.maximumWidth), row = rowWidth(dialog)
+        let actions = row + 2 * dialog.padding <= limit ? row : buttons.map(\.titleWidth).max() ?? 0
+        let content = max(texts.max() ?? 0, actions, fieldViews.isEmpty ? 0 : dialog.fieldWidth)
+        return min(available, max(alertStyle.minimumWidth, min(limit, content + 2 * dialog.padding)))
+    }
+
+    private var handleHeight: CGFloat { handle.isHidden ? 0 : list?.handleHeight ?? 0 }
+
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let w = contentWidth(for: size)
         let m = metrics(width: w)
-        return CGSize(width: w, height: min(size.height, m.header + m.buttons + m.cancel))
+        return CGSize(width: w, height: min(size.height, handleHeight + m.header + m.buttons + m.cancel + (list == nil ? 0 : _bottomInset)))
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = bounds.width
         let m = metrics(width: w)
-        let available = bounds.height - m.cancel
+        let top = handleHeight, bottom = list == nil ? 0 : _bottomInset
+        let available = bounds.height - m.cancel - top - bottom
         // When it doesn't all fit, the header scrolls first; the actions keep at least half.
         var buttonsVisible = m.buttons, headerVisible = m.header
         if m.header + m.buttons > available {
             buttonsVisible = min(m.buttons, max(available - m.header, available / 2))
             headerVisible = max(0, available - buttonsVisible)
         }
-        group.frame = CGRect(x: 0, y: 0, width: w, height: headerVisible + buttonsVisible)
-        headerScroll.frame = CGRect(x: 0, y: 0, width: w, height: headerVisible)
+        group.frame = CGRect(x: 0, y: 0, width: w, height: top + headerVisible + buttonsVisible + bottom)
+        handle.center = CGPoint(x: w / 2, y: top / 2)
+        headerScroll.frame = CGRect(x: 0, y: top, width: w, height: headerVisible)
         headerScroll.contentSize = CGSize(width: w, height: layoutHeader(width: w, apply: true))
-        buttonScroll.frame = CGRect(x: 0, y: headerVisible, width: w, height: buttonsVisible)
+        buttonScroll.frame = CGRect(x: 0, y: top + headerVisible, width: w, height: buttonsVisible)
         buttonScroll.contentSize = CGSize(width: w, height: m.buttons)
+        if let dialog { return layoutActions(dialog, width: w) }
+        if list != nil {
+            for (i, button) in buttons.enumerated() { button.frame = CGRect(x: 0, y: CGFloat(i) * rowHeight, width: w, height: rowHeight) }
+            return
+        }
         let line: CGFloat = 0.5
         var si = 0
         func separator(_ frame: CGRect) {
@@ -476,8 +648,29 @@ final class _AlertView: UIView {
         }
         for s in separators[si...] { s.frame = .zero }
         if let cancel = cancelButton {
-            cancelGroup.frame = CGRect(x: 0, y: group.frame.maxY + 8, width: w, height: Self.sheetRowHeight)
+            cancelGroup.frame = CGRect(x: 0, y: group.frame.maxY + 8, width: w, height: rowHeight)
             cancel.frame = cancelGroup.bounds
+        }
+    }
+
+    private func layoutActions(_ dialog: UITheme.Controls.AlertDialog, width: CGFloat) {
+        let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft, inner = width - 2 * dialog.padding, height = actionHeight(dialog)
+        func place(_ button: UIView, x: CGFloat, y: CGFloat, width w: CGFloat) {
+            button.frame = CGRect(x: rightToLeft ? width - x - w : x, y: y, width: w, height: height)
+        }
+        // Two actions have cancel first already, and more have it last.
+        let isCancel = { (b: _AlertActionButton) in b.action.style == .cancel }
+        if isOneRow(width: width) {
+            var x = width - dialog.padding - rowWidth(dialog)
+            for button in buttons.filter(isCancel) + buttons.filter({ !isCancel($0) }) {
+                place(button, x: x, y: 0, width: button.titleWidth)
+                x += button.titleWidth + dialog.actionSpacing
+            }
+        } else {
+            for (i, button) in (buttons.filter { !isCancel($0) } + buttons.filter(isCancel)).enumerated() {
+                let w = min(inner, button.titleWidth)
+                place(button, x: width - dialog.padding - w, y: CGFloat(i) * height, width: w)
+            }
         }
     }
 
@@ -528,6 +721,11 @@ final class _AlertView: UIView {
         let b = container.bounds
         let safe = container.window?.safeAreaInsets ?? .zero
         let keyboard = _KeyboardFrames.height
+        if isSheet, let view = view as? _AlertView, view.traitCollection.theme._control(\.actionSheet).list != nil {
+            view._bottomInset = safe.bottom
+            let size = view.sizeThatFits(CGSize(width: b.width, height: b.height - safe.top - 8))
+            return CGRect(x: (b.width - size.width) / 2, y: b.maxY - size.height, width: size.width, height: size.height).integral
+        }
         if isSheet {
             let available = CGSize(width: b.width - max(safe.left, safe.right) * 2 - 16, height: b.height - safe.top - max(safe.bottom, 8) - 8 - 8)
             let size = view.sizeThatFits(available)
@@ -544,19 +742,29 @@ final class _AlertView: UIView {
         _dimming?.frame = container.bounds
         guard let view = presentedView, view.superview === container else { return }
         if let t = _presented._presentation.transition, !t._isFinished, !t._isSizeTransition { return }
+        _dimming?.alpha = _scrimOpacity
         view.frame = frameOfPresentedViewInContainerView
     }
+
+    private var _scrimOpacity: CGFloat { _dimming?.traitCollection.theme._control(\.scrim).opacity ?? 0 }
 
     override func _handleBackGesture() {
         // Android's back is the cancel action; an alert without one stays, as iOS's can't be dismissed.
         alert?._performCancel()
     }
 
-    override func _transitionDuration(presenting: Bool) -> TimeInterval {
-        isSheet ? (presenting ? 0.4 : 0.3) : (presenting ? 0.3 : 0.2)
+    override func _transitionMotion(presenting: Bool) -> UITheme.Animation? {
+        if isSheet {
+            let motion = _transitionTheme._motion(\.actionSheet)
+            return presenting ? motion.enter : motion.exit
+        }
+        let motion = _transitionTheme._motion(\.alert)
+        return presenting ? motion.enter : motion.exit
     }
 
-    override var _transitionOptions: UIView.AnimationOptions { [.curveEaseOut] }
+    private func _alertTransform(presenting: Bool) -> CGAffineTransform {
+        _transitionTheme._reducesMotion ? .identity : _transitionTheme._motion(\.alert).transform(entering: presenting, frame: presentedView?.frame ?? .zero)
+    }
 
     override func _transitionWillAnimate(presenting: Bool, context: any UIViewControllerContextTransitioning) {
         guard let container = _container, let view = presentedView, presenting else { return }
@@ -565,11 +773,11 @@ final class _AlertView: UIView {
             view.frame = frameOfPresentedViewInContainerView
             view.layoutIfNeeded()
             _dimming?.alpha = 0
-            if isSheet {
+            if isSheet, !_transitionTheme._reducesMotion {
                 view.frame.origin.y = container.bounds.maxY
             } else {
                 view.alpha = 0
-                view.transform = CGAffineTransform(scaleX: 1.15, y: 1.15)
+                if !isSheet { view.transform = _alertTransform(presenting: true) }
             }
         }
         alert?._focusFirstField()
@@ -577,14 +785,15 @@ final class _AlertView: UIView {
 
     override func _transitionAnimations(presenting: Bool, context: any UIViewControllerContextTransitioning) {
         guard let container = _container, let view = presentedView else { return }
-        _dimming?.alpha = presenting ? 0.2 : 0
-        if isSheet {
+        _dimming?.alpha = presenting ? _scrimOpacity : 0
+        if isSheet, !_transitionTheme._reducesMotion {
             view.frame.origin.y = presenting ? frameOfPresentedViewInContainerView.minY : container.bounds.maxY
         } else if presenting {
             view.alpha = 1
             view.transform = .identity
         } else {
             view.alpha = 0
+            if !isSheet { view.transform = _alertTransform(presenting: false) }
         }
     }
 

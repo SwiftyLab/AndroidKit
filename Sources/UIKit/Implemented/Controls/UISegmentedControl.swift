@@ -20,12 +20,13 @@ import DeveloperToolsSupport
 /// segment's `UIAction` (if it has one), then `.valueChanged` and `.primaryActionTriggered`. A momentary control
 /// sends them on every tap and has a `selectedSegmentIndex` only while they run. Each segment is a button for
 /// screen readers.
+///
+/// That's iOS's look. The theme has its measurements and colors (`UITheme.Controls.SegmentedControl`), and can give it
+/// Material's: a connected button group, where each segment is a button with a small gap to the next. The selected one is
+/// a capsule in another color, the pressed one has smaller inner corners and a state layer, and nothing slides. A momentary
+/// control's segments only look pressed.
 @MainActor open class UISegmentedControl: UIControl, UISpringLoadedInteractionSupporting {
-    private static let _height: CGFloat = 32
-    private static let _outerRadius: CGFloat = 8.91
     private static let _indicatorInset: CGFloat = 2
-    private static let _innerRadius: CGFloat = 6.93
-    private static let _horizontalPadding: CGFloat = 12
     private static let _dividerHeight: CGFloat = 16
 
     struct _Segment {
@@ -44,6 +45,10 @@ import DeveloperToolsSupport
     private var _dividers: [UIImageView] = []
     private let _background = UIImageView()
     private let _indicator = UIView()
+    /// The segments' buttons, in themes with connected buttons.
+    private(set) var _buttons: [_ConnectedButton] = []
+    /// The theme's style that the control is laid out with.
+    private var _style = UITheme.current._control(\.segmentedControl)
 
     private var _titleAttributes: [UInt: [NSAttributedString.Key: Any]] = [:]
     private var _backgroundImages: [String: UIImage] = [:]
@@ -94,7 +99,6 @@ import DeveloperToolsSupport
         _background.isUserInteractionEnabled = false
         _background.clipsToBounds = true
         _indicator.isUserInteractionEnabled = false
-        _indicator.layer.cornerRadius = UISegmentedControl._innerRadius
         _indicator.layer.shadowColor = UIColor.black.cgColor
         _indicator.layer.shadowOpacity = 0.12
         _indicator.layer.shadowOffset = CGSize(width: 0, height: 3)
@@ -102,6 +106,17 @@ import DeveloperToolsSupport
         addSubview(_background)
         addSubview(_indicator)
         _updateAppearance()
+    }
+
+    /// Takes the theme's style, and the size that goes with it if the control had the last style's.
+    private func _updateStyle() {
+        let style = traitCollection.theme._control(\.segmentedControl)
+        if style != _style {
+            let hadItsSize = bounds.size == intrinsicContentSize
+            _style = style
+            if hadItsSize { _resize(to: intrinsicContentSize) }
+        }
+        _rebuild()
     }
 
     // MARK: Segments
@@ -227,7 +242,7 @@ import DeveloperToolsSupport
     /// The segment the indicator sits under, if any.
     private var _shownIndex: Int? {
         if let target = _dragTarget { return target }
-        if isMomentary { return _momentaryShown }
+        if isMomentary { return _style.buttons == nil ? _momentaryShown : nil }
         return _selectedIndex == UISegmentedControl.noSegment ? nil : _selectedIndex
     }
 
@@ -295,12 +310,12 @@ import DeveloperToolsSupport
 
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        _rebuild()
+        _updateStyle()
     }
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        _rebuild()
+        _updateStyle()
     }
 
     override func _controlStateDidChange() {
@@ -318,14 +333,14 @@ import DeveloperToolsSupport
     }
 
     /// The title attributes for a state: what was set for it (selected and highlighted fall back to selected),
-    /// over what was set for `.normal`, over iOS's defaults.
+    /// over what was set for `.normal`, over the theme's.
     private func _attributes(for state: UIControl.State) -> [NSAttributedString.Key: Any] {
         let traits = traitCollection
-        let selected = state.contains(.selected)
-        var result: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 13, weight: selected ? .semibold : .regular),
-            .foregroundColor: (state.contains(.disabled) ? UIColor.tertiaryLabel : UIColor.label).resolvedColor(with: traits),
-        ]
+        let selected = state.contains(.selected), title = selected ? _style.selectedTitle : _style.title
+        var color = (selected ? _style.selectedContent : _style.content).resolved(state.contains(.disabled) ? .disabled : .normal, with: traits)
+        // The theme's color goes with its own selection, and not with one the app colors.
+        if selected, _style.buttons != nil, let own = selectedSegmentTintColor?.resolvedColor(with: traits), own._a > 0.5 { color = own._contrasting }
+        var result: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: title.size, weight: title.weight), .foregroundColor: color]
         func merge(_ s: UIControl.State) { if let a = _titleAttributes[s.rawValue] { result.merge(a) { $1 } } }
         merge(.normal)
         if selected { merge(.selected) }
@@ -340,6 +355,14 @@ import DeveloperToolsSupport
     private func _rebuild() {
         for v in _contentViews { v.removeFromSuperview() }
         for d in _dividers { d.removeFromSuperview() }
+        // Buttons stay as they are, so that a title set during a press doesn't interrupt their state layers.
+        let buttons = _style.buttons == nil ? 0 : _segments.count
+        while _buttons.count > buttons { _buttons.removeLast().removeFromSuperview() }
+        while _buttons.count < buttons {
+            let button = _ConnectedButton()
+            insertSubview(button, aboveSubview: _buttons.last ?? _background)
+            _buttons.append(button)
+        }
         _contentViews = _segments.map { segment -> UIView in
             if let image = segment.image {
                 let view = UIImageView(image: image.renderingMode == .automatic ? image.withRenderingMode(.alwaysTemplate) : image)
@@ -373,15 +396,14 @@ import DeveloperToolsSupport
         if let image = _backgroundImages[Self._key(state.rawValue, 0)] ?? _backgroundImages[Self._key(0, 0)] {
             _background.image = image
             _background.backgroundColor = nil
-            _background.layer.cornerRadius = 0
         } else {
             _background.image = nil
-            _background.backgroundColor = UIColor.tertiarySystemFill.resolvedColor(with: traits)
-            _background.layer.cornerRadius = UISegmentedControl._outerRadius
+            _background.backgroundColor = _style.buttons == nil ? _style.track.resolved(_styleState, with: traits) : nil
         }
-        _indicator.backgroundColor = (selectedSegmentTintColor ?? ._raisedControlFill).resolvedColor(with: traits)
-        _indicator.isHidden = _shownIndex == nil || !_backgroundImages.isEmpty
-        _indicator.alpha = isEnabled ? 1 : 0.5
+        _indicator.backgroundColor = _style.selection.resolved(_styleState, own: selectedSegmentTintColor, with: traits)
+        _indicator.isHidden = _shownIndex == nil || !_backgroundImages.isEmpty || _style.buttons != nil
+        _indicator.alpha = isEnabled ? 1 : _style.disabledSelectionOpacity
+        _updateButtons()
         for (i, view) in _contentViews.enumerated() where i < _segments.count {
             let state = _state(ofSegment: i)
             let attributes = _attributes(for: state)
@@ -390,8 +412,8 @@ import DeveloperToolsSupport
             } else if let imageView = view as? UIImageView {
                 imageView.tintColor = (attributes[.foregroundColor] as? UIColor) ?? .label
             }
-            // A pressed segment that isn't selected dims its content.
-            view.alpha = state.contains(.highlighted) && !state.contains(.selected) ? 0.35 : 1
+            // A pressed segment that isn't selected dims its content, unless it has a state layer.
+            view.alpha = state.contains(.highlighted) && !state.contains(.selected) && _style.buttons == nil ? 0.35 : 1
         }
         for (i, divider) in _dividers.enumerated() {
             let left = _state(ofSegment: i), right = _state(ofSegment: i + 1)
@@ -404,10 +426,36 @@ import DeveloperToolsSupport
                 divider.backgroundColor = UIColor.separator.resolvedColor(with: traits)
                 // Dividers next to the indicator or a pressed segment fade out.
                 let near = [i, i + 1].contains { _shownIndex == $0 || (_highlightedIndex == $0 && _pressedInside && !_draggingSelection) }
-                divider.alpha = near ? 0 : 1
+                divider.alpha = near || _style.buttons != nil ? 0 : 1
             }
         }
         setNeedsLayout()
+    }
+
+    /// The segment under the finger: while the selection is dragged that's where it is now, not where the drag began.
+    private func _isPressed(_ i: Int) -> Bool { _draggingSelection ? _dragTarget == i : _highlightedIndex == i && _pressedInside }
+
+    private func _updateButtons() {
+        let traits = traitCollection
+        for (i, button) in _buttons.enumerated() where i < _segments.count {
+            let state = _state(ofSegment: i), isSelected = _shownIndex == i
+            let interaction: UITheme._InteractionState = state.contains(.disabled) ? .disabled : .normal
+            button.isHidden = !_backgroundImages.isEmpty
+            button.update(for: self, isPressed: _isPressed(i), isFocused: isFocused && isSelected,
+                          color: isSelected ? _style.selection.resolved(interaction, own: selectedSegmentTintColor, with: traits)
+                              : _style.track.resolved(interaction, with: traits),
+                          content: (_attributes(for: state)[.foregroundColor] as? UIColor) ?? .label)
+        }
+    }
+
+    private func _layoutButtons(_ frames: [CGRect]) {
+        guard let style = _style.buttons else { return }
+        let shapes = traitCollection.theme.shapes, isMirrored = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        for (i, button) in _buttons.enumerated() where i < frames.count {
+            let first = i == 0, last = i == frames.count - 1
+            button.layout(in: frames[i], isFirst: isMirrored ? last : first, isLast: isMirrored ? first : last, isPressed: _isPressed(i), style: style,
+                          outerCorner: _style.trackCorner, ownCorner: _shownIndex == i ? _style.selectionCorner : nil, shapes: shapes)
+        }
     }
 
     // MARK: Layout
@@ -430,7 +478,7 @@ import DeveloperToolsSupport
         var widths = _segments.map(\.width)
         if !autoIndices.isEmpty {
             if apportionsSegmentWidthsByContent {
-                let contents = autoIndices.map { _contentWidth($0) + 2 * UISegmentedControl._horizontalPadding }
+                let contents = autoIndices.map { _contentWidth($0) + 2 * _style.padding }
                 let total = contents.reduce(0, +)
                 for (k, i) in autoIndices.enumerated() { widths[i] = total > 0 ? remaining * contents[k] / total : remaining / CGFloat(autoIndices.count) }
             } else {
@@ -454,8 +502,10 @@ import DeveloperToolsSupport
     }
 
     private func _layoutParts() {
+        let frames = _segmentFrames(width: bounds.width), shapes = traitCollection.theme.shapes
         _background.frame = bounds
-        let frames = _segmentFrames(width: bounds.width)
+        _background.layer.cornerRadius = _background.image == nil ? shapes.radius(_style.trackCorner, for: bounds.size) : 0
+        _layoutButtons(frames)
         for (i, view) in _contentViews.enumerated() where i < frames.count {
             let f = frames[i]
             var type: UISegmentedControl.Segment = .center
@@ -485,6 +535,7 @@ import DeveloperToolsSupport
         if let shown = _shownIndex, shown < frames.count {
             _indicator.bounds = CGRect(origin: .zero, size: _indicatorFrame(frames[shown]).size)
             _indicator.center = CGPoint(x: frames[shown].midX, y: frames[shown].midY)
+            _indicator.layer.cornerRadius = shapes.radius(_style.selectionCorner, for: _indicator.bounds.size)
         }
     }
 
@@ -494,8 +545,8 @@ import DeveloperToolsSupport
     }
 
     open override var intrinsicContentSize: CGSize {
-        guard !_segments.isEmpty else { return CGSize(width: 0, height: UISegmentedControl._height) }
-        let pad = 2 * UISegmentedControl._horizontalPadding
+        guard !_segments.isEmpty else { return CGSize(width: 0, height: _style.height) }
+        let pad = 2 * _style.padding
         var width: CGFloat = 0
         if apportionsSegmentWidthsByContent {
             for i in _segments.indices { width += _segments[i].width > 0 ? _segments[i].width : _contentWidth(i) + pad }
@@ -504,7 +555,7 @@ import DeveloperToolsSupport
             let widest = autoIndices.map { _contentWidth($0) + pad }.max() ?? 0
             width = _segments.reduce(0) { $0 + $1.width } + widest * CGFloat(autoIndices.count)
         }
-        var height = UISegmentedControl._height
+        var height = _style.height
         for s in _segments { if let h = s.image?.size.height { height = max(height, h + 8) } }
         return CGSize(width: ceil(width), height: height)
     }
@@ -514,6 +565,7 @@ import DeveloperToolsSupport
     // MARK: Tracking
 
     override var _primaryActionIsValueChange: Bool { true }
+    override var _hasMinimumTouchTarget: Bool { true }
 
     private func _segmentIndex(at point: CGPoint) -> Int? {
         let frames = _segmentFrames(width: bounds.width)
@@ -527,16 +579,9 @@ import DeveloperToolsSupport
 
     private func _animateLayout(spring: Bool = true) {
         guard window != nil else { _updateAppearance(); setNeedsLayout(); return }
-        if spring {
-            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-                self._updateAppearance()
-                self._layoutParts()
-            }
-        } else {
-            UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-                self._updateAppearance()
-                self._layoutParts()
-            }
+        _animate(spring ? \.segment : \.segmentPress, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self._updateAppearance()
+            self._layoutParts()
         }
     }
 
@@ -546,6 +591,7 @@ import DeveloperToolsSupport
             _draggingSelection = true
             _dragTarget = i
             _highlightedIndex = i
+            if _style.buttons != nil { _animateLayout(spring: false) }
             // The pressed indicator shrinks a little, as on iOS.
             UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) { self._indicator.transform = CGAffineTransform(scaleX: 0.95, y: 0.95) }
         } else {

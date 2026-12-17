@@ -111,7 +111,7 @@ import DeveloperToolsSupport
     }
 
     private func _showBand(_ rect: CGRect, in view: UIView) {
-        let tint = view.tintColor ?? .systemBlue
+        let tint = view.tintColor ?? .tintColor
         _band.backgroundColor = tint.withAlphaComponent(0.15)
         _band.layer.borderColor = tint.withAlphaComponent(0.6).cgColor
         if _band.superview !== view { view.addSubview(_band) }

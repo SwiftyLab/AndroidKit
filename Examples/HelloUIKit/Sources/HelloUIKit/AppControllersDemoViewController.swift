@@ -1,3 +1,4 @@
+#if os(Android)
 import UIKit
 
 /// App-level controllers: the status bar and immersive mode from view controller preferences, a storyboard
@@ -406,3 +407,4 @@ private final class RibbonPopoverBackground: UIPopoverBackgroundView {
         arrow.path = path.cgPath
     }
 }
+#endif

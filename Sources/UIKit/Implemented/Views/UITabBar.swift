@@ -146,9 +146,10 @@ import DeveloperToolsSupport
 
 // MARK: - Tab bar
 
-/// The iOS tab bar: items with an image above a title (stacked), or beside it on wide or short screens
+/// A tab bar in the theme's measurements and colors (`UITheme.Controls.TabBar`), which are iOS's or those of Material's
+/// navigation bar: items with an image above a title (stacked), or beside it on wide or short screens
 /// (inline), badges, and the standard and scroll edge appearances. A tab bar controller lays it out over
-/// the bottom of the screen; on its own it draws its items in its top 49 points.
+/// the bottom of the screen; on its own it draws its items at its top.
 @MainActor open class UITabBar: UIView, UISpringLoadedInteractionSupporting {
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -346,23 +347,30 @@ import DeveloperToolsSupport
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        // The items' proxies depend on what the bar is in.
-        if window != nil, _BarItemAppearance.isUsed { _appearanceChanged() }
+        // The items' proxies and the theme depend on what the bar is in.
+        if window != nil, _BarItemAppearance.isUsed || _shownTheme != traitCollection.theme { _appearanceChanged() }
     }
 
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         _appearanceChanged()
+        // Another theme has another height, which the bar's controller gives it.
+        invalidateIntrinsicContentSize()
+        superview?.setNeedsLayout()
     }
 
+    /// The theme the bar was last styled in.
+    private var _shownTheme: UITheme?
+
     private func _appearanceChanged() {
+        _shownTheme = traitCollection.theme
         _applyBackground()
         _refreshButtons()
     }
 
     /// The appearance in effect: the selected item's own, else the bar's, with the legacy properties
     /// (`barTintColor`, `isTranslucent`, images) applied; at the scroll edge, the scroll edge appearance, or
-    /// else the same with a transparent background, as on iOS 15 and later.
+    /// else the same, with a transparent background where the theme has it so, as on iOS 15 and later.
     var _effectiveAppearance: UITabBarAppearance {
         let item = _selectedItem
         if _atScrollEdge {
@@ -382,7 +390,7 @@ import DeveloperToolsSupport
             if let shadowImage { standard.shadowImage = shadowImage }
             if let selectionIndicatorImage { standard.selectionIndicatorImage = selectionIndicatorImage }
         }
-        if _atScrollEdge { standard.configureWithTransparentBackgroundKeepingItems() }
+        if _atScrollEdge, _style.background.isClearAtScrollEdge { standard.configureWithTransparentBackgroundKeepingItems() }
         return standard
     }
 
@@ -396,7 +404,7 @@ import DeveloperToolsSupport
         let appearance = _effectiveAppearance
         let traits = _resolvingTraits(appearance)
         var colors: [UIColor] = []
-        if appearance._hasMaterial { colors.append(UIBarAppearance._materialColor) }
+        if appearance._hasMaterial { colors.append(appearance._materialColor) }
         if let color = appearance.backgroundColor { colors.append(color) }
         // A color over the material: drawn as the color, which keeps the material's translucency if it has none.
         let resolved = colors.last?.resolvedColor(with: traits)
@@ -435,12 +443,14 @@ import DeveloperToolsSupport
         return .stacked
     }
 
+    var _style: UITheme.Controls.TabBar { traitCollection.theme._control(\.tabBar) }
+
     /// The height of the bar's items, without the safe area below them.
     var _contentHeight: CGFloat {
         switch _layoutStyle {
-        case .stacked: 49
-        case .inline: 50
-        case .compactInline: 32
+        case .stacked: _style.height
+        case .inline: _style.inlineHeight
+        case .compactInline: _style.compactHeight
         }
     }
 
@@ -529,15 +539,19 @@ extension UITabBarAppearance {
 
 // MARK: - Item button
 
-/// The view a tab bar shows for an item: its image, title and badge.
+/// The view a tab bar shows for an item: its image, title and badge, and in themes that have it a capsule behind the
+/// selected one.
 @MainActor final class _TabBarButton: UIControl {
     weak var item: UITabBarItem?
     private weak var bar: UITabBar?
     let imageView = UIImageView()
     let titleLabel = UILabel()
-    private let badgeView = UIView()
-    private let badgeLabel = UILabel()
+    let badgeView = UIView()
+    let badgeLabel = UILabel()
+    private let indicatorView = UIView()
+    private let stateLayer = _ControlStateLayer()
     private var style: UITabBarItemAppearance.Style = .stacked
+    private var theme = UITheme.iOS._control(\.tabBar)
     private var stateAppearance = UITabBarItemStateAppearance()
 
     init(item: UITabBarItem, bar: UITabBar) {
@@ -550,7 +564,8 @@ extension UITabBarAppearance {
         badgeView.isHidden = true
         badgeView.clipsToBounds = true
         badgeLabel.textAlignment = .center
-        for v in [imageView, titleLabel, badgeView] as [UIView] {
+        indicatorView.alpha = 0
+        for v in [indicatorView, stateLayer, imageView, titleLabel, badgeView] as [UIView] {
             v.isUserInteractionEnabled = false
             addSubview(v)
         }
@@ -567,17 +582,30 @@ extension UITabBarAppearance {
     func refresh(appearance: UITabBarItemAppearance, style: UITabBarItemAppearance.Style) {
         guard let item, let bar else { return }
         self.style = style
+        theme = bar._style
         let state = !isEnabled ? appearance.disabled : isSelected ? appearance.selected : appearance.normal
         stateAppearance = state
         let controlState: UIControl.State = !isEnabled ? .disabled : isSelected ? .selected : .normal
 
-        let color: UIColor
+        // A tint of the app's colors the selected item, in place of the theme's colors.
+        let tint = bar.selectedImageTintColor ?? bar.tintColor ?? .tintColor
+        let hasOwnTint = tint !== UIColor.tintColor
+        func themed(_ color: UITheme.StyleColor) -> UIColor { color == .tint || isSelected && hasOwnTint ? tint : color.dynamic }
+        let ownColor: UIColor?, color: UIColor, themedTitleColor: UIColor
         if !isEnabled {
-            color = state.iconColor ?? appearance.normal.iconColor?.withAlphaComponent(0.4) ?? UIColor.systemGray.withAlphaComponent(0.4)
+            func disabled(_ color: UITheme.StyleColor) -> UIColor {
+                let color = color.resolved(with: traitCollection)
+                return color.withAlphaComponent(color._a * theme.disabledOpacity)
+            }
+            ownColor = state.iconColor ?? appearance.normal.iconColor?.withAlphaComponent(theme.disabledOpacity)
+            (color, themedTitleColor) = (ownColor ?? disabled(theme.icon), disabled(theme.content))
         } else if isSelected {
-            color = state.iconColor ?? bar.selectedImageTintColor ?? bar.tintColor
+            ownColor = state.iconColor
+            (color, themedTitleColor) = (ownColor ?? themed(theme.selectedIcon),
+                                         themed(style == .stacked ? theme.selectedContent : theme.selectedInlineContent))
         } else {
-            color = state.iconColor ?? bar.unselectedItemTintColor ?? UIColor.systemGray
+            ownColor = state.iconColor ?? bar.unselectedItemTintColor
+            (color, themedTitleColor) = (ownColor ?? theme.icon.dynamic, theme.content.dynamic)
         }
         var image = isSelected ? (item.selectedImage ?? item.image) : item.image
         if let i = image, i.renderingMode == .automatic { image = i.withRenderingMode(.alwaysTemplate) }
@@ -593,8 +621,8 @@ extension UITabBarAppearance {
         if controlState != .normal {
             for (key, value) in item._shownTitleAttributes(for: controlState) { attributes[key] = value }
         }
-        titleLabel.font = (attributes[.font] as? UIFont) ?? .systemFont(ofSize: style == .stacked ? 10 : 13, weight: .medium)
-        titleLabel.textColor = (attributes[.foregroundColor] as? UIColor) ?? color
+        titleLabel.font = (attributes[.font] as? UIFont) ?? (style == .stacked ? theme.title : theme.inlineTitle)._font
+        titleLabel.textColor = (attributes[.foregroundColor] as? UIColor) ?? ownColor ?? themedTitleColor
         titleLabel.text = item.title
 
         if let badge = item.badgeValue {
@@ -603,13 +631,25 @@ extension UITabBarAppearance {
             for (key, value) in item._shownBadgeTextAttributes(for: controlState) ?? [:] {
                 badgeAttributes[key] = value
             }
-            badgeView.backgroundColor = item._shownBadgeColor ?? state.badgeBackgroundColor ?? .systemRed
-            badgeLabel.font = (badgeAttributes[.font] as? UIFont) ?? .systemFont(ofSize: 13)
-            badgeLabel.textColor = (badgeAttributes[.foregroundColor] as? UIColor) ?? .white
+            let ownBadgeColor = item._shownBadgeColor ?? state.badgeBackgroundColor
+            badgeView.backgroundColor = ownBadgeColor ?? theme.badge.color.dynamic
+            badgeLabel.font = (badgeAttributes[.font] as? UIFont) ?? theme.badge.title._font
+            badgeLabel.textColor = (badgeAttributes[.foregroundColor] as? UIColor) ?? (ownBadgeColor == nil ? theme.badge.content.dynamic : .white)
             badgeLabel.text = badge
         } else {
             badgeView.isHidden = true
         }
+
+        // The app's own selection indicator image replaces the capsule.
+        let barAppearance = bar._effectiveAppearance
+        if let indicator = theme.indicator, barAppearance.selectionIndicatorImage == nil {
+            indicatorView.backgroundColor = barAppearance.selectionIndicatorTintColor
+                ?? (hasOwnTint ? UIColor(dynamicProvider: { tint.resolvedColor(with: $0).withAlphaComponent(0.15) }) : indicator.dynamic)
+            _showIndicator(isSelected)
+        } else {
+            _showIndicator(false)
+        }
+        _updateStateLayer()
 
         accessibilityLabel = item.accessibilityLabel ?? item.title
         accessibilityHint = item.accessibilityHint
@@ -622,10 +662,34 @@ extension UITabBarAppearance {
         setNeedsLayout()
     }
 
+    private var showsIndicator = false
+
+    /// The capsule grows from the middle as it fades in.
+    private func _showIndicator(_ shows: Bool) {
+        guard shows != showsIndicator else { return }
+        showsIndicator = shows
+        let small = CGAffineTransform(scaleX: 0.4, y: 1)
+        let apply = { [indicatorView] in
+            indicatorView.alpha = shows ? 1 : 0
+            indicatorView.transform = shows ? .identity : small
+        }
+        guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return apply() }
+        _animate(\.tabIndicator, options: [.allowUserInteraction, .beginFromCurrentState], animations: apply)
+    }
+
+    override func _controlStateDidChange() {
+        super._controlStateDidChange()
+        _updateStateLayer()
+    }
+
+    private func _updateStateLayer() {
+        stateLayer.update(for: self, color: imageView.tintColor.resolvedColor(with: traitCollection))
+    }
+
     /// The image's size in the bar: its own, scaled down to fit the layout's icon area.
     private var imageSize: CGSize {
         guard let image = imageView.image, image.size.width > 0, image.size.height > 0 else { return .zero }
-        let limit: CGFloat = style == .compactInline ? 22 : 30
+        let limit = style == .compactInline ? theme.compactIconSize : theme.iconSize
         let scale = min(1, limit / max(image.size.width, image.size.height))
         return CGSize(width: image.size.width * scale, height: image.size.height * scale)
     }
@@ -634,7 +698,7 @@ extension UITabBarAppearance {
         let image = imageSize
         let title = titleLabel.sizeThatFits(CGSize(width: 1000, height: 100))
         if style == .stacked { return CGSize(width: max(image.width, title.width) + 8, height: size.height) }
-        return CGSize(width: image.width + (image.width > 0 && title.width > 0 ? 6 : 0) + title.width + 16, height: size.height)
+        return CGSize(width: image.width + (image.width > 0 && title.width > 0 ? theme.inlineTitleSpacing : 0) + title.width + 2 * theme.inlineIndicatorPadding, height: size.height)
     }
 
     override func layoutSubviews() {
@@ -646,15 +710,19 @@ extension UITabBarAppearance {
         let hasTitle = !(titleLabel.text ?? "").isEmpty
         if style == .stacked {
             let titleHeight = ceil(title.height)
-            let titleY = bounds.height - 5 - titleHeight
+            let capsule = theme.indicatorSize
+            // With a capsule, it and the title are in the middle together. Without, the title is at the bottom.
+            let titleY = theme.indicator == nil ? bounds.height - 5 - titleHeight
+                : (bounds.height + capsule.height + theme.titleSpacing - titleHeight) / 2
             titleLabel.frame = CGRect(x: 2 + adjust.horizontal + stateAdjust.horizontal, y: titleY + adjust.vertical + stateAdjust.vertical,
                                       width: bounds.width - 4, height: titleHeight)
             // The icon sits above the title, or in the middle without one.
-            let centerY = hasTitle ? titleY - 2 - max(image.height, 25) / 2 : bounds.height / 2
+            let centerY = hasTitle ? titleY - theme.titleSpacing - max(image.height, theme.indicator == nil ? 25 : capsule.height) / 2 : bounds.height / 2
+            _layoutIndicator(CGRect(x: (bounds.width - capsule.width) / 2, y: centerY - capsule.height / 2, width: capsule.width, height: capsule.height))
             imageView.frame = CGRect(x: (bounds.width - image.width) / 2, y: centerY - image.height / 2, width: image.width, height: image.height)
         } else {
-            let gap: CGFloat = image.width > 0 && hasTitle ? 6 : 0
-            let titleWidth = min(ceil(title.width), max(0, bounds.width - image.width - gap - 8))
+            let gap: CGFloat = image.width > 0 && hasTitle ? theme.inlineTitleSpacing : 0
+            let titleWidth = min(ceil(title.width), max(0, bounds.width - image.width - gap - (theme.indicator == nil ? 8 : 2 * theme.inlineIndicatorPadding)))
             let total = image.width + gap + titleWidth
             // The image leads the title: it's on the right in a right-to-left layout.
             let rtl = (bar ?? self).effectiveUserInterfaceLayoutDirection == .rightToLeft
@@ -665,6 +733,8 @@ extension UITabBarAppearance {
             titleLabel.frame = CGRect(x: titleX + adjust.horizontal + stateAdjust.horizontal,
                                       y: (bounds.height - ceil(title.height)) / 2 + adjust.vertical + stateAdjust.vertical,
                                       width: titleWidth, height: ceil(title.height))
+            let height = min(bounds.height, theme.inlineIndicatorHeight), padding = theme.inlineIndicatorPadding
+            _layoutIndicator(CGRect(x: start - padding, y: (bounds.height - height) / 2, width: total + 2 * padding, height: height))
         }
         if let item {
             let insets = style == .compactInline && item.landscapeImagePhone != nil ? item.landscapeImagePhoneInsets : item.imageInsets
@@ -673,20 +743,35 @@ extension UITabBarAppearance {
         if !badgeView.isHidden {
             let text = badgeLabel.sizeThatFits(CGSize(width: 200, height: 40))
             let empty = (badgeLabel.text ?? "").isEmpty
-            let height: CGFloat = empty ? 10 : 18
-            let width = empty ? 10 : max(height, ceil(text.width) + 10)
-            let anchor = image == .zero ? CGPoint(x: titleLabel.frame.maxX, y: titleLabel.frame.minY)
+            let badge = theme.badge
+            let height = empty ? badge.dotSize : badge.height
+            let width = empty ? height : max(height, ceil(text.width) + 2 * badge.padding)
+            var anchor = image == .zero ? CGPoint(x: titleLabel.frame.maxX, y: titleLabel.frame.minY)
                 // Beside its title, the image keeps the badge off it: over its top corner, away from the title.
                 : style != .stacked && !titleLabel.frame.isEmpty
                     ? CGPoint(x: titleLabel.frame.minX > imageView.frame.minX ? imageView.frame.midX - 4 - width : imageView.frame.midX + 4,
                               y: imageView.frame.minY - 3)
                 : CGPoint(x: imageView.frame.midX + 4, y: imageView.frame.minY - 3)
+            if image != .zero, style == .stacked, let overlap = empty ? badge.dotOverlap : badge.overlap {
+                // Over the icon's top trailing corner. Beside a title it would cover that.
+                let onLeft = (bar ?? self).effectiveUserInterfaceLayoutDirection == .rightToLeft
+                anchor = CGPoint(x: onLeft ? imageView.frame.minX + overlap.width - width : imageView.frame.maxX - overlap.width,
+                                 y: imageView.frame.minY + overlap.height - height)
+            }
             let offset = stateAppearance.badgePositionAdjustment
             badgeView.frame = CGRect(x: anchor.x + offset.horizontal, y: max(1, anchor.y) + offset.vertical, width: width, height: height)
             badgeView.layer.cornerRadius = height / 2
             let titleOffset = stateAppearance.badgeTitlePositionAdjustment
             badgeLabel.frame = badgeView.bounds.offsetBy(dx: titleOffset.horizontal, dy: titleOffset.vertical)
         }
+    }
+
+    private func _layoutIndicator(_ frame: CGRect) {
+        // By bounds and center, as its transform can be animating.
+        indicatorView.bounds = CGRect(origin: .zero, size: frame.size)
+        indicatorView.center = CGPoint(x: frame.midX, y: frame.midY)
+        indicatorView.layer.cornerRadius = min(frame.width, frame.height) / 2
+        stateLayer.layout(frame, cornerRadius: indicatorView.layer.cornerRadius)
     }
 }
 

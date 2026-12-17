@@ -143,10 +143,9 @@ final class _EditMenuView: UIView {
         return !showing.isEmpty
     }
 
-    static let height: CGFloat = 38
-    static let arrowSize = CGSize(width: 16, height: 8)
-    static var background: UIColor { UIColor._system((255, 255, 255, 1), (44, 44, 46, 1)) }
-    static var highlight: UIColor { UIColor._system((0, 0, 0, 0.12), (255, 255, 255, 0.16)) }
+    private static let arrowSize = CGSize(width: 16, height: 8)
+    private var style: UITheme.Controls.EditMenu { traitCollection.theme._control(\.editMenu) }
+    private var appliedStyle: UITheme.Controls.EditMenu?
 
     /// The menus shown, innermost last (a submenu replaces its parent's elements).
     private var stack: [UIMenu]
@@ -175,15 +174,8 @@ final class _EditMenuView: UIView {
         self.preferredArrow = preferredArrow
         hostWindow = window
         super.init(frame: .zero)
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.18
-        layer.shadowRadius = 14
-        layer.shadowOffset = CGSize(width: 0, height: 4)
-        platter.backgroundColor = Self.background
-        platter.layer.cornerRadius = 9
         platter.clipsToBounds = true
         addSubview(platter)
-        arrow.color = Self.background
         addSubview(arrow)
         accessibilityViewIsModal = false
     }
@@ -242,21 +234,38 @@ final class _EditMenuView: UIView {
         rebuild()
     }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if let appliedStyle, appliedStyle != style { rebuild() }
+    }
+
     // MARK: Layout
+
+    private func applyStyle() {
+        let theme = traitCollection.theme, style = style
+        appliedStyle = style
+        style.shadow.apply(to: layer)
+        platter.backgroundColor = style.background.dynamic
+        platter.layer.cornerRadius = theme.shapes.radius(style.corner, for: CGSize(width: 1000, height: style.height))
+        // The shadow has the corners of the layer it's on.
+        layer.cornerRadius = style.showsArrow ? 0 : platter.layer.cornerRadius
+        arrow.color = style.background.dynamic
+        arrow.isHidden = !style.showsArrow
+    }
 
     private func makeLabel(_ text: String, color: UIColor) -> UILabel {
         let label = UILabel()
         label.text = text
-        label.font = .systemFont(ofSize: 15)
+        label.font = style.title._font
         label.textColor = color
         label.textAlignment = .center
         return label
     }
 
     private func itemWidth(_ element: UIMenuElement) -> CGFloat {
-        if element.title.isEmpty, element.image != nil { return 44 }
+        if element.title.isEmpty, element.image != nil { return max(44, style.minimumItemWidth) }
         let label = makeLabel(element.title, color: .label)
-        return ceil(label.sizeThatFits(CGSize(width: 1000, height: 100)).width) + 28
+        return max(style.minimumItemWidth, ceil(label.sizeThatFits(CGSize(width: 1000, height: 100)).width) + 2 * style.padding)
     }
 
     /// Splits the elements into pages that fit the window, with room for the paging chevrons.
@@ -284,6 +293,8 @@ final class _EditMenuView: UIView {
 
     func rebuild() {
         guard let window = hostWindow, let menu = stack.last else { return }
+        applyStyle()
+        let style = style, height = style.height
         for v in platter.subviews { v.removeFromSuperview() }
         items = []
         highlighted = nil
@@ -294,7 +305,7 @@ final class _EditMenuView: UIView {
         var row: [(UIView, UIMenuElement?, ItemKind, CGFloat)] = []
         func chevron(_ glyph: _MenuGlyphView.Glyph, _ kind: ItemKind) {
             let g = _MenuGlyphView(glyph, frame: CGRect(x: 0, y: 0, width: 14, height: 14))
-            g.color = .label
+            g.color = style.content.dynamic
             let box = UIView()
             box.isUserInteractionEnabled = false
             box.addSubview(g)
@@ -308,7 +319,7 @@ final class _EditMenuView: UIView {
         for e in pages.isEmpty ? [] : pages[page] {
             let disabled = (e as? any UIMenuLeaf)?.attributes.contains(.disabled) ?? false
             let destructive = ((e as? any UIMenuLeaf)?.attributes.contains(.destructive) ?? false) || ((e as? UIMenu)?.options.contains(.destructive) ?? false)
-            let color: UIColor = disabled ? .tertiaryLabel : destructive ? .systemRed : .label
+            let color = (disabled ? style.disabledContent : destructive ? style.destructive : style.content).dynamic
             let view: UIView
             if e.title.isEmpty, let image = e.image {
                 let iv = UIImageView(image: image)
@@ -328,20 +339,20 @@ final class _EditMenuView: UIView {
         let total = row.reduce(0) { $0 + $1.3 }
         var x: CGFloat = 0
         for (i, item) in row.enumerated() {
-            if i > 0 {
-                let line = UIView(frame: CGRect(x: x, y: 0, width: 1 / max(1, UIScreen.main.scale), height: Self.height))
-                line.backgroundColor = .separator
+            if i > 0, let separator = style.separator {
+                let line = UIView(frame: CGRect(x: x, y: 0, width: 1 / max(1, UIScreen.main.scale), height: height))
+                line.backgroundColor = separator.dynamic
                 platter.addSubview(line)
             }
-            item.0.frame = CGRect(x: x, y: 0, width: item.3, height: Self.height)
-            if let g = item.0.subviews.first as? _MenuGlyphView { g.frame = CGRect(x: (item.3 - 14) / 2, y: (Self.height - 14) / 2, width: 14, height: 14) }
+            item.0.frame = CGRect(x: x, y: 0, width: item.3, height: height)
+            if let g = item.0.subviews.first as? _MenuGlyphView { g.frame = CGRect(x: (item.3 - 14) / 2, y: (height - 14) / 2, width: 14, height: 14) }
             platter.addSubview(item.0)
             items.append((item.0, item.1, item.2))
             x += item.3
         }
         // Above the target, pointing down at it; below when there's no room above.
-        let arrowH = Self.arrowSize.height
-        let full = Self.height + arrowH
+        let arrowH = style.showsArrow ? Self.arrowSize.height : 0
+        let full = height + arrowH
         let roomAbove = target.minY - 6 - full >= safe.minY
         let below: Bool
         switch preferredArrow {
@@ -356,11 +367,11 @@ final class _EditMenuView: UIView {
         let top = below ? min(target.maxY + 6, safe.maxY - full) : max(safe.minY, target.minY - 6 - full)
         transform = .identity
         frame = CGRect(x: left, y: top, width: width, height: full)
-        platter.frame = CGRect(x: 0, y: below ? arrowH : 0, width: width, height: Self.height)
+        platter.frame = CGRect(x: 0, y: below ? arrowH : 0, width: width, height: height)
         layer.shadowPath = nil
         let ax = max(14, min(target.midX - left, width - 14))
         arrow.pointsUp = below
-        arrow.frame = CGRect(x: ax - Self.arrowSize.width / 2, y: below ? 0 : Self.height - 0.5,
+        arrow.frame = CGRect(x: ax - Self.arrowSize.width / 2, y: below ? 0 : height - 0.5,
                              width: Self.arrowSize.width, height: arrowH + 0.5)
     }
 
@@ -381,9 +392,12 @@ final class _EditMenuView: UIView {
     }
 
     private func setHighlight(_ view: UIView?) {
-        highlighted?.backgroundColor = .clear
+        guard view !== highlighted else { return }
+        let hasRipples = traitCollection.theme._motion(\.ripples)
+        if let highlighted { _Ripple.release(highlighted); highlighted.backgroundColor = .clear }
         highlighted = view
-        view?.backgroundColor = Self.highlight
+        guard let view else { return }
+        if hasRipples { _Ripple.press(view, color: style.highlight.dynamic) } else { view.backgroundColor = style.highlight.dynamic }
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

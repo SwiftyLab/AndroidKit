@@ -443,6 +443,10 @@ extension UIView {
     /// when the color appearance changed.
     func _traitsDidChange(from previous: UITraitCollection, to current: UITraitCollection) {
         _Appearance.traitsChanged(self, from: previous, to: current)
+        // Text styles have the theme's sizes.
+        if let view = self as? any _ContentSizeCategoryAdjustingView, current.theme != previous.theme {
+            view._adjustFontForContentSizeCategory()
+        }
         current.performAsCurrent {
             traitCollectionDidChange(previous)
             _traitState?.fireRegistrations(previous: previous, current: current)

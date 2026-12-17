@@ -8,7 +8,10 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "HelloUIKit",
-            dependencies: [.product(name: "UIKit", package: "AndroidKit")],
+            dependencies: [
+                .product(name: "UIKit", package: "AndroidKit"),
+                .product(name: "UIKitThemes", package: "AndroidKit"),
+            ],
             swiftSettings: [.swiftLanguageMode(.v5)],
             // NativeActivity loads the app as a shared library (libmain.so) and calls its `main`.
             linkerSettings: [.unsafeFlags(["-Xclang-linker", "-shared"], .when(platforms: [.android]))]

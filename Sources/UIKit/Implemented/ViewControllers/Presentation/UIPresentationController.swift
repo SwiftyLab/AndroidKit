@@ -291,7 +291,11 @@ import DeveloperToolsSupport
         }
     }
 
-    var _transitionOptions: UIView.AnimationOptions { [.curveEaseInOut] }
+    /// The theme's timing for the transition, in place of `_transitionDuration`, for styles that have one.
+    func _transitionMotion(presenting: Bool) -> UITheme.Animation? { nil }
+
+    /// The theme that the transition follows.
+    var _transitionTheme: UITheme { presentedViewController.traitCollection.theme }
 
     func _transitionWillAnimate(presenting: Bool, context: any UIViewControllerContextTransitioning) {
         guard let container = containerView, let view = presentedView else { return }
@@ -453,7 +457,7 @@ final class _DimmingView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor.black
+        backgroundColor = UIColor(dynamicProvider: { $0.theme._control(\.scrim).color.resolved(with: $0) })
         alpha = 0
         let tap = UITapGestureRecognizer { [weak self] g in
             if g.state == .ended { self?.onTap?() }
@@ -485,7 +489,7 @@ final class _DimmingView: UIView {
 
     func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
         guard transitionContext?.isAnimated ?? true else { return 0 }
-        return controller._transitionDuration(presenting: presenting)
+        return controller._transitionMotion(presenting: presenting)?.duration ?? controller._transitionDuration(presenting: presenting)
     }
 
     func animateTransition(using transitionContext: any UIViewControllerContextTransitioning) {
@@ -502,10 +506,13 @@ final class _DimmingView: UIView {
             c._flip(presenting: presenting, context: transitionContext, duration: duration)
             return
         }
-        UIView.animate(withDuration: duration, delay: 0, options: c._transitionOptions, animations: {
+        // The presenter may go away during the transition, for example when the app replaces the window's root. The
+        // presented controller stays until the end, as its presentation controller needs it there.
+        let presented = c._presented
+        UIView._animate(c._transitionMotion(presenting: presenting) ?? .easeInOut(duration), animations: {
             c._transitionAnimations(presenting: presenting, context: transitionContext)
         }, completion: { _ in
-            transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
+            withExtendedLifetime(presented) { transitionContext.completeTransition(!transitionContext.transitionWasCancelled) }
         })
     }
 

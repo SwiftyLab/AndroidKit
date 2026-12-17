@@ -34,10 +34,12 @@ public struct UICollectionLayoutListConfiguration {
     public var headerMode: UICollectionLayoutListConfiguration.HeaderMode = .none
     /// Extra space above each section's header; nil is the system's (none).
     public var headerTopPadding: CGFloat?
-    public var itemSeparatorHandler: UICollectionLayoutListConfiguration.ItemSeparatorHandler?
+    public var itemSeparatorHandler: UICollectionLayoutListConfiguration.ItemSeparatorHandler? { didSet { _hasOwnSeparators = true } }
     public var leadingSwipeActionsConfigurationProvider: UICollectionLayoutListConfiguration.SwipeActionsConfigurationProvider?
-    public var separatorConfiguration: UIListSeparatorConfiguration
-    public var showsSeparators: Bool
+    public var separatorConfiguration: UIListSeparatorConfiguration { didSet { _hasOwnSeparators = true } }
+    public var showsSeparators: Bool { didSet { _hasOwnSeparators = true } }
+    /// Whether the app chose the separators. Then they show in every theme.
+    var _hasOwnSeparators = false
     public var trailingSwipeActionsConfigurationProvider: UICollectionLayoutListConfiguration.SwipeActionsConfigurationProvider?
 }
 
@@ -100,8 +102,12 @@ struct _ListItemInfo {
 /// A list section's configuration, shared by the attributes of its items.
 @MainActor final class _ListSectionStyle {
     let configuration: UICollectionLayoutListConfiguration
+    let showsSeparators: Bool
 
-    init(configuration: UICollectionLayoutListConfiguration) { self.configuration = configuration }
+    init(configuration: UICollectionLayoutListConfiguration, style: UITheme.Controls.List) {
+        self.configuration = configuration
+        showsSeparators = configuration.showsSeparators && (configuration._hasOwnSeparators || style.showsSeparators)
+    }
 
     var appearance: UICollectionLayoutListConfiguration.Appearance { configuration.appearance }
 
@@ -115,7 +121,7 @@ struct _ListItemInfo {
 
     func info(role: _ListItemInfo.Role, first: Bool, last: Bool, indexPath: IndexPath) -> _ListItemInfo {
         var separator: UIListSeparatorConfiguration?
-        if configuration.showsSeparators, role == .cell {
+        if showsSeparators, role == .cell {
             var s = configuration.separatorConfiguration
             if let handler = configuration.itemSeparatorHandler { s = handler(indexPath, s) }
             separator = s
@@ -131,7 +137,8 @@ extension NSCollectionLayoutSection {
     }
 
     @MainActor static func _list(using configuration: UICollectionLayoutListConfiguration, layoutEnvironment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
-        let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(44))
+        let style = _ListLook.of(layoutEnvironment.traitCollection.theme).style
+        let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(style.height))
         let item = NSCollectionLayoutItem(layoutSize: size)
         let group = NSCollectionLayoutGroup.horizontal(layoutSize: size, subitems: [item])
         let section = NSCollectionLayoutSection(group: group)
@@ -172,7 +179,9 @@ extension NSCollectionLayoutSection {
         section.boundarySupplementaryItems = boundary
         section._headerTopPadding = hasHeader ? (configuration.headerTopPadding ?? 0) : 0
         if appearance == .grouped || appearance == .insetGrouped { section._firstSectionExtraTop = hasHeader ? 0 : 17.5 }
-        section._list = _ListSectionStyle(configuration: configuration)
+        let list = _ListSectionStyle(configuration: configuration, style: style)
+        section._list = list
+        if appearance == .grouped || appearance == .insetGrouped, !list.showsSeparators, let segments = style.segments { section.interGroupSpacing = segments.gap }
         return section
     }
 }

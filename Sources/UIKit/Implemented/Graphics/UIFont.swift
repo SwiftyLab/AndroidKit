@@ -22,7 +22,10 @@ enum _Fonts {
     /// The collection once it's made; setting nil makes it again on the next use.
     static var _collection: FontCollection? {
         get { box.value }
-        set { box.value = newValue }
+        set {
+            box.value = newValue
+            if newValue == nil { family.value = nil }
+        }
     }
 
     /// Made under the lock, so threads that want it at the same time get one collection.
@@ -41,13 +44,33 @@ enum _Fonts {
             FontSource(path: $0.path, index: $0.index, family: $0.family, weight: $0.weight, italic: $0.italic,
                        locales: $0.locales, variations: $0.axes.map { FontVariation(tag: $0.tag, value: $0.value) })
         }
-        let c = FontCollection(sources: sources, defaultFamily: "Roboto")
+        let c = FontCollection(sources: sources, defaultFamily: robotoFamily)
         // Color emoji are PNGs inside the font: decode them with the platform's image decoder.
         if FontFace.pngDecoder == nil { FontFace.pngDecoder = { Platforms.current?.decodeImage($0) } }
         return c
     }
 
-    static let systemFamily = "Roboto"
+    static let robotoFamily = "Roboto"
+    private static let family = _Locked<String?>(nil)
+
+    /// The device's default sans-serif, which system fonts use: Roboto unless the manufacturer replaced it. The
+    /// collection draws with Roboto if it has no such family.
+    static var systemFamily: String {
+        family.withLock { known in
+            if let known { return known }
+            guard let platform = Platforms.current else { return robotoFamily }
+            let found = platform.systemFontFile()?.family ?? robotoFamily
+            known = found
+            return found
+        }
+    }
+
+    /// The narrow system font (Android's `sans-serif-condensed`): the system family's, or Roboto's when it has none.
+    static var condensedFamily: String? {
+        let families = collection.families
+        return [systemFamily, robotoFamily].map { $0 + " Condensed" }.first(where: families.contains)
+    }
+
     static let monospacedFamilies = ["RobotoMono", "DroidSansMono", "CutiveMono"]
 
     /// UIKit's weight scale (−1...1) to CSS weights (100...900).
@@ -111,7 +134,9 @@ open class UIFont: NSObject {
         let size = CGFloat(coder.decodeDouble(forKey: "UIFontPointSize"))
         let parts = name.split(separator: "-", maxSplits: 1).map(String.init)
         let family = parts.first ?? name
-        let system = family.hasPrefix(".SF") || family.caseInsensitiveCompare(_Fonts.systemFamily) == .orderedSame
+        let system = family.hasPrefix(".SF") || [_Fonts.systemFamily, _Fonts.robotoFamily].contains {
+            family.caseInsensitiveCompare($0) == .orderedSame
+        }
         _family = system ? _Fonts.systemFamily : family
         _size = size > 0 ? size : UIFont.systemFontSize
         _isSystem = system
@@ -154,9 +179,8 @@ open class UIFont: NSObject {
         UIFont(_family: _Fonts.systemFamily, size: fontSize, weight: _Fonts.cssWeight(weight), italic: false, isSystem: true)
     }
     open class func systemFont(ofSize fontSize: CGFloat, weight: UIFont.Weight, width: UIFont.Width) -> UIFont {
-        // Roboto's width axis gives Android one narrow width (sans-serif-condensed) and no wide one.
-        let family = width.rawValue < 0 && _Fonts.collection.families.contains(_Fonts.systemFamily + " Condensed")
-            ? _Fonts.systemFamily + " Condensed" : _Fonts.systemFamily
+        // The width axis gives Android one narrow width (sans-serif-condensed) and no wide one.
+        let family = (width.rawValue < 0 ? _Fonts.condensedFamily : nil) ?? _Fonts.systemFamily
         return UIFont(_family: family, size: fontSize, weight: _Fonts.cssWeight(weight), italic: false, isSystem: true)
     }
     open class func monospacedSystemFont(ofSize fontSize: CGFloat, weight: UIFont.Weight) -> UIFont {
@@ -173,34 +197,25 @@ open class UIFont: NSObject {
         preferredFont(forTextStyle: style, compatibleWith: nil)
     }
 
-    /// iOS's sizes for the Large (default) content size category, scaled for the trait collection's category
+    /// The theme's sizes for the Large (default) content size category, scaled for the trait collection's category
     /// (the system font scale by default) and one weight heavier with bold text on.
     open class func preferredFont(forTextStyle style: UIFont.TextStyle, compatibleWith traitCollection: UITraitCollection?) -> UIFont {
-        var (size, weight): (CGFloat, UIFont.Weight)
-        switch style {
-        case .extraLargeTitle: (size, weight) = (36, .bold)
-        case .extraLargeTitle2: (size, weight) = (28, .bold)
-        case .largeTitle: (size, weight) = (34, .regular)
-        case .title1: (size, weight) = (28, .regular)
-        case .title2: (size, weight) = (22, .regular)
-        case .title3: (size, weight) = (20, .regular)
-        case .headline: (size, weight) = (17, .semibold)
-        case .callout: (size, weight) = (16, .regular)
-        case .subheadline: (size, weight) = (15, .regular)
-        case .footnote: (size, weight) = (13, .regular)
-        case .caption1: (size, weight) = (12, .regular)
-        case .caption2: (size, weight) = (11, .regular)
-        default: (size, weight) = (17, .regular)
-        }
+        let font = _scaledFont((traitCollection ?? .current).theme.typography[style], compatibleWith: traitCollection)
+        font._textStyle = style
+        return font
+    }
+
+    /// The system font in a theme's size and weight, scaled for the trait collection's category, and one weight heavier
+    /// with bold text on.
+    class func _scaledFont(_ base: UITheme.Typography.Style, compatibleWith traitCollection: UITraitCollection?) -> UIFont {
+        var (size, weight) = (base.size, base.weight)
         var category = traitCollection?.preferredContentSizeCategory ?? .unspecified
         if category == .unspecified { category = UITraitCollection.current.preferredContentSizeCategory }
         size = (size * category._fontScale).rounded()
         if _AccessibilityState.settings.isBoldTextEnabled {
             weight = weight == .regular ? .semibold : weight == .semibold ? .bold : weight == .bold ? .heavy : weight
         }
-        let font = systemFont(ofSize: size, weight: weight)
-        font._textStyle = style
-        return font
+        return systemFont(ofSize: size, weight: weight)
     }
 
     open class var systemFontSize: CGFloat { 14 }

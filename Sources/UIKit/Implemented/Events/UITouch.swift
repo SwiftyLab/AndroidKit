@@ -192,6 +192,10 @@ import DeveloperToolsSupport
 
         event.timestamp = time
         event._touches = Array(touches.values)
+        if let touch = touches.values.first(where: { $0.phase == .began || $0.phase == .moved || $0.phase == .ended }), let window = touch.window {
+            _Ripple.touch = (touch._location, ObjectIdentifier(window), CACurrentMediaTime())
+        }
+        if touches.values.contains(where: { $0.phase == .began }) { _InteractivePopGestureRecognizer.lastPop = nil }
         send(event)
 
         for (id, t) in touches where t.phase == .ended || t.phase == .cancelled {

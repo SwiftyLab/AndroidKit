@@ -13,18 +13,17 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-/// iOS's page dots: one 7-point dot per page, the current one in `currentPageIndicatorTintColor` (the label
-/// color by default) and the rest in `pageIndicatorTintColor` (the tertiary label color). A tap before or
+/// Page dots: one per page, the current one in `currentPageIndicatorTintColor` and the rest in
+/// `pageIndicatorTintColor`, or else the theme's colors (`UITheme.Controls.PageControl`), which has their size too: iOS's
+/// are 7 points, in the label and tertiary label colors. A tap before or
 /// after the current dot moves one page that way; a drag along the dots scrubs to the page under the finger
 /// (`allowsContinuousInteraction`), showing the background capsule as iOS's `.automatic` style does. Each
 /// change sends `.valueChanged` (and `.primaryActionTriggered`). Dots can be images
 /// (`preferredIndicatorImage`, `setIndicatorImage(_:forPage:)`), tinted like the dots. Pages run along any
 /// `direction`, vertically too. When more dots than fit, they're packed closer together.
 @MainActor open class UIPageControl: UIControl {
-    private static let _dot: CGFloat = 7
-    private static let _spacing: CGFloat = 9
-    private static let _padding: CGFloat = 12
-    private static let _thickness: CGFloat = 26
+    private var _style: UITheme.Controls.PageControl { traitCollection.theme._control(\.pageControl) }
+    private var _appliedStyle = UITheme.current._control(\.pageControl)
 
     private var _numberOfPages = 0
     private var _currentPage = 0
@@ -130,12 +129,28 @@ import DeveloperToolsSupport
 
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        _updateStyle()
+    }
+
+    private func _updateStyle() {
+        let style = _style
+        if style != _appliedStyle {
+            _appliedStyle = style
+            invalidateIntrinsicContentSize()
+        }
         _updateAppearance()
+    }
+
+    /// The color of the current dot or the others.
+    func _dotColor(isCurrent: Bool) -> UIColor {
+        let style = _style
+        return (isCurrent ? style.currentDot : style.dot)
+            .resolved(_styleState, own: isCurrent ? currentPageIndicatorTintColor : pageIndicatorTintColor, with: traitCollection)
     }
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        _updateAppearance()
+        _updateStyle()
     }
 
     override func _controlStateDidChange() {
@@ -174,8 +189,7 @@ import DeveloperToolsSupport
     private func _updateAppearance() {
         let traits = traitCollection
         let prominent = _showsBackground
-        let current = (currentPageIndicatorTintColor ?? .label).resolvedColor(with: traits)
-        let other = (pageIndicatorTintColor ?? .tertiaryLabel).resolvedColor(with: traits)
+        let current = _dotColor(isCurrent: true), other = _dotColor(isCurrent: false), style = _style
         let hidden = hidesForSinglePage && _numberOfPages == 1
         for (i, dot) in _dots.enumerated() {
             let isCurrent = i == _displayedPage
@@ -188,13 +202,13 @@ import DeveloperToolsSupport
             } else {
                 dot.image = nil
                 dot.backgroundColor = color
-                dot.layer.cornerRadius = UIPageControl._dot / 2
+                dot.layer.cornerRadius = style.dotSize / 2
             }
             dot.isHidden = hidden
-            dot.alpha = isEnabled ? 1 : 0.5
+            dot.alpha = isEnabled ? 1 : style.disabledOpacity
         }
-        // The platter is a light gray fill (lighter than the dots in either appearance), as on iOS.
-        _background.backgroundColor = UIColor.tertiarySystemFill.resolvedColor(with: traits)
+        // A light gray fill (lighter than the dots in either appearance) on iOS.
+        _background.backgroundColor = style.background.resolved(with: traits)
         let backgroundAlpha: CGFloat = prominent && !hidden ? 1 : 0
         if _background.alpha != backgroundAlpha {
             if window != nil {
@@ -222,9 +236,9 @@ import DeveloperToolsSupport
 
     open func size(forNumberOfPages pageCount: Int) -> CGSize {
         let n = CGFloat(max(0, pageCount))
-        var length = n * _dotLength + max(0, n - 1) * UIPageControl._spacing + 2 * UIPageControl._padding
+        var length = n * _dotLength + max(0, n - 1) * _style.spacing + 2 * _style.padding
         if pageCount == 0 { length = 0 }
-        let thickness = max(UIPageControl._thickness, _dotThickness + 8)
+        let thickness = max(_style.height, _dotThickness + 8)
         return _isVertical ? CGSize(width: thickness, height: length) : CGSize(width: length, height: thickness)
     }
 
@@ -232,12 +246,12 @@ import DeveloperToolsSupport
     private var _dotLength: CGFloat {
         let images = (0..<_numberOfPages).compactMap { _image(forPage: $0, current: false)?.size }
         let widest = images.map { _isVertical ? $0.height : $0.width }.max() ?? 0
-        return max(UIPageControl._dot, widest)
+        return max(_style.dotSize, widest)
     }
 
     private var _dotThickness: CGFloat {
         let images = (0..<_numberOfPages).compactMap { _image(forPage: $0, current: false)?.size }
-        return max(UIPageControl._dot, images.map { _isVertical ? $0.width : $0.height }.max() ?? 0)
+        return max(_style.dotSize, images.map { _isVertical ? $0.width : $0.height }.max() ?? 0)
     }
 
     /// Each dot's center along the axis (x, or y when vertical), in page order.
@@ -246,10 +260,11 @@ import DeveloperToolsSupport
         guard n > 0 else { return [] }
         let axisLength = _isVertical ? bounds.height : bounds.width
         let dot = _dotLength
-        var spacing = UIPageControl._spacing
+        let padding = _style.padding
+        var spacing = _style.spacing
         let needed = CGFloat(n) * dot + CGFloat(n - 1) * spacing
-        if needed > axisLength - 2 * UIPageControl._padding, n > 1 {
-            spacing = max(-dot * 0.5, (axisLength - 2 * UIPageControl._padding - CGFloat(n) * dot) / CGFloat(n - 1))
+        if needed > axisLength - 2 * padding, n > 1 {
+            spacing = max(-dot * 0.5, (axisLength - 2 * padding - CGFloat(n) * dot) / CGFloat(n - 1))
         }
         let total = CGFloat(n) * dot + CGFloat(n - 1) * spacing
         let start = (axisLength - total) / 2 + dot / 2
@@ -260,9 +275,9 @@ import DeveloperToolsSupport
 
     open override func layoutSubviews() {
         super.layoutSubviews()
-        let centers = _dotCenters()
+        let centers = _dotCenters(), side = _style.dotSize
         for (i, dot) in _dots.enumerated() where i < centers.count {
-            let size = dot.image?.size ?? CGSize(width: UIPageControl._dot, height: UIPageControl._dot)
+            let size = dot.image?.size ?? CGSize(width: side, height: side)
             let center = _isVertical ? CGPoint(x: bounds.midX, y: centers[i]) : CGPoint(x: centers[i], y: bounds.midY)
             dot.frame = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
         }
@@ -279,6 +294,7 @@ import DeveloperToolsSupport
     // MARK: Tracking
 
     override var _primaryActionIsValueChange: Bool { true }
+    override var _hasMinimumTouchTarget: Bool { true }
 
     private func _axis(_ p: CGPoint) -> CGFloat { _isVertical ? p.y : p.x }
 

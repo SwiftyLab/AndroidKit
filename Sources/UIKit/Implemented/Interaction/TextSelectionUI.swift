@@ -176,7 +176,7 @@ final class _SelectionDragView: UIView {
             endHandle.removeFromSuperview()
             return
         }
-        let tint = host.tintColor ?? .systemBlue
+        let tint = host.tintColor ?? .tintColor
         // The visible part of the canvas, in the host (a text field clips its text to its canvas).
         let visible = canvas.convert(canvas.bounds, to: host).insetBy(dx: -2, dy: -2)
         for (handle, offset) in [(startHandle, selection.location), (endHandle, selection.location + selection.length)] {
