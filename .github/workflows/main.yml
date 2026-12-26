@@ -52,6 +52,39 @@ jobs:
       - name: Build the example app for Android
         run: make example-android
 
+  # A job of its own: it builds the package again (with swift-crypto and swift-syntax), which with the Android
+  # build job's two would risk that job's time limit.
+  frameworks-demo:
+    name: Frameworks example for Android
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      NDK_VERSION: r30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Download the Android NDK
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ndk.zip" "https://dl.google.com/android/repository/android-ndk-$NDK_VERSION-linux.zip"
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/ndk.zip"
+          echo "ANDROID_NDK=$RUNNER_TEMP/android-ndk-$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Build the container image
+        run: make builder
+      - name: Build the frameworks example for Android
+        run: make example-android EXAMPLE=FrameworksDemo
+
+  jni-lookups:
+    name: JNI lookups
+    # The runner image has a JDK and the Android SDK (ANDROID_HOME).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Check the Swift sources' JNI lookups against the Java
+        run: python3 Scripts/check-jni.py
+
   stub-generator:
     name: Stub generator tests
     runs-on: macos-latest
@@ -61,3 +94,23 @@ jobs:
         uses: actions/checkout@v6
       - name: Run tests
         run: swift test --package-path Tools/UIKitStubGen
+
+  ib-codegen:
+    name: Interface Builder codegen tests
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Run tests
+        run: swift test --package-path Tools/IBCodegen
+
+  objc-migrate:
+    name: Objective-C migration tool tests
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Run tests
+        run: swift test --package-path Tools/ObjCMigrate

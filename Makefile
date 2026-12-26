@@ -2,8 +2,10 @@
 # Run `make` or `make help` to list them. Builds run in the Android build container (`make builder`),
 # as the package only builds for Linux and Android; `stubs`, `apk` packaging and adb run on the Mac.
 
+# EXAMPLE=FrameworksDemo picks the other example app; its package name is com.soumyamahunt.<example in lowercase>.
 EXAMPLE      := HelloUIKit
-APP_ID       := com.soumyamahunt.hellouikit
+EXAMPLE_ID   := $(shell echo '$(EXAMPLE)' | tr '[:upper:]' '[:lower:]')
+APP_ID       := com.soumyamahunt.$(EXAMPLE_ID)
 ACTIVITY     := com.soumyamahunt.androidkit.UIKitActivity
 CONFIG       ?= debug
 FILTER       ?=
@@ -35,7 +37,8 @@ ANDROID_TRIPLE := aarch64-unknown-linux-android30
 SWIFT_BUILD    := swift build --build-system native
 LINUX_SCRATCH  ?= .build/linux
 ANDROID_SCRATCH ?= .build/android
-HELLO_SCRATCH  ?= .build/hello-android
+SWIFT_JAVA     ?=
+HELLO_SCRATCH  ?= .build/$(if $(filter HelloUIKit,$(EXAMPLE)),hello,$(EXAMPLE_ID))-android$(if $(SWIFT_JAVA),-java)
 HELLO_BIN       = $(HELLO_SCRATCH)/$(ANDROID_TRIPLE)/$(CONFIG)/$(EXAMPLE)
 APK_LIBS       := build/apk/$(EXAMPLE)/libs
 APK            := build/$(EXAMPLE).apk
@@ -45,15 +48,18 @@ ADB             = "$(ANDROID_HOME)/platform-tools/adb" -s $(DEVICE)
 FONTS_DIR      := build/fonts
 STUB_REPORT    := build/stubgen-report.txt
 STUBGEN         = swift run -c release --package-path Tools/UIKitStubGen UIKitStubGen --root .
+IBCODEGEN       = swift run --package-path Tools/IBCodegen ibcodegen
+OBJC_MIGRATE    = swift run -c release --package-path Tools/ObjCMigrate objc-migrate
 
 .DEFAULT_GOAL := help
 
-.PHONY: help builder container dock symbols stubs stub-values coverage shaders build build-android test test-fonts example-android apk emulator install run stop logs screenshot clean reset
+.PHONY: help builder foundation gradle-builder gradle-container container dock symbols stubs stub-values ib-fixtures objc-migrate coverage shaders build build-android test test-tools test-fonts check-jni example-android apk emulator install run stop logs screenshot clean reset
 
 help: ## List available tasks
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
-	@printf '\n  Options: CONFIG=$(CONFIG) (debug|release)  FILTER=<test filter>  DEVICE=$(DEVICE)  AVD=$(AVD)  VALIDATION=1\n'
+	@printf '\n  Options: EXAMPLE=$(EXAMPLE) (HelloUIKit|FrameworksDemo)  CONFIG=$(CONFIG) (debug|release)  FILTER=<test filter>  DEVICE=$(DEVICE)  AVD=$(AVD)  VALIDATION=1\n'
 	@printf '           THEME=<theme name> or THEME_FILE=<theme.json>  (apk, install, run)\n'
+	@printf '           PACKAGING=gradle  DEPENDENCIES=<file>  RESOURCES=<paths>  INFO_PLIST=<file>  CA_BUNDLE=<pem>  SWIFT_JAVA=1  (apk, install, run)\n'
 	@printf '           ANDROID_HOME=$(ANDROID_HOME)  ANDROID_NDK=$(ANDROID_NDK)\n'
 
 # --- Build container -------------------------------------------------------------------------------
@@ -69,6 +75,62 @@ $(SDK_CACHE):
 builder: $(SDK_CACHE) ## Build the build container image: Swift and its Android SDK (downloaded to Docker/cache)
 	docker build --build-arg SWIFT_RELEASE=$(SWIFT_RELEASE) -t $(BUILDER_IMAGE) Docker
 
+# The SDK's libFoundationEssentials.so, rebuilt with AndroidKit's patches (Docker/foundation): Swift 6.4's Foundation
+# for Android always gives en_001 as Locale.current. The source is swift-foundation's tag for the SDK's release,
+# downloaded on the host and checked against its known checksum. collect-libs.sh packages the rebuilt library
+# instead of the SDK's when it's there; every apk builds it first.
+FOUNDATION_SRC_URL    := https://github.com/swiftlang/swift-foundation/archive/refs/tags/swift-$(SWIFT_RELEASE)-RELEASE.tar.gz
+FOUNDATION_SRC_SHA256 := 08479075c67dd30a2123e2a3cf3a821090c911451296570c214d7d693dc24faf
+FOUNDATION_SRC        := Docker/cache/swift-foundation-$(SWIFT_RELEASE).tar.gz
+FOUNDATION_LIBS       := Docker/cache/foundation-$(SWIFT_RELEASE)
+FOUNDATION_LIB        := $(FOUNDATION_LIBS)/libFoundationEssentials.so
+
+$(FOUNDATION_SRC):
+	@mkdir -p $(dir $@)
+	curl -fL --retry 3 -o $@.part $(FOUNDATION_SRC_URL)
+	@echo "$(FOUNDATION_SRC_SHA256)  $@.part" | shasum -a 256 -c - || { rm -f $@.part; exit 1; }
+	@mv $@.part $@
+
+$(FOUNDATION_LIB): $(FOUNDATION_SRC) $(wildcard Docker/foundation/*.patch) Scripts/build-foundation.sh | container
+	$(DOCKER) bash Scripts/build-foundation.sh $(FOUNDATION_SRC) Docker/foundation $(FOUNDATION_LIBS)
+
+foundation: $(FOUNDATION_LIB) ## Rebuild the SDK's libFoundationEssentials.so with AndroidKit's patches (Docker/foundation), which apk packages
+
+# The Gradle packaging container: the build container plus a JDK and Gradle (Docker/Dockerfile.gradle). Gradle is
+# downloaded on the host and checked against its known checksum, like the Swift SDK. The host's Android SDK is mounted
+# read-only at /android-sdk, ~/.android (the debug key) at /root/.android, and CA_BUNDLE, a PEM file of more roots for a
+# TLS-inspecting proxy, if set, for Gradle's downloads. Gradle keeps its downloads in .build/gradle.
+GRADLE_VERSION := 9.9.4
+GRADLE_ZIP     := gradle-$(GRADLE_VERSION)-bin.zip
+GRADLE_URL     := https://services.gradle.org/distributions/$(GRADLE_ZIP)
+GRADLE_SHA256  := b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b
+GRADLE_CACHE   := Docker/cache/$(GRADLE_ZIP)
+GRADLE_IMAGE   := androidkit-gradle:$(SWIFT_RELEASE)
+CA_BUNDLE      := $(patsubst ~/%,$(HOME)/%,$(CA_BUNDLE))
+# KEYSTORE, if set, is mounted read-only at /keystore/ wherever it is on the host (the other paths the container reads,
+# like RESOURCES and DEPENDENCIES, must be inside the repository, which is mounted at /src).
+GRADLE_KEYSTORE = $(if $(KEYSTORE),$(abspath $(patsubst ~/%,$(HOME)/%,$(KEYSTORE))))
+GRADLE_DOCKER   = docker run $(DOCKER_ARGS) -v "$(ANDROID_HOME)":/android-sdk:ro -v "$(HOME)/.android":/root/.android \
+	$(if $(CA_BUNDLE),-v "$(CA_BUNDLE)":/certs/ca.pem:ro -e SSL_CERT_FILE=/certs/ca.pem -e GIT_SSL_CAINFO=/certs/ca.pem) \
+	$(if $(GRADLE_KEYSTORE),-v "$(GRADLE_KEYSTORE)":/keystore/$(notdir $(GRADLE_KEYSTORE)):ro -e KEYSTORE=/keystore/$(notdir $(GRADLE_KEYSTORE))) \
+	-e THEME -e THEME_FILE -e RES -e JAVA_SRC -e TARGET_SDK -e DEPENDENCIES -e MAVEN_REPOS -e GRADLE_EXTRA -e RESOURCES \
+	-e INFO_PLIST -e AGP_VERSION -e DEBUGGABLE -e EXTRA_LIBS $(GRADLE_IMAGE)
+
+$(GRADLE_CACHE):
+	@mkdir -p $(dir $@)
+	curl -fL --retry 3 -o $@.part $(GRADLE_URL)
+	@echo "$(GRADLE_SHA256)  $@.part" | shasum -a 256 -c - || { rm -f $@.part; exit 1; }
+	@mv $@.part $@
+
+gradle-builder: $(GRADLE_CACHE) ## Build the Gradle packaging image on top of the build container (after make builder)
+	docker build --build-arg BUILDER_IMAGE=$(BUILDER_IMAGE) --build-arg GRADLE_VERSION=$(GRADLE_VERSION) \
+		-t $(GRADLE_IMAGE) -f Docker/Dockerfile.gradle Docker
+
+gradle-container: container
+	@docker image inspect $(GRADLE_IMAGE) >/dev/null 2>&1 || { echo "No $(GRADLE_IMAGE) image: run make gradle-builder"; exit 1; }
+	@test -d "$(ANDROID_HOME)/platforms" || { echo "No Android SDK platforms in $(ANDROID_HOME): install one or set ANDROID_HOME"; exit 1; }
+	@mkdir -p "$(HOME)/.android"
+
 container:
 	@docker info >/dev/null 2>&1 || { echo "Docker isn't running: start it (colima start)"; exit 1; }
 	@docker image inspect $(BUILDER_IMAGE) >/dev/null 2>&1 || { echo "No $(BUILDER_IMAGE) image: run make builder"; exit 1; }
@@ -79,16 +141,25 @@ dock: container ## Run CMD="..." in the build container, or open a shell there w
 
 # --- API surface -----------------------------------------------------------------------------------
 
-# The generator reads UIKit's graphs from the iOS SDK (Xcode) and, to know what Android already has, the
-# Swift Android SDK's stdlib, Foundation and Dispatch graphs (extracted in the container).
+# The generator reads the iOS SDK's graphs (Xcode) of UIKit and of every framework module it writes stubs for, and,
+# to know what Android already has, the Swift Android SDK's stdlib, Foundation and Dispatch graphs (extracted in the
+# container). SwiftUI's API is spread over SwiftUI, SwiftUICore and CoreTransferable.
 SYMBOLS_DIR    ?= build/symbols
 IOS_MODULES    := UIKit UIUtilities
-ANDROID_MODULES := Swift Foundation FoundationEssentials FoundationInternationalization Dispatch Android Observation Synchronization
+IOS_FRAMEWORKS := AdSupport AppTrackingTransparency UserNotificationsUI DeviceCheck EventKitUI ContactsUI \
+	LinkPresentation DeveloperToolsSupport DeclaredAgeRange Compression MessageUI OSLog os SafariServices Messages \
+	Symbols CoreTelephony PhotosUI UserNotifications AVKit WidgetKit Accessibility EventKit CoreLocation GLKit \
+	CoreSpotlight Contacts Photos CryptoKit CoreImage MetricKit MapKit PassKit Security Combine WebKit CoreData \
+	StoreKit Network Intents CoreText CoreMedia AppIntents SwiftUI SwiftUICore CoreTransferable AVFoundation \
+	LocalAuthentication
+# FoundationNetworking is read for the frameworks only: UIKit's stubs don't depend on it.
+ANDROID_MODULES := Swift Foundation FoundationEssentials FoundationInternationalization Dispatch Android Observation \
+	Synchronization FoundationNetworking
 
 symbols: container ## Extract the iOS and Android symbol graphs into build/symbols, which make stubs reads (needs Xcode)
 	@mkdir -p $(SYMBOLS_DIR)/ios $(SYMBOLS_DIR)/android
 	@sdk=$$(xcrun --sdk iphoneos --show-sdk-path) && ver=$$(xcrun --sdk iphoneos --show-sdk-version) && \
-	for m in $(IOS_MODULES); do \
+	for m in $(IOS_MODULES) $(IOS_FRAMEWORKS); do \
 		echo "iOS $$m"; \
 		xcrun --sdk iphoneos swift-symbolgraph-extract -module-name $$m -target arm64-apple-ios$$ver -sdk "$$sdk" \
 			-minimum-access-level public -output-dir $(SYMBOLS_DIR)/ios || exit 1; \
@@ -100,17 +171,28 @@ symbols: container ## Extract the iOS and Android symbol graphs into build/symbo
 				-output-dir $(SYMBOLS_DIR)/android || exit 1; \
 		done'
 
-stubs: ## Regenerate UIKit's API stubs from build/symbols (on the Mac; needs Xcode)
-	$(STUBGEN)
+stubs: ## Regenerate the API stubs of UIKit and the other frameworks from build/symbols (MODULES=A,B for some only; on the Mac)
+	$(STUBGEN) $(if $(MODULES),--frameworks $(MODULES))
 
-stub-values: ## Regenerate build/symbols/values.json, the real values of UIKit's constants (on the Mac)
+stub-values: ## Regenerate build/symbols/values.json and values/, the real values of the frameworks' constants (on the Mac)
 	$(STUBGEN) --dump-values
 
-coverage: ## Show how much of UIKit's API is implemented, from build/stubgen-report.txt
+ib-fixtures: ## Regenerate the Interface Builder test fixtures' Swift from Tools/IBCodegen/Fixtures
+	$(IBCODEGEN) generate --output Tests/UIKitTests/InterfaceBuilder/Generated --module UIKitTests \
+		--namespace IBFixtures --swift-sources Tests/UIKitTests/InterfaceBuilderTests.swift Tools/IBCodegen/Fixtures
+
+objc-migrate: ## Rewrite an app's @objc, #selector and outlets for ObjectiveC: SOURCES=<paths> [MODE=android] [OUTPUT=<dir> [BASE=<dir>]] [ARGS="--dry-run --no-imports"]
+	@test -n "$(SOURCES)" || { echo "Set SOURCES to the app's Swift files or folders"; exit 1; }
+	$(OBJC_MIGRATE) --mode $(or $(MODE),shared) $(if $(OUTPUT),--output $(OUTPUT)) $(if $(BASE),--base $(BASE)) $(ARGS) $(SOURCES)
+
+coverage: ## Show how much of UIKit's and the other frameworks' API is implemented, from build/stubgen-report.txt
 	@test -f $(STUB_REPORT) || { echo "No $(STUB_REPORT): run make stubs"; exit 1; }
 	@awk -F'[ ,]+' '/^types / { s = $$5; r = $$9; h = $$12; t = s + r + h; \
 		printf "%s\n%d of %d members work (%.1f%%): %d hand-written, %d generated with real values; %d stubs trap.\n", \
-		$$0, r + h, t, 100 * (r + h) / t, h, r, s } /^Skipped/ { print }' $(STUB_REPORT)
+		$$0, r + h, t, 100 * (r + h) / t, h, r, s } /^Skipped/ && !done { print; done = 1 }' $(STUB_REPORT)
+	@awk '/^framework / { if (!n++) printf "\n%-24s %6s %12s %6s %6s %11s %7s %6s\n", "module", "iOS", "hand-written", \
+		"real", "stubs", "unavailable", "skipped", "work"; t = $$6 + $$8 + $$10 + $$14; \
+		printf "%-24s %6d %12d %6d %6d %11d %7d %5.1f%%\n", $$2, $$4, $$6, $$8, $$10, $$12, $$14, t ? 100 * ($$6 + $$8) / t : 0 }' $(STUB_REPORT)
 
 # glslc comes from ANDROID_NDK when it has one, else the script picks the newest NDK in ANDROID_HOME.
 GLSLC ?= $(firstword $(wildcard $(ANDROID_NDK)/shader-tools/*/glslc))
@@ -129,6 +211,9 @@ build-android: container ## Build the package for Android arm64 (CONFIG=debug|re
 # Suites run in parallel, but those that share UIKit's global state run one test at a time (SharedStateTests).
 test: container ## Run the tests on Linux (FILTER=<suite or test> to pick some, SANITIZE=thread to find data races)
 	$(DOCKER) swift test --build-system native --scratch-path $(if $(SANITIZE),.build/$(SANITIZE) --sanitize=$(SANITIZE),$(LINUX_SCRATCH)) $(if $(FILTER),--filter '$(FILTER)')
+
+check-jni: ## Check that each Java method the Swift sources call through JNI exists with that signature (on the host; needs a JDK and the Android SDK)
+	ANDROID_HOME="$(ANDROID_HOME)" python3 Scripts/check-jni.py
 
 test-fonts: ## Copy Roboto and Noto Color Emoji from the device into build/fonts, for the TextEngine tests
 	@mkdir -p $(FONTS_DIR)
@@ -165,16 +250,34 @@ $(VVL_LIB): $(VVL_CACHE)
 	@lib=$$(tar -tzf $< | grep 'arm64-v8a/libVkLayer_khronos_validation.so$$' | head -1) && test -n "$$lib" \
 		&& tar -xzf $< -O "$$lib" > $@.part && mv $@.part $@ || { rm -f $@.part; echo "No arm64 layer in $<"; exit 1; }
 
-example-android: container ## Build HelloUIKit for Android without packaging it (CONFIG=debug|release)
+example-android: container ## Build HelloUIKit (or EXAMPLE) for Android without packaging it (CONFIG=debug|release)
 	$(DOCKER) $(SWIFT_BUILD) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --package-path Examples/$(EXAMPLE) \
 		--scratch-path $(HELLO_SCRATCH)
 
-apk: container $(if $(VALIDATION),$(VVL_LIB)) ## Build HelloUIKit and package it as build/HelloUIKit.apk (CONFIG=release for speed; VALIDATION=1 adds Vulkan validation; THEME=material or THEME_FILE=mytheme.json picks its theme)
+# PACKAGING=gradle packages with Gradle in the Gradle container (Scripts/package-gradle.sh), which also takes the
+# app's Android libraries (DEPENDENCIES) and iOS resources (RESOURCES, INFO_PLIST). HelloUIKit's are in Examples.
+PACKAGING    ?=
+DEPENDENCIES ?=
+RESOURCES    ?= $(if $(filter gradle,$(PACKAGING)),Examples/$(EXAMPLE)/Resources)
+INFO_PLIST   ?= $(if $(filter gradle,$(PACKAGING)),Examples/$(EXAMPLE)/Resources/Info.plist)
+export DEPENDENCIES RESOURCES INFO_PLIST RES JAVA_SRC TARGET_SDK MAVEN_REPOS GRADLE_EXTRA AGP_VERSION
+
+apk: $(if $(filter gradle,$(PACKAGING)),gradle-container,container) $(FOUNDATION_LIB) $(if $(VALIDATION),$(VVL_LIB)) ## Build HelloUIKit (or EXAMPLE) and package it as build/HelloUIKit.apk (or build/EXAMPLE.apk) (CONFIG=release for speed; VALIDATION=1 adds Vulkan validation; THEME=material or THEME_FILE=mytheme.json picks its theme; PACKAGING=gradle packages with Gradle)
+ifeq ($(PACKAGING),gradle)
+	$(if $(GRADLE_KEYSTORE),@test -f "$(GRADLE_KEYSTORE)" || { echo "KEYSTORE: no file at $(GRADLE_KEYSTORE)" >&2; exit 1; })
+	$(GRADLE_DOCKER) bash -c '$(if $(SWIFT_JAVA),HELLOUIKIT_SWIFT_JAVA=1) $(SWIFT_BUILD) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --package-path Examples/$(EXAMPLE) \
+		--scratch-path $(HELLO_SCRATCH) && bash Scripts/collect-libs.sh $(HELLO_BIN) $(APK_LIBS) strip && \
+		$(if $(VALIDATION),EXTRA_LIBS="$$EXTRA_LIBS $(VVL_LIB)" DEBUGGABLE=1) bash Scripts/package-gradle.sh $(MANIFEST) $(APK_LIBS) - $(APK)'
+else
 	@bash Scripts/theme-asset.sh
-	$(DOCKER) bash -c '$(SWIFT_BUILD) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --package-path Examples/$(EXAMPLE) \
+	$(DOCKER) bash -c '$(if $(SWIFT_JAVA),HELLOUIKIT_SWIFT_JAVA=1) $(SWIFT_BUILD) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --package-path Examples/$(EXAMPLE) \
 		--scratch-path $(HELLO_SCRATCH) && bash Scripts/collect-libs.sh $(HELLO_BIN) $(APK_LIBS) strip'
 	ANDROID_HOME="$(ANDROID_HOME)" $(if $(VALIDATION),EXTRA_LIBS="$(VVL_LIB)" DEBUGGABLE=1) \
 		bash Scripts/package-apk.sh $(MANIFEST) $(APK_LIBS) - $(APK)
+endif
+
+test-tools: container ## Run the tests of Tools/BundlePacker, which packs iOS resources for PACKAGING=gradle
+	$(DOCKER) swift test --package-path Tools/BundlePacker --scratch-path .build/bundlepacker
 
 emulator: ## Start the Android emulator (AVD=...) in the background and wait for it to boot
 	@mkdir -p build
@@ -184,10 +287,10 @@ emulator: ## Start the Android emulator (AVD=...) in the background and wait for
 install: apk ## Build the APK and install it on DEVICE
 	$(ADB) install -r $(APK)
 
-run: install ## Build, install and launch HelloUIKit on DEVICE
+run: install ## Build, install and launch HelloUIKit (or EXAMPLE) on DEVICE
 	$(ADB) shell am start -S -n $(APP_ID)/$(ACTIVITY)
 
-stop: ## Quit HelloUIKit on DEVICE
+stop: ## Quit HelloUIKit (or EXAMPLE) on DEVICE
 	-$(ADB) shell am force-stop $(APP_ID)
 
 logs: ## Stream UIKit's and the Swift runtime's logs, and crashes, from DEVICE

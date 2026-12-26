@@ -1,0 +1,26 @@
+# The Gradle packaging environment (`make gradle-builder`): the build container (Dockerfile) plus a JDK, Gradle and
+# python3, for Scripts/package-gradle.sh. It's a layer on top of androidkit-builder, which stays as it is.
+# Gradle is downloaded on the host (checksum-verified) into Docker/cache/, as containers behind a TLS-inspecting
+# proxy can't always reach services.gradle.org. The Android SDK isn't baked in either: the host's SDK is mounted
+# read-only at /android-sdk, for android.jar and the build-tools' metadata (Gradle's Android plugin runs its own
+# d8, zipalign and apksigner, from Maven). The plugin's aapt2 is an x86-64 binary (Google builds no other for Linux),
+# so on arm64 the image also has x86-64 glibc, and the Docker host must run x86-64 binaries (colima and Docker
+# Desktop on Apple silicon do, through Rosetta or QEMU). Ubuntu's own arm64 aapt2 is too old to read android.jar
+# from API 35 on.
+ARG BUILDER_IMAGE=androidkit-builder:6.4.3
+FROM ${BUILDER_IMAGE}
+ARG GRADLE_VERSION
+RUN if [ "$(uname -m)" = aarch64 ]; then \
+        dpkg --add-architecture amd64 \
+        && sed -i 's/^Types: deb$/Types: deb\nArchitectures: arm64/' /etc/apt/sources.list.d/ubuntu.sources \
+        && printf '%s\n' 'Types: deb' 'URIs: http://archive.ubuntu.com/ubuntu/' 'Suites: noble noble-updates noble-security' \
+            'Components: main' 'Architectures: amd64' 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
+            > /etc/apt/sources.list.d/amd64.sources; \
+    fi \
+    && apt-get update && apt-get install -y --no-install-recommends openjdk-17-jdk-headless python3 \
+        $([ "$(uname -m)" = aarch64 ] && echo libc6:amd64) && rm -rf /var/lib/apt/lists/*
+COPY cache/gradle-${GRADLE_VERSION}-bin.zip /tmp/gradle.zip
+RUN unzip -q /tmp/gradle.zip -d /opt && ln -s /opt/gradle-${GRADLE_VERSION}/bin/gradle /usr/local/bin/gradle \
+    && rm /tmp/gradle.zip
+COPY gradle-entry.sh /usr/local/bin/gradle-entry
+ENTRYPOINT ["/usr/local/bin/gradle-entry"]
