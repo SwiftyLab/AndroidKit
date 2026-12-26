@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIPrinterPickerControllerDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIPrinterPickerControllerDelegate: NSObjectProtocol {
     func printerPickerController(_ printerPickerController: UIPrinterPickerController, shouldShow printer: UIPrinter) -> Bool
     func printerPickerControllerDidDismiss(_ printerPickerController: UIPrinterPickerController)
     func printerPickerControllerDidPresent(_ printerPickerController: UIPrinterPickerController)

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIInteraction: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIInteraction: NSObjectProtocol {
     func didMove(to view: UIView?)
     var view: UIView? { get }
     func willMove(to view: UIView?)

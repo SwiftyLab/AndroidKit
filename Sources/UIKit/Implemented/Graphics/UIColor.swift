@@ -15,7 +15,9 @@ import DeveloperToolsSupport
 
 /// sRGB colors with straight (non-premultiplied) alpha, plus dynamic colors that resolve against a
 /// trait collection. System colors use iOS's light and dark values.
-open class UIColor: NSObject {
+///
+/// Sendable, as on iOS: a color doesn't change once made (`withProminence(_:)` and the like return copies).
+open class UIColor: NSObject, @unchecked Sendable {
     /// Keeps CoreFoundation from mistaking this object for a CF type: see `_cfSwiftObjectHeader`.
     private let _cfHeader = _cfSwiftObjectHeader
     let _r: CGFloat, _g: CGFloat, _b: CGFloat, _a: CGFloat
@@ -271,10 +273,9 @@ open class UIColor: NSObject {
         super.init()
     }
 
-    /// The color a `CIColor` was made from (`CIColor(color:)`), else clear.
+    /// The CIColor's components, in sRGB.
     public convenience init(ciColor: CIColor) {
-        let color = _CoreImageLinks.color(for: ciColor) ?? .clear
-        self.init(dynamicProvider: { color.resolvedColor(with: $0) })
+        self.init(red: ciColor.red, green: ciColor.green, blue: ciColor.blue, alpha: ciColor.alpha)
     }
 
     /// A color set from the app's asset catalogs (`<Catalog>.xcassets/<name>.colorset`), with its dark

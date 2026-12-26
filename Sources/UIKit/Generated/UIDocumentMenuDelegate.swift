@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIDocumentMenuDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIDocumentMenuDelegate: NSObjectProtocol {
     func documentMenu(_ documentMenu: UIDocumentMenuViewController, didPickDocumentPicker documentPicker: UIDocumentPickerViewController)
     func documentMenuWasCancelled(_ documentMenu: UIDocumentMenuViewController)
 }

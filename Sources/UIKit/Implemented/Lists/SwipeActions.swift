@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 
 /// One button revealed by swiping a row: a title and/or image on a colored background. Tapping it (or a
 /// full swipe, for the first action) runs the handler, which calls the completion when it's done.
-@MainActor open class UIContextualAction: NSObject {
+@preconcurrency @MainActor open class UIContextualAction: NSObject {
     public typealias Handler = (UIContextualAction, UIView, @escaping (Bool) -> Void) -> Void
 
     public enum Style: Int, Sendable {
@@ -45,6 +45,13 @@ import DeveloperToolsSupport
     open var title: String?
     open var image: UIImage?
 
+    // The informal accessibility protocol, which iOS gives every NSObject: an action isn't a UIResponder here, so
+    // it gets the properties its button reads. The label defaults to the title.
+    open var isAccessibilityElement = false
+    open var accessibilityLabel: String?
+    open var accessibilityHint: String?
+    open var accessibilityValue: String?
+
     /// Red for destructive actions and gray for normal ones, unless set.
     open var backgroundColor: UIColor! {
         get { _backgroundColor ?? (_style == .destructive ? .systemRed : .systemGray) }
@@ -62,7 +69,7 @@ import DeveloperToolsSupport
 // MARK: - UISwipeActionsConfiguration
 
 /// The actions a row reveals when swiped from one edge, first action nearest that edge.
-@MainActor open class UISwipeActionsConfiguration: NSObject {
+@preconcurrency @MainActor open class UISwipeActionsConfiguration: NSObject {
     private let _actions: [UIContextualAction]
 
     public convenience init(actions: [UIContextualAction]) { self.init(_actions: actions) }
@@ -73,6 +80,11 @@ import DeveloperToolsSupport
     }
 
     open var actions: [UIContextualAction] { _actions }
+
+    // The informal accessibility protocol, which iOS gives every NSObject: apps set these on a configuration, and
+    // its actions' buttons are what the screen reader reads.
+    open var accessibilityLabel: String?
+    open var accessibilityHint: String?
 
     /// Whether swiping far enough runs the first action without a tap.
     open var performsFirstActionWithFullSwipe = true
@@ -391,7 +403,9 @@ extension UIScrollView {
         if action.image != nil { addSubview(imageView) }
         if action.title?.isEmpty == false { addSubview(label) }
         isAccessibilityElement = true
-        accessibilityLabel = action.title
+        accessibilityLabel = action.accessibilityLabel ?? action.title
+        accessibilityHint = action.accessibilityHint
+        accessibilityValue = action.accessibilityValue
         accessibilityTraits = .button
     }
 

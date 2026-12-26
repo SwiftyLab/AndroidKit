@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// plus the time for `.dateAndTime`) and compact (buttons that open those in a floating card). Text comes from
 /// Foundation's `DateFormatter` and `Calendar` with the picker's locale, calendar and time zone, so month and
 /// weekday names and the 12- or 24-hour clock follow the locale. A change the user makes sends `.valueChanged`.
-@MainActor open class UIDatePicker: UIControl {
+@preconcurrency @MainActor open class UIDatePicker: UIControl {
     private var _date = Date()
     private var _mode: UIDatePicker.Mode = .dateAndTime
     private var _preferredStyle: UIDatePickerStyle = .automatic

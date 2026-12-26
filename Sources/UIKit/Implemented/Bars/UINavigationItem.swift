@@ -13,7 +13,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor open class UINavigationItem: NSObject {
+@preconcurrency @MainActor open class UINavigationItem: NSObject {
     weak var _owner: UIViewController?
     weak var _bar: UINavigationBar?
 
@@ -55,9 +55,9 @@ import DeveloperToolsSupport
         }
     }
     /// Shown as plain text: attributes from the `AttributedString` aren't applied.
-    @MainActor public var attributedTitle: AttributedString? { didSet { _changed() } }
+    @preconcurrency @MainActor public var attributedTitle: AttributedString? { didSet { _changed() } }
     /// Shown as plain text, like `attributedTitle`.
-    @MainActor public var attributedSubtitle: AttributedString? { didSet { _changed() } }
+    @preconcurrency @MainActor public var attributedSubtitle: AttributedString? { didSet { _changed() } }
     open var largeTitle: String? { didSet { _changed() } }
     open var largeSubtitle: String? { didSet { _changed() } }
     open var largeSubtitleView: UIView? {
@@ -66,14 +66,14 @@ import DeveloperToolsSupport
             _changed()
         }
     }
-    @MainActor public var largeAttributedSubtitle: AttributedString? { didSet { _changed() } }
+    @preconcurrency @MainActor public var largeAttributedSubtitle: AttributedString? { didSet { _changed() } }
     open var prompt: String? { didSet { _changed() } }
     open var largeTitleDisplayMode: UINavigationItem.LargeTitleDisplayMode = .automatic { didSet { _changed() } }
     open var style: UINavigationItem.ItemStyle = .navigator { didSet { _changed() } }
     open var titleAlignment: UINavigationItem.TitleAlignment = .automatic { didSet { _changed() } }
     open var titleMenuProvider: (([UIMenuElement]) -> UIMenu?)?
     /// Setting or clearing it rebuilds the bar's title, which a tap then renames (see BarItemExtras.swift).
-    @MainActor public weak var renameDelegate: (any UINavigationItemRenameDelegate)? {
+    @preconcurrency @MainActor public weak var renameDelegate: (any UINavigationItemRenameDelegate)? {
         didSet { if (oldValue == nil) != (renameDelegate == nil) { _changed() } }
     }
     open var documentProperties: UIDocumentProperties?
@@ -215,7 +215,7 @@ import DeveloperToolsSupport
     }
 
     /// How the bar minimizes as content scrolls (iOS 26). Kept: the bar here collapses only its large title.
-    @MainActor public var navigationBarMinimization = UIBarMinimization()
+    @preconcurrency @MainActor public var navigationBarMinimization = UIBarMinimization()
 
     // MARK: @generated stubs begin UINavigationItem
     // MARK: @generated stubs end

@@ -4,6 +4,7 @@ import QuartzCore
 import Compositor
 import UIKitFoundationShims
 import UIKitPlatform
+import CoreText
 #if os(Android)
 import NDKPlatform
 import FoundationNetworking
@@ -18,8 +19,10 @@ import Symbols
 import DeveloperToolsSupport
 #endif
 
-@MainActor open class UIApplication: UIResponder {
+@preconcurrency @MainActor open class UIApplication: UIResponder {
     nonisolated(unsafe) static var _shared: UIApplication?
+    /// The app, when `UIApplicationMain` has made it (for the package's other modules).
+    nonisolated package static var _running: UIApplication? { _shared }
     open class var shared: UIApplication {
         guard let app = _shared else { fatalError("UIKit: UIApplication.shared used before UIApplicationMain") }
         return app
@@ -51,7 +54,12 @@ import DeveloperToolsSupport
     open var isIgnoringInteractionEvents: Bool { _ignoringEvents > 0 }
     private var _ignoringEvents = 0
 
-    var _windows: [UIWindow] = []
+    /// The app's windows, held weakly as on iOS: a window the app lets go of (even a visible one) goes away.
+    var _windows: [UIWindow] {
+        get { _windowRefs.compactMap(\.window) }
+        set { _windowRefs = newValue.map(_WeakWindow.init) }
+    }
+    private var _windowRefs: [_WeakWindow] = []
     var _scenes: [UIScene] = []
 
     open var windows: [UIWindow] { _windows.sorted { $0.windowLevel.rawValue < $1.windowLevel.rawValue } }
@@ -69,6 +77,10 @@ import DeveloperToolsSupport
 
     // MARK: Actions
 
+    /// The event of the action `sendAction(_:to:from:for:)` is sending, while it does (`SelectorPerforming`
+    /// targets get only the sender).
+    static var _actionEvent: UIEvent?
+
     /// Sends an action up the responder chain (or to `target`). Targets must adopt `SelectorPerforming`,
     /// as Android has no ObjC runtime to call a selector on any object.
     @discardableResult
@@ -79,6 +91,9 @@ import DeveloperToolsSupport
             receiver = start?.target(forAction: action, withSender: sender)
         }
         if let performer = receiver as? SelectorPerforming {
+            let outer = Self._actionEvent
+            Self._actionEvent = event
+            defer { Self._actionEvent = outer }
             performer.perform(action, with: sender)
             return true
         }
@@ -153,7 +168,7 @@ import DeveloperToolsSupport
 
 extension UIApplicationDelegate {
     /// What `@main` calls: starts UIKit with this type as the app delegate.
-    @MainActor public static func main() {
+    @preconcurrency @MainActor public static func main() {
         _UIApplicationRun(delegateType: Self.self)
     }
 }
@@ -163,6 +178,18 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
     let type = delegateClassName.flatMap { NSClassFromString($0) }
     MainActor.assumeIsolated { _UIApplicationRun(delegateType: type) }
     return 0
+}
+
+/// The older spelling of the arguments, as `CommandLine.unsafeArgv` used to be typed.
+public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<Int8>>!,
+                              _ principalClassName: String?, _ delegateClassName: String?) -> Int32 {
+    UIApplicationMain(argc, UnsafeMutableRawPointer(argv).assumingMemoryBound(to: UnsafeMutablePointer<CChar>?.self),
+                      principalClassName, delegateClassName)
+}
+
+extension UIApplication {
+    /// The bundle whose `UIAppFonts` the launch registers, when it isn't `Bundle.main`: for tests.
+    nonisolated(unsafe) static var _appFontsBundle: Bundle?
 }
 
 /// Starts the app: makes the application and its delegate, connects to the platform and runs the
@@ -179,6 +206,8 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
     let app = UIApplication()
     UIApplication._shared = app
     UITheme._readPackagedTheme(from: platform)
+    // As on iOS, the fonts Info.plist lists under UIAppFonts work from the start, before the delegate is made.
+    _CTFontSystem._registerAppFonts(in: UIApplication._appFontsBundle ?? .main)
     if let type = delegateType {
         guard let responderType = type as? UIResponder.Type, let made = responderType.init(coder: NSCoder()) else {
             fatalError("UIKit: the app delegate \(type) must subclass UIResponder (and inherit init(coder:)) on Android")
@@ -209,6 +238,8 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
 
     func launch() {
         CALayer.onDirty = { [weak self] in self?.platform.requestFrame() }
+        // CoreText and text layers set their text with UIKit's text engine.
+        _UIKitTextEngine.install()
         // The font scale sets the screen's content size category, so read the settings first.
         _AccessibilityState.refresh(posting: false)
         if let display = platform.display { UIScreen.main._update(display) }
@@ -221,6 +252,7 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
         let shortcut = launch?.shortcutType.flatMap { type in app._shortcutItem(type: type) }
         if let shortcut { options[.shortcutItem] = shortcut }
         if let notification = _LocalNotifications.takeLaunchNotification() { options[.localNotification] = notification }
+        _UserNotificationsBridge.install()
         let delegate = app.delegate
         // As on iOS, a delegate that returns false from either launch method has handled the shortcut itself.
         var shortcutHandled = shortcut == nil
@@ -469,6 +501,7 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
             app._setState(.inactive)
             center.post(name: UIApplication.willResignActiveNotification, object: app)
             _LocalNotifications.applicationWillResignActive()
+            _UserNotificationsBridge.applicationWillResignActive()
         case .didEnterBackground:
             guard app.applicationState != .background else { return }
             app._setState(.background)
@@ -517,6 +550,7 @@ public func UIApplicationMain(_ argc: Int32, _ argv: UnsafeMutablePointer<Unsafe
         if app._scenes.isEmpty { app.delegate?.applicationDidBecomeActive(app) }
         center.post(name: UIApplication.didBecomeActiveNotification, object: app)
         _LocalNotifications.applicationDidBecomeActive()
+        _UserNotificationsBridge.applicationDidBecomeActive()
         _OrientationLock.needsUpdate = true
         platform.requestFrame()
     }
@@ -594,4 +628,10 @@ enum _InfoPlist {
         let match = app.first { name == nil || ($0["UISceneConfigurationName"] as? String) == name } ?? app.first
         return match?["UISceneDelegateClassName"] as? String
     }
+}
+
+/// A window held weakly (UIApplication's and UIWindowScene's window lists).
+struct _WeakWindow {
+    weak var window: UIWindow?
+    init(_ window: UIWindow) { self.window = window }
 }

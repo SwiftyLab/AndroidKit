@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 
 /// A linear relation between two layout attributes, `first relation second × multiplier + constant`,
 /// solved by the view tree's layout engine (see `_LayoutEngine`) while active.
-@MainActor open class NSLayoutConstraint: NSObject {
+@preconcurrency @MainActor open class NSLayoutConstraint: NSObject {
     let _first: _LayoutAnchorRef
     let _second: _LayoutAnchorRef?
     let _relation: NSLayoutConstraint.Relation
@@ -75,7 +75,7 @@ import DeveloperToolsSupport
         set {
             guard newValue != _constant else { return }
             _constant = newValue
-            if _isActive { _container?._alSetNeedsSolve() }
+            if _isActive { _container?._alConstantDidChange(self) }
         }
     }
 

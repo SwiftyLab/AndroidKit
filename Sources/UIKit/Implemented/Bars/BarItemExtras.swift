@@ -99,18 +99,18 @@ extension UITabBarItem {
 // MARK: - Badges
 
 extension UIBarButtonItem {
-    @MainActor public struct Badge: Equatable, Sendable {
+    @preconcurrency @MainActor public struct Badge: Equatable, Sendable {
         enum _Kind: Equatable, Sendable { case count(Int), string(String), indicator }
         let _kind: _Kind
         nonisolated(unsafe) var _backgroundColor: UIColor?
         nonisolated(unsafe) var _foregroundColor: UIColor?
         nonisolated(unsafe) var _font: UIFont?
         /// The badge's fill; nil is the system red.
-        @MainActor public var backgroundColor: UIColor? { get { _backgroundColor } set { _backgroundColor = newValue } }
+        @preconcurrency @MainActor public var backgroundColor: UIColor? { get { _backgroundColor } set { _backgroundColor = newValue } }
         /// The text's color; nil is white.
-        @MainActor public var foregroundColor: UIColor? { get { _foregroundColor } set { _foregroundColor = newValue } }
+        @preconcurrency @MainActor public var foregroundColor: UIColor? { get { _foregroundColor } set { _foregroundColor = newValue } }
         /// The text's font; nil is 13-point semibold (11 for a dot has no text).
-        @MainActor public var font: UIFont? { get { _font } set { _font = newValue } }
+        @preconcurrency @MainActor public var font: UIFont? { get { _font } set { _font = newValue } }
 
         public nonisolated static func == (a: Badge, b: Badge) -> Bool {
             a._kind == b._kind && a._backgroundColor == b._backgroundColor && a._foregroundColor == b._foregroundColor && a._font == b._font
@@ -118,12 +118,12 @@ extension UIBarButtonItem {
 
         init(_kind: _Kind) { self._kind = _kind }
 
-        @MainActor public static func count(_ count: Int) -> UIBarButtonItem.Badge { Badge(_kind: .count(count)) }
-        @MainActor public static func string(_ string: String) -> UIBarButtonItem.Badge { Badge(_kind: .string(string)) }
-        @MainActor public static func indicator() -> UIBarButtonItem.Badge { Badge(_kind: .indicator) }
+        @preconcurrency @MainActor public static func count(_ count: Int) -> UIBarButtonItem.Badge { Badge(_kind: .count(count)) }
+        @preconcurrency @MainActor public static func string(_ string: String) -> UIBarButtonItem.Badge { Badge(_kind: .string(string)) }
+        @preconcurrency @MainActor public static func indicator() -> UIBarButtonItem.Badge { Badge(_kind: .indicator) }
 
         /// The text the badge shows: the count or string; nil for a dot.
-        @MainActor public var stringValue: String? {
+        @preconcurrency @MainActor public var stringValue: String? {
             switch _kind {
             case let .count(n): return "\(n)"
             case let .string(s): return s
@@ -264,15 +264,15 @@ extension UIScreen.OverscanCompensation {
 /// tab bars don't minimize (see README's Limits).
 public struct UIBarMinimization: Hashable, Sendable, Equatable {
     public init() {}
-    public private(set) var minimizationBehavior: UIBarMinimizationBehavior = .automatic
-    public private(set) var restorationBehavior: UIBarMinimizationRestorationBehavior = .automatic
-    public private(set) var safeAreaAdjustment: UIBarMinimizationSafeAreaAdjustment = .automatic
+    public var minimizationBehavior: UIBarMinimizationBehavior = .automatic
+    public var restorationBehavior: UIBarMinimizationRestorationBehavior = .automatic
+    public var safeAreaAdjustment: UIBarMinimizationSafeAreaAdjustment = .automatic
 }
 
 // MARK: - Tab accessories and sidebar items
 
 /// A view shown above the tab bar (iOS 26). Kept by `UITabBarController.bottomAccessory`.
-@MainActor open class UITabAccessory: NSObject {
+@preconcurrency @MainActor open class UITabAccessory: NSObject {
     private let _contentView: UIView
     public init(contentView: UIView) {
         _contentView = contentView
@@ -284,7 +284,7 @@ public struct UIBarMinimization: Hashable, Sendable, Equatable {
 
 /// A row of iPadOS's tab sidebar. The sidebar isn't available here (`UITabBarController.Sidebar.isAvailable` is
 /// false), so items are never requested; one made by hand keeps its configurations.
-@MainActor open class UITabSidebarItem: NSObject {
+@preconcurrency @MainActor open class UITabSidebarItem: NSObject {
     private let _content: UITabSidebarItem.Content
 
     init(_content content: UITabSidebarItem.Content) {
@@ -294,14 +294,14 @@ public struct UIBarMinimization: Hashable, Sendable, Equatable {
 
     public convenience init(request: UITabSidebarItem.Request) { self.init(_content: request.content) }
 
-    @MainActor public var content: UITabSidebarItem.Content { _content }
-    @MainActor public var configurationState: UICellConfigurationState { UICellConfigurationState(traitCollection: UITraitCollection.current) }
-    @MainActor public lazy var contentConfiguration: any UIContentConfiguration = defaultContentConfiguration()
-    @MainActor public lazy var backgroundConfiguration: UIBackgroundConfiguration = defaultBackgroundConfiguration()
-    @MainActor public var accessories: [UICellAccessory] = []
+    @preconcurrency @MainActor public var content: UITabSidebarItem.Content { _content }
+    @preconcurrency @MainActor public var configurationState: UICellConfigurationState { UICellConfigurationState(traitCollection: UITraitCollection.current) }
+    @preconcurrency @MainActor public lazy var contentConfiguration: any UIContentConfiguration = defaultContentConfiguration()
+    @preconcurrency @MainActor public lazy var backgroundConfiguration: UIBackgroundConfiguration = defaultBackgroundConfiguration()
+    @preconcurrency @MainActor public var accessories: [UICellAccessory] = []
 
     /// A sidebar cell's content: the tab's (or action's) title and image.
-    @MainActor public func defaultContentConfiguration() -> UIListContentConfiguration {
+    @preconcurrency @MainActor public func defaultContentConfiguration() -> UIListContentConfiguration {
         var config = UIListContentConfiguration.sidebarCell()
         switch _content {
         case let .tab(tab):
@@ -314,23 +314,23 @@ public struct UIBarMinimization: Hashable, Sendable, Equatable {
         return config
     }
 
-    @MainActor public func defaultBackgroundConfiguration() -> UIBackgroundConfiguration { .listSidebarCell() }
+    @preconcurrency @MainActor public func defaultBackgroundConfiguration() -> UIBackgroundConfiguration { .listSidebarCell() }
 }
 
 extension UITabSidebarItem {
-    @MainActor open class Request: NSObject {
+    @preconcurrency @MainActor open class Request: NSObject {
         private let _content: UITabSidebarItem.Content
         init(_content content: UITabSidebarItem.Content) {
             _content = content
             super.init()
         }
         public override convenience init() { self.init(_content: .action(UIAction { _ in })) }
-        @MainActor public var content: UITabSidebarItem.Content { _content }
+        @preconcurrency @MainActor public var content: UITabSidebarItem.Content { _content }
     }
 }
 
 /// The search tab: a tab titled "Search" with a magnifying glass.
-@MainActor open class UISearchTab: UITab {
+@preconcurrency @MainActor open class UISearchTab: UITab {
     public init(viewControllerProvider: ((UITab) -> UIViewController)? = nil) {
         super.init(title: "Search", image: UIImage(systemName: "magnifyingglass"), identifier: UISearchTab.identifier,
                    viewControllerProvider: viewControllerProvider)
@@ -347,11 +347,11 @@ extension UITabSidebarItem {
 // MARK: - Renaming a navigation item's title
 
 extension UINavigationItemRenameDelegate {
-    @MainActor public func navigationItem(_ navigationItem: UINavigationItem, shouldEndRenamingWith title: String) -> Bool { true }
-    @MainActor public func navigationItem(_ navigationItem: UINavigationItem, willBeginRenamingWith suggestedTitle: String, selectedRange: Swift.Range<String.Index>) -> (String, Swift.Range<String.Index>) {
+    @preconcurrency @MainActor public func navigationItem(_ navigationItem: UINavigationItem, shouldEndRenamingWith title: String) -> Bool { true }
+    @preconcurrency @MainActor public func navigationItem(_ navigationItem: UINavigationItem, willBeginRenamingWith suggestedTitle: String, selectedRange: Swift.Range<String.Index>) -> (String, Swift.Range<String.Index>) {
         (suggestedTitle, selectedRange)
     }
-    @MainActor public func navigationItemShouldBeginRenaming(_ navigationItem: UINavigationItem) -> Bool { true }
+    @preconcurrency @MainActor public func navigationItemShouldBeginRenaming(_ navigationItem: UINavigationItem) -> Bool { true }
 }
 
 /// Inline renaming: with a `renameDelegate`, tapping the navigation bar's title turns it into a text field

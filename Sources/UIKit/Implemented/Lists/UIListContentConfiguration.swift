@@ -190,7 +190,7 @@ public struct UIListContentConfiguration: Hashable, Equatable, UIContentConfigur
 
     // MARK: UIContentConfiguration
 
-    @MainActor public func makeContentView() -> any UIView & UIContentView { UIListContentView(configuration: self) }
+    @preconcurrency @MainActor public func makeContentView() -> any UIView & UIContentView { UIListContentView(configuration: self) }
 
     /// Selected and highlighted sidebar rows sit on the tint color, so their text and image turn white. In themes with
     /// colors of their own for selected rows, the view shows those.
@@ -374,7 +374,7 @@ extension UIListContentConfiguration {
 
 /// Shows a `UIListContentConfiguration`: the image at the leading edge, then the text above the
 /// secondary text, or beside it (`prefersSideBySideTextAndSecondaryText`, the value cell).
-@MainActor open class UIListContentView: UIView, UIContentView {
+@preconcurrency @MainActor open class UIListContentView: UIView, UIContentView {
     private var _configuration = UIListContentConfiguration()
     /// The configuration with the theme's values.
     private var _shown = UIListContentConfiguration()
@@ -393,7 +393,7 @@ extension UIListContentConfiguration {
         _setup()
     }
 
-    @MainActor public convenience init(configuration: UIListContentConfiguration) {
+    @preconcurrency @MainActor public convenience init(configuration: UIListContentConfiguration) {
         self.init(frame: .zero)
         _apply(configuration)
     }
@@ -406,7 +406,7 @@ extension UIListContentConfiguration {
         _apply(_configuration)
     }
 
-    @MainActor public var configuration: any UIContentConfiguration {
+    @preconcurrency @MainActor public var configuration: any UIContentConfiguration {
         get { _configuration }
         set {
             guard let config = newValue as? UIListContentConfiguration else {
@@ -416,7 +416,7 @@ extension UIListContentConfiguration {
         }
     }
 
-    @MainActor public func supports(_ configuration: any UIContentConfiguration) -> Bool { configuration is UIListContentConfiguration }
+    @preconcurrency @MainActor public func supports(_ configuration: any UIContentConfiguration) -> Bool { configuration is UIListContentConfiguration }
 
     private func _apply(_ configuration: UIListContentConfiguration) {
         _configuration = configuration
@@ -599,7 +599,7 @@ extension UIListContentConfiguration {
 
 extension UIContentView {
     /// Whether the view can show `configuration` in place: by default, when it's the same type as its own.
-    @MainActor public func supports(_ configuration: any UIContentConfiguration) -> Bool {
+    @preconcurrency @MainActor public func supports(_ configuration: any UIContentConfiguration) -> Bool {
         type(of: configuration) == type(of: self.configuration)
     }
 }

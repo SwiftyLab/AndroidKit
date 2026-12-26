@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 // the original afterwards doesn't change the bar. The bar's own copy (what its getter returns) is watched,
 // as on iOS: `bar.standardAppearance.backgroundColor = .red` restyles the bar.
 
-@MainActor open class UIBarAppearance: NSObject, @preconcurrency NSCopying {
+@preconcurrency @MainActor open class UIBarAppearance: NSObject, @preconcurrency NSCopying {
     /// Keeps CoreFoundation from mistaking the object for a CF type (see `_cfSwiftObjectHeader`).
     private let _cfHeader = _cfSwiftObjectHeader
 
@@ -64,8 +64,9 @@ import DeveloperToolsSupport
     // MARK: Watching for changes
 
     /// Called when the appearance changes, by the bar or navigation item that owns it (or, for a button
-    /// appearance inside it, by the appearance holding it).
-    var _onChange: (@MainActor () -> Void)?
+    /// appearance inside it, by the appearance holding it). `@preconcurrency` itself so that subclasses in other
+    /// files, which a build that isn't whole-module compiles apart, name the same symbol for it as this file does.
+    @preconcurrency var _onChange: (@MainActor () -> Void)?
     private var _batching = 0
 
     func _didChange() { if _batching == 0 { _onChange?() } }
@@ -171,7 +172,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIBarButtonItemStateAppearance: NSObject {
+@preconcurrency @MainActor open class UIBarButtonItemStateAppearance: NSObject {
     open var titleTextAttributes: [NSAttributedString.Key: Any] = [:] { didSet { _onChange?() } }
     open var titlePositionAdjustment: UIOffset = .zero { didSet { _onChange?() } }
     open var backgroundImage: UIImage? { didSet { _onChange?() } }
@@ -197,7 +198,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIBarButtonItemAppearance: NSObject, @preconcurrency NSCopying {
+@preconcurrency @MainActor open class UIBarButtonItemAppearance: NSObject, @preconcurrency NSCopying {
     public init(style: UIBarButtonItem.Style) {
         _style = style
         super.init()
@@ -282,7 +283,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UINavigationBarAppearance: UIBarAppearance {
+@preconcurrency @MainActor open class UINavigationBarAppearance: UIBarAppearance {
     open var titleTextAttributes: [NSAttributedString.Key: Any] = [:] { didSet { _didChange() } }
     open var largeTitleTextAttributes: [NSAttributedString.Key: Any] = [:] { didSet { _didChange() } }
     open var subtitleTextAttributes: [NSAttributedString.Key: Any] = [:] { didSet { _didChange() } }
@@ -345,7 +346,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIToolbarAppearance: UIBarAppearance {
+@preconcurrency @MainActor open class UIToolbarAppearance: UIBarAppearance {
     override class var _themeBackground: KeyPath<UITheme.Controls, UITheme.Controls.BarBackground> { \.toolbar.background }
 
     open var buttonAppearance = UIBarButtonItemAppearance(style: .plain) {

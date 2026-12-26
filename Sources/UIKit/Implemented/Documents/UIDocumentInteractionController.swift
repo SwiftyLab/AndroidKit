@@ -19,7 +19,7 @@ import UIKitPlatform
 /// options menu is the share sheet. The file goes out through AndroidKit's file provider as a
 /// `content://` URL the receiving app may read. The "end" callbacks come when the user returns to the app;
 /// Android doesn't say which app was picked, so the application is nil.
-@MainActor open class UIDocumentInteractionController: NSObject, UIActionSheetDelegate {
+@preconcurrency @MainActor open class UIDocumentInteractionController: NSObject, UIActionSheetDelegate {
     open var url: URL? {
         didSet {
             if !_utiSet { _uti = nil }

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIScrollViewAccessibilityDelegate: UIScrollViewDelegate {
+@preconcurrency @MainActor public protocol UIScrollViewAccessibilityDelegate: UIScrollViewDelegate {
     func accessibilityAttributedScrollStatus(for scrollView: UIScrollView) -> NSAttributedString?
     func accessibilityScrollStatus(for scrollView: UIScrollView) -> String?
 }

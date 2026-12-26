@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 // Context menus: a long press (or a touch, for a control showing its menu as its primary action) asks the
 // delegate for a configuration, lifts a preview and shows the menu (MenuPresentation.swift).
 
-@MainActor open class UIContextMenuConfiguration: NSObject {
+@preconcurrency @MainActor open class UIContextMenuConfiguration: NSObject {
     let _identifier: any NSCopying
     let _previewProvider: UIContextMenuContentPreviewProvider?
     let _actionProvider: UIContextMenuActionProvider?
@@ -35,7 +35,7 @@ import DeveloperToolsSupport
         super.init()
     }
 
-    @MainActor public convenience init(identifier: (any NSCopying)? = nil, previewProvider: UIContextMenuContentPreviewProvider? = nil, actionProvider: UIContextMenuActionProvider? = nil) {
+    @preconcurrency @MainActor public convenience init(identifier: (any NSCopying)? = nil, previewProvider: UIContextMenuContentPreviewProvider? = nil, actionProvider: UIContextMenuActionProvider? = nil) {
         self.init(_identifier: identifier, previewProvider: previewProvider, actionProvider: actionProvider)
     }
 
@@ -51,7 +51,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIPreviewParameters: NSObject {
+@preconcurrency @MainActor open class UIPreviewParameters: NSObject {
     /// The color behind the preview's view; nil for the default (clear).
     open var backgroundColor: UIColor!
     /// The visible shape; its bounding box is used, with its corner rounding approximated.
@@ -70,7 +70,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIPreviewTarget: NSObject {
+@preconcurrency @MainActor open class UIPreviewTarget: NSObject {
     let _container: UIView?
     let _center: CGPoint
     let _transform: CGAffineTransform
@@ -101,7 +101,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UITargetedPreview: NSObject {
+@preconcurrency @MainActor open class UITargetedPreview: NSObject {
     let _view: UIView
     let _parameters: UIPreviewParameters
     let _target: UIPreviewTarget?
@@ -219,7 +219,7 @@ final class _MenuPrimaryActionRecognizer: UIGestureRecognizer {
     }
 }
 
-@MainActor open class UIContextMenuInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIContextMenuInteraction: NSObject, UIInteraction {
     private weak var _delegate: (any UIContextMenuInteractionDelegate)?
     private weak var _view: UIView?
     private let gestureDelegate = _ContextMenuGestureDelegate()

@@ -21,7 +21,7 @@ import DeveloperToolsSupport
 /// change sends `.valueChanged` (and `.primaryActionTriggered`). Dots can be images
 /// (`preferredIndicatorImage`, `setIndicatorImage(_:forPage:)`), tinted like the dots. Pages run along any
 /// `direction`, vertically too. When more dots than fit, they're packed closer together.
-@MainActor open class UIPageControl: UIControl {
+@preconcurrency @MainActor open class UIPageControl: UIControl {
     private var _style: UITheme.Controls.PageControl { traitCollection.theme._control(\.pageControl) }
     private var _appliedStyle = UITheme.current._control(\.pageControl)
 

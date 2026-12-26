@@ -2,5 +2,3 @@
 
 import Foundation
 
-open class CLRegion: NSObject, @unchecked Sendable {}
-

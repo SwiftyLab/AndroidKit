@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 /// it presents the content view controller with `.popover` from the key window's frontmost controller,
 /// anchored to the rect or bar button item. In compact widths the popover adapts to a sheet, as popover
 /// presentations do, unless the content controller's presentation delegate says otherwise.
-@MainActor open class UIPopoverController: NSObject, UIAppearanceContainer {
+@preconcurrency @MainActor open class UIPopoverController: NSObject, UIAppearanceContainer {
     private var _content: UIViewController
     private var _contentSize: CGSize = .zero
     open weak var delegate: (any UIPopoverControllerDelegate)?

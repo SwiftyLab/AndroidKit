@@ -14,7 +14,7 @@ import Symbols
 import DeveloperToolsSupport
 
 /// Draws its text through TextEngine in `draw(_:)`, centred vertically like iOS.
-@MainActor open class UILabel: UIView, UIContentSizeCategoryAdjusting, UILetterformAwareAdjusting, _ContentSizeCategoryAdjustingView {
+@preconcurrency @MainActor open class UILabel: UIView, UIContentSizeCategoryAdjusting, UILetterformAwareAdjusting, _ContentSizeCategoryAdjustingView {
     private var _text: String?
     private var _attributedText: NSAttributedString?
     private var _font: UIFont = .systemFont(ofSize: 17)
@@ -60,6 +60,12 @@ import DeveloperToolsSupport
         set {
             _attributedText = newValue
             _text = newValue?.string
+            // As on iOS, the label's font and text color become those at the start of the text.
+            if let newValue, newValue.length > 0 {
+                let attributes = newValue.attributes(at: 0, effectiveRange: nil)
+                if let font = attributes[.font] as? UIFont { _font = font }
+                if let color = attributes[.foregroundColor] as? UIColor { _textColor = color }
+            }
             _textChanged()
         }
     }
@@ -68,6 +74,8 @@ import DeveloperToolsSupport
         get { _font }
         set {
             _font = newValue ?? .systemFont(ofSize: 17)
+            // As on iOS, attributed text takes the font throughout.
+            _applyToAttributedText(.font, _font)
             _textChanged()
             _appearanceDidSet(.labelFont, \UILabel.font)
         }
@@ -78,8 +86,19 @@ import DeveloperToolsSupport
         set {
             let c = newValue ?? .label
             if c != _textColor { _textColor = c; setNeedsDisplay() }
+            // As on iOS, attributed text takes the color throughout.
+            _applyToAttributedText(.foregroundColor, c)
             _appearanceDidSet(.labelTextColor, \UILabel.textColor)
         }
+    }
+
+    /// Sets an attribute over the whole attributed text, if the label has one.
+    private func _applyToAttributedText(_ key: NSAttributedString.Key, _ value: Any) {
+        guard let text = _attributedText, text.length > 0 else { return }
+        let changed = NSMutableAttributedString(attributedString: text)
+        changed.addAttribute(key, value: value, range: NSRange(location: 0, length: changed.length))
+        _attributedText = changed
+        setNeedsDisplay()
     }
 
     open var textAlignment: NSTextAlignment = .natural { didSet { setNeedsDisplay() } }
@@ -203,25 +222,35 @@ import DeveloperToolsSupport
 
     // MARK: Sizing
 
+    /// The bounds iOS sizes a label in when nothing limits an axis: FLT_MAX, so a subclass's
+    /// `textRect(forBounds:limitedToNumberOfLines:)` sees what it would see on iOS.
+    static let _unbounded = CGFloat(Float.greatestFiniteMagnitude)
+
+    /// As on iOS, the rect the text needs in `bounds`: as wide as its widest line (at most the bounds' width),
+    /// and as tall as its lines; text taller than the bounds gets the bounds' height, centred on the text.
     open func textRect(forBounds bounds: CGRect, limitedToNumberOfLines numberOfLines: Int) -> CGRect {
-        guard let text = _drawingText() else { return CGRect(origin: bounds.origin, size: .zero) }
-        let block = _layout(text, width: bounds.width, lines: numberOfLines)
-        let size = CGSize(width: min(ceil(block.size.width), bounds.width), height: min(ceil(block.size.height), bounds.height))
-        return CGRect(origin: bounds.origin, size: size)
+        guard let text = _drawingText(), bounds.width > 0 else { return CGRect(origin: bounds.origin, size: .zero) }
+        let width = bounds.width >= Self._unbounded / 2 ? CGFloat.infinity : bounds.width
+        let block = _layout(text, width: width, lines: numberOfLines)
+        let size = CGSize(width: min(ceil(block.size.width), bounds.width), height: ceil(block.size.height))
+        guard size.height > bounds.height else { return CGRect(origin: bounds.origin, size: size) }
+        return CGRect(x: bounds.minX, y: bounds.minY + (bounds.height - size.height) / 2,
+                      width: size.width, height: bounds.height)
     }
 
+    /// Sized through `textRect(forBounds:limitedToNumberOfLines:)`, as iOS does, so a subclass that pads its
+    /// text there (and insets it in `drawText(in:)`) asks for the room it draws in.
     open override var intrinsicContentSize: CGSize {
-        guard let text = _drawingText() else { return CGSize(width: 0, height: 0) }
-        let width: CGFloat = numberOfLines != 1 && preferredMaxLayoutWidth > 0 ? preferredMaxLayoutWidth : .infinity
-        let block = _layout(text, width: width, lines: numberOfLines)
-        return CGSize(width: ceil(block.size.width), height: ceil(block.size.height))
+        let width = numberOfLines != 1 && preferredMaxLayoutWidth > 0 ? preferredMaxLayoutWidth : Self._unbounded
+        let rect = textRect(forBounds: CGRect(x: 0, y: 0, width: width, height: Self._unbounded), limitedToNumberOfLines: numberOfLines)
+        return CGSize(width: ceil(max(0, rect.width)), height: ceil(max(0, rect.height)))
     }
 
+    /// The text rect for `size`'s width (unbounded for a single line, as on iOS) and any height.
     open override func sizeThatFits(_ size: CGSize) -> CGSize {
-        guard let text = _drawingText() else { return .zero }
-        let width: CGFloat = numberOfLines == 1 || size.width <= 0 ? .infinity : size.width
-        let block = _layout(text, width: width, lines: numberOfLines)
-        return CGSize(width: ceil(block.size.width), height: ceil(block.size.height))
+        let width = numberOfLines == 1 || size.width <= 0 ? Self._unbounded : size.width
+        let rect = textRect(forBounds: CGRect(x: 0, y: 0, width: width, height: Self._unbounded), limitedToNumberOfLines: numberOfLines)
+        return CGSize(width: ceil(max(0, rect.width)), height: ceil(max(0, rect.height)))
     }
 
     // MARK: Drawing
@@ -231,7 +260,20 @@ import DeveloperToolsSupport
     }
 
     open func drawText(in rect: CGRect) {
-        guard let ctx = UIGraphicsGetCurrentContext(), var text = _drawingText() else { return }
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let block = _drawnBlock(in: rect)
+        guard block.lineCount > 0 else { return }
+        let y = rect.minY + max(0, (rect.height - block.size.height) / 2)
+        ctx.saveGState()
+        ctx.clip(to: bounds)
+        _Text.draw(block, at: CGPoint(x: rect.minX, y: y), in: ctx)
+        ctx.restoreGState()
+    }
+
+    /// The lines `drawText(in:)` draws in `rect`: shrunk to fit its width if the label adjusts its font size,
+    /// and, as on iOS, only the lines that fit its height, the last of them truncated.
+    func _drawnBlock(in rect: CGRect) -> _TextBlock {
+        guard var text = _drawingText() else { return .empty }
         var block = _layout(text, width: rect.width, lines: numberOfLines)
         if adjustsFontSizeToFitWidth, block.isTruncated || block.size.width > rect.width + 0.5 {
             // Shrink until it fits, down to the minimum scale.
@@ -245,11 +287,16 @@ import DeveloperToolsSupport
                 scale = max(minimumScaleFactor, scale * 0.92)
             }
         }
-        let y = rect.minY + max(0, (rect.height - block.size.height) / 2)
-        ctx.saveGState()
-        ctx.clip(to: bounds)
-        _Text.draw(block, at: CGPoint(x: rect.minX, y: y), in: ctx)
-        ctx.restoreGState()
+        // Too short for its lines (a multi-line label its layout made shorter than its text): the lines that
+        // fit, with an ellipsis on the last, rather than lines cut through. A point of slack keeps a line
+        // whose descent rounds just past the bounds.
+        if block.lineCount > 1, block.size.height > rect.height + 1 {
+            for lines in stride(from: block.lineCount - 1, through: 1, by: -1) {
+                let fewer = _layout(text, width: rect.width, lines: lines)
+                if fewer.size.height <= rect.height + 1 || lines == 1 { block = fewer; break }
+            }
+        }
+        return block
     }
 
     /// Kept: there are no vibrancy effects, so the label draws in its text color.

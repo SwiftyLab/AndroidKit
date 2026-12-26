@@ -1161,3 +1161,88 @@ extension SharedStateTests {
 }
 }
 
+/// A button's title shadow, as iOS draws it.
+@MainActor @Suite struct ButtonTitleShadowTests {
+    /// iOS gives a button's title label no shadow offset (a plain label's is a point up), so a title shadow color
+    /// sits right under the title and no offset copy of it shows.
+    @Test(arguments: [UIButton.ButtonType.system, .custom]) func titleShadowHasNoOffset(type: UIButton.ButtonType) throws {
+        let button = UIButton(type: type)
+        button.setTitle("Title", for: .normal)
+        button.setTitleShadowColor(.white, for: .normal)
+        button.frame = CGRect(x: 0, y: 0, width: 160, height: 44)
+        button.layoutIfNeeded()
+        let label = try #require(button.titleLabel)
+        #expect(label.shadowOffset == .zero)
+        #expect(label.shadowColor == .white)
+        #expect(UILabel().shadowOffset == CGSize(width: 0, height: -1))
+        // The app can still give it one.
+        label.shadowOffset = CGSize(width: 1, height: 1)
+        button.setTitle("Other", for: .normal)
+        button.layoutIfNeeded()
+        #expect(label.shadowOffset == CGSize(width: 1, height: 1))
+    }
+}
+
+/// A button's template image, as iOS tints it.
+@MainActor @Suite struct ButtonTemplateImageTintTests {
+    private func template() -> UIImage {
+        let ctx = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        return UIImage(cgImage: ctx.makeImage()!).withRenderingMode(.alwaysTemplate)
+    }
+
+    /// iOS tints a template image with the button's tint, whatever its title color (a custom button's default title
+    /// color is white, which would hide the image on a light background), as measured on an iOS 27 simulator.
+    @Test(arguments: [UIButton.ButtonType.system, .custom], [nil, UIColor.green])
+    func aTemplateImageTakesTheButtonsTint(type: UIButton.ButtonType, titleColor: UIColor?) throws {
+        let button = UIButton(type: type)
+        button.frame = CGRect(x: 0, y: 0, width: 32, height: 32)
+        button.tintColor = .red
+        button.setImage(template(), for: .normal)
+        if let titleColor { button.setTitleColor(titleColor, for: .normal) }
+        button.layoutIfNeeded()
+        let imageView = try #require(button.imageView)
+        #expect(imageView.superview === button)
+        #expect(imageView.tintColor == .red)
+    }
+
+    /// With no title, a button reads its catalog image's name with underscores as spaces; a title or an explicit label
+    /// wins, and an unnamed image gives no label.
+    @Test func anImageOnlyButtonReadsItsImagesName() {
+        let named = template()
+        named._name = "icon_arrow_fill_24"
+        let button = UIButton(type: .custom)
+        button.setImage(named, for: .normal)
+        #expect(button.accessibilityLabel == "icon arrow fill 24")
+        button.setTitle("Locate", for: .normal)
+        #expect(button.accessibilityLabel == "Locate")
+        button.setTitle(nil, for: .normal)
+        button.accessibilityLabel = "Current location"
+        #expect(button.accessibilityLabel == "Current location")
+
+        let unnamed = UIButton(type: .custom)
+        unnamed.setImage(template(), for: .normal)
+        #expect(unnamed.accessibilityLabel == nil)
+    }
+}
+
+extension SharedStateTests {
+/// A button title's default shadow offset against a label proxy.
+@MainActor @Suite struct ButtonTitleShadowAppearanceTests {
+    /// UIKit's default doesn't count as set by the app: a label appearance inside buttons still applies.
+    @Test func appearanceStillSetsTheOffset() throws {
+        defer { _Appearance._reset() }
+        UILabel.appearance(whenContainedInInstancesOf: [UIButton.self]).shadowOffset = CGSize(width: 0, height: 2)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        window.isHidden = false
+        let button = UIButton(type: .custom)
+        button.setTitle("Title", for: .normal)
+        window.addSubview(button)
+        button.layoutIfNeeded()
+        window.layoutIfNeeded()
+        #expect(button.titleLabel?.shadowOffset == CGSize(width: 0, height: 2))
+    }
+}
+}

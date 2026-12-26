@@ -70,7 +70,7 @@ extension UICollectionView {
         let ip = a.indexPath
         let visible = _visibleCellsByIndexPath[ip]
         if let visible { _reconfiguring[ip] = visible }
-        let cell = ds.collectionView(self, cellForItemAt: _dataIndexPath(ip))
+        let cell = _cellFromDataSource(ds, for: a, measuring: true)
         _reconfiguring[ip] = nil
         cell._listInfo = a._listInfo
         cell._setEditing(isEditing, animated: false)
@@ -91,8 +91,7 @@ extension UICollectionView {
         if let existing = _visibleSupplementary[key] {
             view = existing
         } else {
-            guard let ds = dataSource,
-                  let v = _OptionalRequirement.probe({ ds.collectionView(self, viewForSupplementaryElementOfKind: kind, at: a.indexPath) }) else { return nil }
+            guard let ds = dataSource, let v = _supplementaryFromDataSource(ds, for: a, measuring: true) else { return nil }
             v._elementKind = kind
             view = v
             made = true

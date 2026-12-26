@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol NSCollectionLayoutContainer: NSObjectProtocol {
+@preconcurrency @MainActor public protocol NSCollectionLayoutContainer: NSObjectProtocol {
     var contentInsets: NSDirectionalEdgeInsets { get }
     var contentSize: CGSize { get }
     var effectiveContentInsets: NSDirectionalEdgeInsets { get }

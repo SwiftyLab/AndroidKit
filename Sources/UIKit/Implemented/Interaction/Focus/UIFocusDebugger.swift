@@ -15,7 +15,7 @@ import DeveloperToolsSupport
 
 /// Text reports about the focus system, for the debugger console (`po UIFocusDebugger.status()`) or logging:
 /// each returns an object whose `description` is the report.
-@MainActor open class UIFocusDebugger: NSObject {
+@preconcurrency @MainActor open class UIFocusDebugger: NSObject {
     @discardableResult open class func help() -> any UIFocusDebuggerOutput {
         _FocusDebuggerOutput("""
         UIFocusDebugger reports:

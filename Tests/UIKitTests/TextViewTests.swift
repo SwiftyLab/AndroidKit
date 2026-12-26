@@ -301,3 +301,29 @@ extension SharedStateTests {
     }
 }
 }
+
+/// A subclass that overrides UITextView's designated initializers, as iOS code does.
+@MainActor private final class InsetTextView: UITextView {
+    var configured = false
+    override init(frame: CGRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        configured = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        configured = true
+    }
+}
+
+extension SharedStateTests {
+@MainActor @Suite struct TextViewInitializerTests {
+    @Test func subclassesInheritInitWithFrame() {
+        Platforms.current = HeadlessPlatform()
+        let view = InsetTextView(frame: CGRect(x: 0, y: 0, width: 120, height: 40))
+        #expect(view.configured)
+        #expect(view.frame.width == 120)
+        #expect(view.textContainer.widthTracksTextView)
+    }
+}
+}

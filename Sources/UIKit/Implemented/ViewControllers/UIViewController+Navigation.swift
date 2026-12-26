@@ -50,7 +50,7 @@ extension UIViewController {
 
     /// The scroll view whose top edge the navigation bar follows (its large title collapses as it scrolls,
     /// and its scroll edge appearance shows while it's at the top).
-    @MainActor public func setContentScrollView(_ scrollView: UIScrollView?) {
+    @preconcurrency @MainActor public func setContentScrollView(_ scrollView: UIScrollView?) {
         setContentScrollView(scrollView, for: [.top, .bottom])
     }
 

@@ -15,7 +15,7 @@ import DeveloperToolsSupport
 
 /// A two-finger pinch. `scale` is the distance between the fingers relative to where the pinch started;
 /// it begins once that distance has changed by a few points.
-@MainActor open class UIPinchGestureRecognizer: UIGestureRecognizer {
+@preconcurrency @MainActor open class UIPinchGestureRecognizer: UIGestureRecognizer {
     /// The distance between the two fingers that corresponds to a scale of 1.
     private var baseDistance: CGFloat = 0
     private var _scale: CGFloat = 1

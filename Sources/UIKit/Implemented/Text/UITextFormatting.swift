@@ -20,12 +20,12 @@ import DeveloperToolsSupport
 // panel itself). Lists are written as text ("• ", "1. ", "- "), so they can be edited and copied as plain
 // text, and indentation as tabs. Colors are chosen from swatches, or with "More Colors" from the color picker.
 
-@MainActor open class UITextFormattingViewController: UIViewController {
+@preconcurrency @MainActor open class UITextFormattingViewController: UIViewController {
     private let _configuration: UITextFormattingViewController.Configuration
     open var configuration: UITextFormattingViewController.Configuration { _configuration }
-    @MainActor public weak var delegate: (any UITextFormattingViewController.Delegate)?
+    @preconcurrency @MainActor public weak var delegate: (any UITextFormattingViewController.Delegate)?
     /// What the selection looks like, which the controls show. Without one, the target text view's.
-    @MainActor public var formattingDescriptor: UITextFormattingViewController.FormattingDescriptor? {
+    @preconcurrency @MainActor public var formattingDescriptor: UITextFormattingViewController.FormattingDescriptor? {
         didSet { _refresh() }
     }
 
@@ -367,10 +367,10 @@ private final class _TextColorPickerRelay: NSObject, UIColorPickerViewController
 }
 
 extension UITextFormattingViewController.Delegate {
-    @MainActor public func textFormattingDidFinish(_ viewController: UITextFormattingViewController) {}
+    @preconcurrency @MainActor public func textFormattingDidFinish(_ viewController: UITextFormattingViewController) {}
     /// Asked before "More Colors" shows the color picker.
-    @MainActor public func textFormattingViewController(_ viewController: UITextFormattingViewController, shouldPresentColorPicker colorPicker: UIColorPickerViewController) -> Bool { true }
-    @MainActor public func textFormattingViewController(_ viewController: UITextFormattingViewController, shouldPresentFontPicker fontPicker: UIFontPickerViewController) -> Bool { true }
+    @preconcurrency @MainActor public func textFormattingViewController(_ viewController: UITextFormattingViewController, shouldPresentColorPicker colorPicker: UIColorPickerViewController) -> Bool { true }
+    @preconcurrency @MainActor public func textFormattingViewController(_ viewController: UITextFormattingViewController, shouldPresentFontPicker fontPicker: UIFontPickerViewController) -> Bool { true }
 }
 
 extension UITextFormattingViewController {
@@ -706,7 +706,7 @@ extension UITextFormattingViewController.TextAlignment {
 // MARK: The font panel
 
 /// Tells the first responder about font changes from the font panel (the system font picker in a sheet).
-@MainActor open class UITextFormattingCoordinator: NSObject, UIFontPickerViewControllerDelegate {
+@preconcurrency @MainActor open class UITextFormattingCoordinator: NSObject, UIFontPickerViewControllerDelegate {
     private static var coordinators: [ObjectIdentifier: UITextFormattingCoordinator] = [:]
     private static weak var visiblePicker: UIFontPickerViewController?
     private weak var windowScene: UIWindowScene?

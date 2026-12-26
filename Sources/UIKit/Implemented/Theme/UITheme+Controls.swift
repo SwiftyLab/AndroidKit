@@ -396,6 +396,8 @@ extension UITheme.Controls {
         public var selectedContent: UITheme.StateColor
         /// The sliding selection's.
         public var disabledSelectionOpacity: CGFloat
+        /// Whether a thin divider separates two segments that aren't selected (nil: yes). iOS 26 draws none.
+        public var showsDividers: Bool?
     }
 
     /// `UIStepper`.

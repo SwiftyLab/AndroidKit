@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 /// iOS's color well: a rainbow ring around a circle of `selectedColor` (empty when there's none), 28 points
 /// across. A tap presents `UIColorPickerViewController` from the well's view controller; each pick sets
 /// `selectedColor` and sends `.valueChanged`.
-@MainActor open class UIColorWell: UIControl {
+@preconcurrency @MainActor open class UIColorWell: UIControl {
     static let _diameter: CGFloat = 28
     private let _ring = _ControlDrawingView()
 

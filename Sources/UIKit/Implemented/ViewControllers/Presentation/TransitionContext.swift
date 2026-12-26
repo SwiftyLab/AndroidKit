@@ -264,6 +264,14 @@ extension UIViewControllerTransitionCoordinator {
     public func animate(alongsideTransition animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?) -> Bool {
         animate(alongsideTransition: animation, completion: nil)
     }
+
+    /// The animation in another view's hierarchy, without a completion.
+    @discardableResult
+    public func animateAlongsideTransition(
+        in view: UIView?, animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?
+    ) -> Bool {
+        animateAlongsideTransition(in: view, animation: animation, completion: nil)
+    }
 }
 
 /// An animation an interactive transition scrubs, with the layer and key it runs on.
@@ -334,7 +342,7 @@ extension UIViewControllerTransitionCoordinator {
 /// Drives an animator's `UIView` animations from a gesture: `update(_:)` scrubs them, `finish()` and
 /// `cancel()` run them on to the end or back to the start at `completionSpeed`, after which the
 /// animator's `completeTransition` (which it calls from its animations' completion) goes through.
-@MainActor open class UIPercentDrivenInteractiveTransition: NSObject, UIViewControllerInteractiveTransitioning {
+@preconcurrency @MainActor open class UIPercentDrivenInteractiveTransition: NSObject, UIViewControllerInteractiveTransitioning {
     open var completionSpeed: CGFloat = 1
     open var completionCurve: UIView.AnimationCurve = .easeInOut
     open var timingCurve: (any UITimingCurveProvider)?

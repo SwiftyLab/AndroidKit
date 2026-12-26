@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextPasteItem: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UITextPasteItem: NSObjectProtocol {
     var defaultAttributes: [NSAttributedString.Key : Any] { get }
     var itemProvider: NSItemProvider { get }
     var localObject: Any? { get }

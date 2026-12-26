@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// down draws its spinner bit by bit: iOS's spokes, or Material's arrow on a disc, as the theme has it
 /// (`UITheme.Controls.RefreshControl`). Past the threshold it starts refreshing, sends
 /// `.valueChanged` and holds the content below the spinning indicator until `endRefreshing()`.
-@MainActor open class UIRefreshControl: UIControl {
+@preconcurrency @MainActor open class UIRefreshControl: UIControl {
     public init() {
         super.init(frame: .zero)
         _setup()

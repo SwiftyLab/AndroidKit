@@ -29,12 +29,20 @@ enum _ImageAssets {
         var images: [String: (CGImage, CGFloat)] = [:]
         var withoutDark: Set<String> = []
         var warnedSymbols: Set<String> = []
+        /// The rendering mode an image set's `"template-rendering-intent"` gives, by name.
+        var renderingModes: [String: UIImage.RenderingMode] = [:]
     }
     static let caches = _Locked(Caches())
     /// Names `loadDark` found no dark variant for.
     static var withoutDark: Set<String> { caches.withLock { $0.withoutDark } }
 
     static func cached(_ key: String) -> (CGImage, CGFloat)? { caches.withLock { $0.images[key] } }
+
+    /// How a catalog image renders: its image set's `"properties": {"template-rendering-intent": ...}`, as Xcode's
+    /// Render As setting writes it (`template`, `original`); `.automatic` without one, or for a loose file.
+    static func renderingMode(named name: String) -> UIImage.RenderingMode {
+        caches.withLock { $0.renderingModes[name] } ?? .automatic
+    }
 
     /// Keeps `image` unless another thread got there first; returns the one kept.
     static func keep(_ image: (CGImage, CGFloat), as key: String) -> (CGImage, CGFloat) {
@@ -63,6 +71,9 @@ enum _ImageAssets {
             guard let json = platform.asset(named: "\(folder)/Contents.json"),
                   let object = try? JSONSerialization.jsonObject(with: Data(json)) as? [String: Any],
                   let images = object["images"] as? [[String: Any]] else { continue }
+            let intent = (object["properties"] as? [String: Any])?["template-rendering-intent"] as? String
+            let mode: UIImage.RenderingMode? = intent == "template" ? .alwaysTemplate : intent == "original" ? .alwaysOriginal : nil
+            if let mode { caches.withLock { $0.renderingModes[name] = mode } }
             for image in images {
                 guard let file = image["filename"] as? String else { continue }
                 if let appearances = image["appearances"] as? [Any], !appearances.isEmpty { continue }
@@ -153,7 +164,8 @@ enum _ImageAssets {
     }
 }
 
-nonisolated open class UIImage: NSObject, UIAccessibilityIdentification, UIItemProviderPresentationSizeProviding {
+/// Sendable, as on iOS: an image doesn't change once made (its asset link is kept under a lock).
+nonisolated open class UIImage: NSObject, @unchecked Sendable, UIAccessibilityIdentification, UIItemProviderPresentationSizeProviding {
     /// Keeps CoreFoundation from mistaking this object for a CF type: see `_cfSwiftObjectHeader`.
     private let _cfHeader = _cfSwiftObjectHeader
     var _cgImage: CGImage?
@@ -202,6 +214,7 @@ nonisolated open class UIImage: NSObject, UIAccessibilityIdentification, UIItemP
         _cgImage = image
         _scale = scale
         _name = name
+        _renderingMode = _ImageAssets.renderingMode(named: name)
         super.init()
         _attachAppearanceVariants()
     }
@@ -211,7 +224,9 @@ nonisolated open class UIImage: NSObject, UIAccessibilityIdentification, UIItemP
         guard let name = _name, let (dark, darkScale) = _ImageAssets.loadDark(named: name) else { return }
         let asset = UIImageAsset()
         asset._entries.append((UITraitCollection(), _copy()))
-        asset._entries.append((UITraitCollection(userInterfaceStyle: .dark), UIImage(cgImage: dark, scale: darkScale, orientation: .up)))
+        let darkImage = UIImage(cgImage: dark, scale: darkScale, orientation: .up)
+        darkImage._renderingMode = _renderingMode
+        asset._entries.append((UITraitCollection(userInterfaceStyle: .dark), darkImage))
         _asset = asset
     }
 
@@ -220,6 +235,7 @@ nonisolated open class UIImage: NSObject, UIAccessibilityIdentification, UIItemP
         _cgImage = image
         _scale = scale
         _name = name
+        _renderingMode = _ImageAssets.renderingMode(named: name)
         super.init()
         _attachAppearanceVariants()
     }
@@ -229,6 +245,7 @@ nonisolated open class UIImage: NSObject, UIAccessibilityIdentification, UIItemP
         _cgImage = image
         _scale = scale
         _name = name
+        _renderingMode = _ImageAssets.renderingMode(named: name)
         super.init()
         _attachAppearanceVariants()
     }
@@ -615,15 +632,15 @@ nonisolated open class UIImage: NSObject, UIAccessibilityIdentification, UIItemP
     open var ciImage: CIImage? { _ciImage }
     var _ciImage: CIImage?
 
-    /// Draws the pixels the CIImage was made from (`CIImage(image:)`); Core Image has no filters here.
+    /// The CIImage rendered (in software) over its extent; empty for an image of infinite extent.
     public init(ciImage: CIImage) {
-        _cgImage = _CoreImageLinks.image(for: ciImage)
+        _cgImage = _CoreImageRendering.render(ciImage)
         _ciImage = ciImage
         super.init()
     }
 
     public init(ciImage: CIImage, scale: CGFloat, orientation: UIImage.Orientation) {
-        _cgImage = _CoreImageLinks.image(for: ciImage)
+        _cgImage = _CoreImageRendering.render(ciImage)
         _ciImage = ciImage
         _scale = scale > 0 ? scale : 1
         _orientation = orientation

@@ -22,7 +22,7 @@ import DeveloperToolsSupport
 /// `colorPickerViewControllerDidSelectColor(_:)`; closing it, or swiping the sheet away, calls
 /// `colorPickerViewControllerDidFinish(_:)`. There's no eyedropper (`supportsEyedropper` is kept), and colors are
 /// standard range (`maximumLinearExposure` is kept).
-@MainActor open class UIColorPickerViewController: UIViewController {
+@preconcurrency @MainActor open class UIColorPickerViewController: UIViewController {
     public convenience init() { self.init(nibName: nil, bundle: nil) }
     public override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)

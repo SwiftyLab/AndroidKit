@@ -14,6 +14,7 @@ layout(location = 5) flat in vec4 vParams;
 layout(location = 6) flat in vec4 vUV;
 layout(location = 7) flat in vec4 vKind;
 layout(location = 8) noperspective in vec2 vDevice; // the pixel's position in the draw list's device space
+layout(location = 9) flat in vec4 vClipRadii;       // the clip's corner radii in device pixels: TL, TR, BR, BL
 
 layout(location = 0) out vec4 outColor;
 
@@ -37,17 +38,22 @@ void main() {
     vec2 halfSize = vRect.zw * 0.5;
     vec2 center = vRect.xy + halfSize;
     float d = roundedRect(vLocal - center, halfSize, vRadii);
-    float borderWidth = vParams.x, sigma = vParams.y, clipRadius = vParams.z, scale = vParams.w;
+    float borderWidth = vParams.x, sigma = vParams.y, scale = vParams.w;
 
     float coverage;
     if (vKind.x == 2.0) {
         coverage = 0.5 - 0.5 * erf_(d / (sigma * 1.41421356));
+        // Knocked out inside the shape that casts it, the same rect moved by vKind.zw.
+        if (vParams.z > 0.0) {
+            float k = roundedRect(vLocal - center - vKind.zw, halfSize, vRadii);
+            coverage *= 1.0 - clamp(0.5 - k * scale, 0.0, 1.0);
+        }
     } else {
         coverage = clamp(0.5 - d * scale, 0.0, 1.0);
         if (borderWidth > 0.0) coverage -= clamp(0.5 - (d + borderWidth) * scale, 0.0, 1.0);
     }
     vec2 clipHalf = (vClip.zw - vClip.xy) * 0.5;
-    float cd = roundedRect(vDevice - (vClip.xy + clipHalf), clipHalf, vec4(clipRadius));
+    float cd = roundedRect(vDevice - (vClip.xy + clipHalf), clipHalf, vClipRadii);
     coverage *= clamp(0.5 - cd, 0.0, 1.0);
     if (coverage <= 0.001) discard;
 

@@ -538,6 +538,122 @@ enum _Symbols {
             p.line([CGPoint(x: 11, y: 4), CGPoint(x: 4.5, y: 4), CGPoint(x: 4.5, y: 19.5), CGPoint(x: 20, y: 19.5), CGPoint(x: 20, y: 13)])
             p.polygon([CGPoint(x: 18, y: 2.8), CGPoint(x: 21.2, y: 6), CGPoint(x: 12.5, y: 14.7), CGPoint(x: 8.5, y: 15.5), CGPoint(x: 9.3, y: 11.5)], fill: false)
         }
+        // Tools, cards and gifts.
+        let hammer: (inout _SymbolPen, Bool) -> Void = { p, fill in
+            p.rotated(-.pi / 4) { p in
+                // The head, with a claw at the back, and the handle from its middle down.
+                let head = CGMutablePath()
+                head.move(to: CGPoint(x: 6, y: 4))
+                head.addLine(to: CGPoint(x: 18.5, y: 4))
+                head.addLine(to: CGPoint(x: 18.5, y: 9.5))
+                head.addLine(to: CGPoint(x: 6, y: 9.5))
+                head.addQuadCurve(to: CGPoint(x: 3.5, y: 4), control: CGPoint(x: 3.5, y: 9))
+                head.closeSubpath()
+                fill ? p.fill(head) : p.stroke(head)
+                p.roundedRect(CGRect(x: 10.5, y: 9.5, width: 3, height: 12.5), 1.5, fill: fill)
+            }
+        }
+        t["hammer"] = { p in hammer(&p, false) }
+        t["hammer.fill"] = { p in hammer(&p, true) }
+        let card = CGRect(x: 2, y: 5, width: 20, height: 14)
+        t["creditcard"] = { p in
+            p.roundedRect(card, 2.5, fill: false)
+            p.line([CGPoint(x: 2, y: 9.5), CGPoint(x: 22, y: 9.5)])
+            p.line([CGPoint(x: 5.5, y: 15), CGPoint(x: 9.5, y: 15)])
+        }
+        t["creditcard.fill"] = { p in
+            p.roundedRect(card, 2.5, fill: true)
+            p.clear { p in
+                p.fillRect(CGRect(x: 2, y: 8.6, width: 20, height: 1.8))
+                p.line([CGPoint(x: 5.5, y: 15), CGPoint(x: 9.5, y: 15)])
+            }
+        }
+        // A bow of two loops where the ribbons cross.
+        let bow: (inout _SymbolPen, CGPoint) -> Void = { p, knot in
+            let loops = CGMutablePath()
+            loops.move(to: knot)
+            loops.addCurve(to: knot, control1: CGPoint(x: knot.x - 5, y: knot.y - 5), control2: CGPoint(x: knot.x - 5.5, y: knot.y + 0.5))
+            loops.move(to: knot)
+            loops.addCurve(to: knot, control1: CGPoint(x: knot.x + 5, y: knot.y - 5), control2: CGPoint(x: knot.x + 5.5, y: knot.y + 0.5))
+            p.stroke(loops)
+        }
+        t["giftcard"] = { p in
+            p.roundedRect(card, 2.5, fill: false)
+            p.line([CGPoint(x: 8.5, y: 5), CGPoint(x: 8.5, y: 19)])
+            p.line([CGPoint(x: 2, y: 12), CGPoint(x: 22, y: 12)])
+            bow(&p, CGPoint(x: 8.5, y: 12))
+        }
+        t["giftcard.fill"] = { p in
+            p.roundedRect(card, 2.5, fill: true)
+            p.clear { p in
+                p.line([CGPoint(x: 8.5, y: 5), CGPoint(x: 8.5, y: 19)])
+                p.line([CGPoint(x: 2, y: 12), CGPoint(x: 22, y: 12)])
+                bow(&p, CGPoint(x: 8.5, y: 12))
+            }
+        }
+        let gift: (inout _SymbolPen, Bool) -> Void = { p, fill in
+            p.roundedRect(CGRect(x: 4, y: 11.5, width: 16, height: 9.5), 1.5, fill: fill)
+            p.roundedRect(CGRect(x: 2.5, y: 7.5, width: 19, height: 4), 1.5, fill: fill)
+            if fill {
+                p.clear { p in p.line([CGPoint(x: 12, y: 7.5), CGPoint(x: 12, y: 21)]) }
+            } else {
+                p.line([CGPoint(x: 12, y: 7.5), CGPoint(x: 12, y: 21)])
+            }
+            bow(&p, CGPoint(x: 12, y: 7.5))
+        }
+        t["gift"] = { p in gift(&p, false) }
+        t["gift.fill"] = { p in gift(&p, true) }
+        t["hourglass"] = { p in
+            p.line([CGPoint(x: 5.5, y: 2.5), CGPoint(x: 18.5, y: 2.5)])
+            p.line([CGPoint(x: 5.5, y: 21.5), CGPoint(x: 18.5, y: 21.5)])
+            let glass = CGMutablePath()
+            glass.move(to: CGPoint(x: 7.5, y: 2.5))
+            glass.addCurve(to: CGPoint(x: 12, y: 12), control1: CGPoint(x: 7.5, y: 8), control2: CGPoint(x: 12, y: 9))
+            glass.addCurve(to: CGPoint(x: 7.5, y: 21.5), control1: CGPoint(x: 12, y: 15), control2: CGPoint(x: 7.5, y: 16))
+            glass.move(to: CGPoint(x: 16.5, y: 2.5))
+            glass.addCurve(to: CGPoint(x: 12, y: 12), control1: CGPoint(x: 16.5, y: 8), control2: CGPoint(x: 12, y: 9))
+            glass.addCurve(to: CGPoint(x: 16.5, y: 21.5), control1: CGPoint(x: 12, y: 15), control2: CGPoint(x: 16.5, y: 16))
+            p.stroke(glass)
+        }
+        let pin: (inout _SymbolPen, Bool) -> Void = { p, fill in
+            p.polygon([CGPoint(x: 8, y: 2.5), CGPoint(x: 16, y: 2.5), CGPoint(x: 14.5, y: 5), CGPoint(x: 14.5, y: 9.5),
+                       CGPoint(x: 17.5, y: 13.5), CGPoint(x: 6.5, y: 13.5), CGPoint(x: 9.5, y: 9.5), CGPoint(x: 9.5, y: 5)], fill: fill)
+            p.line([CGPoint(x: 12, y: 13.5), CGPoint(x: 12, y: 21.5)])
+        }
+        t["pin"] = { p in pin(&p, false) }
+        t["pin.fill"] = { p in pin(&p, true) }
+        t["doc.on.doc"] = { p in
+            p.roundedRect(CGRect(x: 8.5, y: 2.5, width: 12, height: 15), 2, fill: false)
+            p.clear { p in p.roundedRect(CGRect(x: 3.5, y: 6.5, width: 12, height: 15), 2, fill: true) }
+            p.roundedRect(CGRect(x: 3.5, y: 6.5, width: 12, height: 15), 2, fill: false)
+        }
+        t["delete.left"] = { p in
+            p.polygon([CGPoint(x: 2, y: 12), CGPoint(x: 8, y: 5), CGPoint(x: 21.5, y: 5), CGPoint(x: 21.5, y: 19), CGPoint(x: 8, y: 19)], fill: false)
+            p.line([CGPoint(x: 11.5, y: 9.5), CGPoint(x: 16.5, y: 14.5)])
+            p.line([CGPoint(x: 16.5, y: 9.5), CGPoint(x: 11.5, y: 14.5)])
+        }
+        t["chevron.right.circle"] = { p in circled(&p, fill: false) { p in p.line([CGPoint(x: 10.5, y: 7.5), CGPoint(x: 15, y: 12), CGPoint(x: 10.5, y: 16.5)]) } }
+        t["chevron.right.circle.fill"] = { p in circled(&p, fill: true) { p in p.line([CGPoint(x: 10.5, y: 7.5), CGPoint(x: 15, y: 12), CGPoint(x: 10.5, y: 16.5)]) } }
+        t["arrow.uturn.backward"] = { p in
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: 19.5, y: 20))
+            path.addLine(to: CGPoint(x: 19.5, y: 12.5))
+            path.addQuadCurve(to: CGPoint(x: 13.5, y: 6.5), control: CGPoint(x: 19.5, y: 6.5))
+            path.addLine(to: CGPoint(x: 4.5, y: 6.5))
+            p.stroke(path)
+            p.line([CGPoint(x: 9, y: 2), CGPoint(x: 4.5, y: 6.5), CGPoint(x: 9, y: 11)])
+        }
+        t["arrow.down.left.and.arrow.up.right"] = { p in
+            p.line([CGPoint(x: 4.5, y: 19.5), CGPoint(x: 19.5, y: 4.5)])
+            p.line([CGPoint(x: 4.5, y: 12.5), CGPoint(x: 4.5, y: 19.5), CGPoint(x: 11.5, y: 19.5)])
+            p.line([CGPoint(x: 12.5, y: 4.5), CGPoint(x: 19.5, y: 4.5), CGPoint(x: 19.5, y: 11.5)])
+        }
+        // Names iOS gives the same symbol: the layout-direction names (drawn left to right) and the newer names.
+        t["chevron.forward"] = t["chevron.right"]
+        t["chevron.backward"] = t["chevron.left"]
+        t["x.circle"] = t["xmark.circle"]
+        t["x.circle.fill"] = t["xmark.circle.fill"]
+        t["document.on.clipboard"] = t["doc.on.clipboard"]
         return t
     }()
 }

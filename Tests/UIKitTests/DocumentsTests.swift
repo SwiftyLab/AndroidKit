@@ -563,6 +563,25 @@ extension SharedStateTests {
         UIPasteboard.remove(withName: board.name)
     }
 
+    @Test func concealedPasteboardItemsAreSetLikeOthers() {
+        let board = UIPasteboard.withUniqueName()
+        board.setObjects(["secret" as NSString], localOnly: false, expirationDate: nil, concealed: true)
+        #expect(board.string == "secret")
+        let url = URL(string: "https://example.com/b")!
+        let provider = NSItemProvider()
+        provider.registerObject(url)
+        board.setItemProviders([provider], localOnly: true, expirationDate: nil, concealed: true)
+        #expect(board.url == url)
+        UIPasteboard.remove(withName: board.name)
+    }
+
+    @Test func navigationControllersKeepTheirBarContainerBehavior() {
+        let nav = UINavigationController(rootViewController: UIViewController())
+        #expect(nav.barContainerBehavior == .automatic)
+        nav.barContainerBehavior = .local
+        #expect(nav.barContainerBehavior == .local)
+    }
+
     final class PasteTarget: UIView {
         var pasted: String?
         override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool { action == "paste:" }

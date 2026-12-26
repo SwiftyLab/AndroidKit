@@ -133,7 +133,7 @@ extension UIButton {
 
         /// The configuration for the button's current state: its colors then follow the button's highlight,
         /// selection (if `automaticallyUpdateForSelection`), enabled state and role.
-        @MainActor public func updated(for button: UIButton) -> UIButton.Configuration {
+        @preconcurrency @MainActor public func updated(for button: UIButton) -> UIButton.Configuration {
             var c = self
             c._state = _State(isHighlighted: button.isHighlighted,
                               isSelected: automaticallyUpdateForSelection && button.isSelected,
@@ -171,6 +171,9 @@ extension UIButton {
                 // The theme pairs a color only with its own tint.
                 let isThemeFill = tint === UIColor.tintColor && baseBackgroundColor == nil && background.backgroundColor == nil
                 color = isThemeFill ? ._themed(\.onPrimary) : .white
+            } else if _style == .glass || _style == .clearGlass {
+                // Glass content is the label color, whatever the tint, as on iOS.
+                color = .label
             } else {
                 color = tint
             }
@@ -200,8 +203,10 @@ extension UIButton {
             case .gray, .bordered: return .tertiarySystemFill
             case .filled, .borderedProminent, .prominentGlass: return tint
             case .prominentClearGlass: return tint.withAlphaComponent(0.75)
-            case .glass: return .secondarySystemFill
-            case .clearGlass: return .quaternarySystemFill
+            // Glass's own tint, over the blurred backdrop the button draws (`UIButton._prepareConfiguration`).
+            case .glass, .clearGlass:
+                let clear = _style == .clearGlass
+                return UIColor(dynamicProvider: { UIGlassEffect._baseTint(clear: clear, dark: $0.userInterfaceStyle == .dark) })
             }
         }
 

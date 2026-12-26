@@ -1,0 +1,4 @@
+module CAndroidMedia {
+    header "CAndroidMedia.h"
+    export *
+}

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextDraggable: UITextInput {
+@preconcurrency @MainActor public protocol UITextDraggable: UITextInput {
     var isTextDragActive: Bool { get }
     var textDragDelegate: (any UITextDragDelegate)? { get set }
     var textDragInteraction: UIDragInteraction? { get }

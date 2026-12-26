@@ -19,7 +19,7 @@ import DeveloperToolsSupport
 /// presents full screen, as iOS's does; `UISheetPresentationController`, `UIPopoverPresentationController`
 /// and the built-in full-screen and alert controllers subclass it, and so can apps (with
 /// `modalPresentationStyle = .custom` and a transitioning delegate that makes one).
-@MainActor open class UIPresentationController: NSObject, UITraitChangeObservable, UIAppearanceContainer, UITraitEnvironment, UIContentContainer, UIFocusEnvironment {
+@preconcurrency @MainActor open class UIPresentationController: NSObject, UITraitChangeObservable, UIAppearanceContainer, UITraitEnvironment, UIContentContainer, UIFocusEnvironment {
     /// The presented controller. A controller kept by the presented controller itself (the one made for its
     /// style, or a popover's adaptive sheet) holds it weakly, or neither would ever be freed; the presenter
     /// keeps the presented controller alive while it shows.
@@ -104,7 +104,7 @@ import DeveloperToolsSupport
 
     /// Traits the presented controller (and its views) inherit, on top of the presenter's and
     /// `overrideTraitCollection`.
-    @MainActor public var traitOverrides: UITraitOverrides {
+    @preconcurrency @MainActor public var traitOverrides: UITraitOverrides {
         get { _traitState?.overrides ?? UITraitOverrides() }
         set {
             _madeTraitState.overrides = newValue
@@ -112,22 +112,22 @@ import DeveloperToolsSupport
         }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges(_ traits: [UITrait], action: Selector) -> any UITraitChangeRegistration {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges(_ traits: [UITrait], action: Selector) -> any UITraitChangeRegistration {
         _madeTraitState.register(traits) { [weak self] previous in (self as? SelectorPerforming)?.perform(action, with: previous) }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges<Self>(_ traits: [UITrait], handler: @escaping UIPresentationController.TraitChangeHandler<Self>) -> any UITraitChangeRegistration where Self : UITraitEnvironment {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges<Self>(_ traits: [UITrait], handler: @escaping UIPresentationController.TraitChangeHandler<Self>) -> any UITraitChangeRegistration where Self : UITraitEnvironment {
         _madeTraitState.register(traits) { [weak self] previous in
             if let environment = self as? Self { handler(environment, previous) }
         }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges(_ traits: [UITrait], target: Any, action: Selector) -> any UITraitChangeRegistration {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges(_ traits: [UITrait], target: Any, action: Selector) -> any UITraitChangeRegistration {
         let target = target as AnyObject
         return _madeTraitState.register(traits) { [weak target] previous in (target as? SelectorPerforming)?.perform(action, with: previous) }
     }
 
-    @MainActor public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
+    @preconcurrency @MainActor public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
         _traitState?.unregister(registration)
     }
 
@@ -356,7 +356,7 @@ import DeveloperToolsSupport
 
     // MARK: Focus (Interaction/Focus): the presented view controller is where focus goes.
 
-    @MainActor public func contains(_ environment: any UIFocusEnvironment) -> Bool { _FocusEngine.environment(self, contains: environment) }
+    @preconcurrency @MainActor public func contains(_ environment: any UIFocusEnvironment) -> Bool { _FocusEngine.environment(self, contains: environment) }
     open func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {}
     open var focusItemContainer: (any UIFocusItemContainer)? { containerView }
     open var parentFocusEnvironment: (any UIFocusEnvironment)? { presentingViewController }

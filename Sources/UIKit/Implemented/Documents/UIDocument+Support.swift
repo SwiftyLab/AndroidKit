@@ -19,8 +19,8 @@ import DeveloperToolsSupport
 /// A document backed by a Core Data store. Core Data isn't available on Android: the context and model are
 /// empty placeholders, and opening or saving fails with `CocoaError.featureUnsupported` (passed to
 /// `handleError(_:userInteractionPermitted:)`, the open or save completion getting false).
-@MainActor open class UIManagedDocument: UIDocument {
-    private let _context = NSManagedObjectContext()
+@preconcurrency @MainActor open class UIManagedDocument: UIDocument {
+    private let _context = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
     private let _model = NSManagedObjectModel()
 
     open class var persistentStoreName: String { "persistentStore" }
@@ -51,7 +51,7 @@ import DeveloperToolsSupport
 }
 
 /// What a document view controller's title menu shows about the document.
-@MainActor open class UIDocumentProperties: NSObject {
+@preconcurrency @MainActor open class UIDocumentProperties: NSObject {
     open var metadata: LPLinkMetadata
     let _url: URL?
     open var dragItemsProvider: ((any UIDragSession) -> [UIDragItem])?

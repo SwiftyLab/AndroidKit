@@ -11,7 +11,9 @@ this file in the APK as assets/AndroidKit/THIRD_PARTY_NOTICES.txt.
   - kiwi, whose constraint solver UIKit's Auto Layout is ported from (https://github.com/nucleic/kiwi)
   - material-color-utilities, whose color scheme UITheme.material(seed:) is ported from
     (https://github.com/material-foundation/material-color-utilities)
-  - Swift runtime, Foundation, libdispatch and the Blocks runtime (https://github.com/swiftlang)
+  - Swift runtime, Foundation, libdispatch and the Blocks runtime (https://github.com/swiftlang); with
+    `make foundation`, libFoundationEssentials.so is rebuilt from swift-foundation's source with AndroidKit's
+    changes to Locale_Cache.swift (Docker/foundation in AndroidKit's source)
   - ICU, in lib_FoundationICU.so (https://icu.unicode.org)
   - LLVM's libc++, in libc++_shared.so (https://libcxx.llvm.org)
 

@@ -15,7 +15,7 @@ import DeveloperToolsSupport
 
 // MARK: - Menu elements and actions
 
-@MainActor open class UIMenuElement: NSObject, UIAccessibilityIdentification {
+@preconcurrency @MainActor open class UIMenuElement: NSObject, UIAccessibilityIdentification {
     var _title = ""
     var _subtitle: String?
     var _image: UIImage?
@@ -34,7 +34,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIAction: UIMenuElement, UIMenuLeaf {
+@preconcurrency @MainActor open class UIAction: UIMenuElement, UIMenuLeaf {
     let _handler: UIActionHandler
     var _identifier: UIAction.Identifier
     var _sender: Any?
@@ -119,7 +119,7 @@ import DeveloperToolsSupport
 
 // MARK: - UIControl
 
-@MainActor open class UIControl: UIView, UIContextMenuInteractionDelegate {
+@preconcurrency @MainActor open class UIControl: UIView, UIContextMenuInteractionDelegate {
     private struct TargetAction {
         weak var object: AnyObject?
         /// Value-type targets (rare) are held strongly.
@@ -222,6 +222,9 @@ import DeveloperToolsSupport
 
     // MARK: Targets and actions
 
+    /// Targets made for Interface Builder actions (see InterfaceBuilder.swift), which only the control holds.
+    var _retainedActionTargets: [AnyObject] = []
+
     open func addTarget(_ target: Any?, action: Selector, for controlEvents: UIControl.Event) {
         if let i = _targets.firstIndex(where: { _same($0.target, target) && $0.action == action }) {
             _targets[i].events.formUnion(controlEvents)
@@ -283,9 +286,11 @@ import DeveloperToolsSupport
         }
     }
 
+    /// Sends the actions for `controlEvents`. Target-actions get the touch event being delivered, if any (nil
+    /// when the app calls this itself).
     open func sendActions(for controlEvents: UIControl.Event) {
         for a in _actions where !a.events.isDisjoint(with: controlEvents) { sendAction(a.action) }
-        for t in _targets where !t.events.isDisjoint(with: controlEvents) { sendAction(t.action, to: t.target, for: nil) }
+        for t in _targets where !t.events.isDisjoint(with: controlEvents) { sendAction(t.action, to: t.target, for: UIEvent._delivering) }
     }
 
     open func sendAction(_ action: UIAction) { action._perform(sender: self) }

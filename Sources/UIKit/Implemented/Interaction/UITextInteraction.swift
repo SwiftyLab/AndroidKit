@@ -31,7 +31,7 @@ import DeveloperToolsSupport
 
 /// A highlighted area of a selection. Text inputs return subclasses from `selectionRects(for:)`; the base
 /// class describes an empty rect.
-@MainActor open class UITextSelectionRect: NSObject {
+@preconcurrency @MainActor open class UITextSelectionRect: NSObject {
     open var rect: CGRect { .zero }
     open var writingDirection: NSWritingDirection { .natural }
     open var containsStart: Bool { false }
@@ -45,7 +45,7 @@ import DeveloperToolsSupport
 
 /// A range of a text input's text, between two positions. Text inputs return subclasses that know their
 /// positions; the base class's are placeholders, and it's empty when they're equal.
-@MainActor open class UITextRange: NSObject {
+@preconcurrency @MainActor open class UITextRange: NSObject {
     private static let placeholder = UITextPosition()
     open var start: UITextPosition { Self.placeholder }
     open var end: UITextPosition { Self.placeholder }
@@ -56,7 +56,7 @@ import DeveloperToolsSupport
 }
 
 /// Where dictation or other pending input will go. The base class has no rects.
-@MainActor open class UITextPlaceholder: NSObject {
+@preconcurrency @MainActor open class UITextPlaceholder: NSObject {
     open var rects: [UITextSelectionRect] { [] }
 
     // MARK: @generated stubs begin UITextPlaceholder
@@ -194,7 +194,7 @@ final class _TextSelectionHandleView: UIView, UITextSelectionHandleView {
 // MARK: - Selection display
 
 /// Shows a text input's caret, selection highlight and handles in a view, while activated.
-@MainActor open class UITextSelectionDisplayInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UITextSelectionDisplayInteraction: NSObject, UIInteraction {
     private weak var _textInput: (any UITextInput)?
     private weak var _delegate: (any UITextSelectionDisplayInteractionDelegate)?
     private weak var _view: UIView?
@@ -340,7 +340,7 @@ final class _TextSelectionHandleView: UIView, UITextSelectionHandleView {
 // MARK: - Text interaction
 
 /// Selection gestures and the edit menu for a custom text input.
-@MainActor open class UITextInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UITextInteraction: NSObject, UIInteraction {
     private var mode: UITextInteractionMode = .editable
     private weak var _view: UIView?
     private weak var _textInput: (any UIResponder & UITextInput)?
@@ -737,7 +737,7 @@ final class _TextInteractionInputDelegate: NSObject, UITextInputDelegate {
 
 /// The loupe: a capsule over the text that shows the text around a point, magnified, as a live copy of the
 /// view (a layer portal). It follows the caret while tracking it, else the touch.
-@MainActor open class UITextLoupeSession: NSObject {
+@preconcurrency @MainActor open class UITextLoupeSession: NSObject {
     private let container = UIView()
     private let clip = UIView()
     private var portal: _PortalView?

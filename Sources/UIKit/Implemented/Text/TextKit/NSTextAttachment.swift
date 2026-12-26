@@ -58,7 +58,7 @@ open class NSTextAttachment: NSObject, NSTextAttachmentLayout, NSTextAttachmentC
     /// Whether a view provider's view shows the attachment.
     open var usesTextAttachmentView: Bool { _hostedProvider != nil }
     /// Scales the image's natural size by the content size category's body text scale.
-    @MainActor open var adjustsImageSizeForAccessibilityContentSizeCategory: Bool {
+    @preconcurrency @MainActor open var adjustsImageSizeForAccessibilityContentSizeCategory: Bool {
         get { _adjustsImageSize }
         set { _adjustsImageSize = newValue }
     }

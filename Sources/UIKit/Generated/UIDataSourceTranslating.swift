@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIDataSourceTranslating: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIDataSourceTranslating: NSObjectProtocol {
     func dataSourceIndexPath(forPresentationIndexPath presentationIndexPath: IndexPath?) -> IndexPath?
     func dataSourceSectionIndex(forPresentationSectionIndex presentationSectionIndex: Int) -> Int
     func performUsingPresentationValues(_ actionsToTranslate: () -> Void)

@@ -19,7 +19,7 @@ import DeveloperToolsSupport
 /// app. A press of `liftDelay` lifts the delegate's items (`itemsForBeginning`); moving the finger begins the
 /// session and the previews follow it; lifting the finger drops them on the drop interaction under it, or
 /// sends them back. A tap on another draggable view while dragging adds its items (`itemsForAddingTo`).
-@MainActor open class UIDragInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIDragInteraction: NSObject, UIInteraction {
     private weak var _delegate: (any UIDragInteractionDelegate)?
     private weak var _view: UIView?
     /// A delegate UIKit made for the interaction (a list's or a text view's), kept alive by it.
@@ -525,7 +525,7 @@ final class _DragGestureDelegate: NSObject, UIGestureRecognizerDelegate {
 
 /// Lets a view take items dragged onto it. Its delegate says whether it can handle a session, proposes an
 /// operation as the drag moves over it, performs the drop and gives a preview for each item to land as.
-@MainActor open class UIDropInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIDropInteraction: NSObject, UIInteraction {
     private weak var _delegate: (any UIDropInteractionDelegate)?
     private weak var _view: UIView?
     var _retainedDelegate: AnyObject?
@@ -566,7 +566,7 @@ final class _DragGestureDelegate: NSObject, UIGestureRecognizerDelegate {
 
 /// Activates a view when a drag rests on it: after a moment it blinks, then the handler runs (opening a
 /// folder, switching a tab). The behavior decides whether it may activate, the effect shows its state.
-@MainActor open class UISpringLoadedInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UISpringLoadedInteraction: NSObject, UIInteraction {
     let _handler: (UISpringLoadedInteraction, any UISpringLoadedInteractionContext) -> Void
     private let _behavior: any UISpringLoadedInteractionBehavior
     private let _effect: any UISpringLoadedInteractionEffect

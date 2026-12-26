@@ -16,6 +16,6 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIToolbarDelegate: UIBarPositioningDelegate {
+@preconcurrency @MainActor public protocol UIToolbarDelegate: UIBarPositioningDelegate {
 }
 

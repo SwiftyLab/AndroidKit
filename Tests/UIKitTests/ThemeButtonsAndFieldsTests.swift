@@ -20,7 +20,7 @@ extension SharedStateTests {
         UIApplication._shared = app
         UITheme.current = theme
         defer {
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             app._windows = windows
             UIApplication._shared = savedShared
         }
@@ -90,6 +90,20 @@ extension SharedStateTests {
         }
     }
 
+    @Test func theTitleAndImageReachTheSubviewsBeforeLayout() {
+        // As on iOS, code may measure the title label right after setting the title, before any layout.
+        let b = UIButton(type: .custom)
+        b.setTitle("Two people", for: .normal)
+        #expect(b.titleLabel?.text == "Two people")
+        #expect((b.titleLabel?.intrinsicContentSize.width ?? 0) > 0)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 10)).image { _ in }
+        b.setImage(image, for: .normal)
+        #expect(b.imageView?.image != nil)
+        #expect(b.imageView?.intrinsicContentSize.width == image.size.width, "\(String(describing: b.imageView?.intrinsicContentSize)) \(image.size)")
+        b.setTitle("Nearby", for: .normal)
+        #expect(b.titleLabel?.text == "Nearby")
+    }
+
     @Test func aPressMorphsTheCornersAndShowsAStateLayer() throws {
         try withWindow { window in
             let b = button(.filled(), in: window), background = try #require(b._configBackground), layer = try #require(b._stateLayer)
@@ -101,7 +115,7 @@ extension SharedStateTests {
             b.isHighlighted = false
             b.layoutIfNeeded()
             #expect(background.layer.cornerRadius == 20 && layer._opacities.press == 0)
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             window.layoutIfNeeded()
             #expect(b._stateLayer == nil && background.layer.cornerRadius == 8)
         }
@@ -179,7 +193,7 @@ extension SharedStateTests {
             b.isEnabled = true
             #expect(window.hitTest(CGPoint(x: 120, y: 93), with: nil) === b)
 
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             window.layoutIfNeeded()
             b.isHighlighted = true
             #expect(b.titleLabel?.font.pointSize == 15 && b._stateLayer == nil && abs((b.titleLabel?.alpha ?? 0) - 0.2) < 1e-6)
@@ -293,7 +307,7 @@ extension SharedStateTests {
             UITheme.current = .material
             window.layoutIfNeeded()
             #expect(c.bounds.height == 40 && c.bounds.width > width && s.bounds.height == 40 && s._buttons.count == 2)
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             window.layoutIfNeeded()
             #expect(c.bounds.size == CGSize(width: width, height: 32) && s.bounds.height == 32 && c._buttons.isEmpty && s._buttons.isEmpty)
         }
@@ -320,7 +334,7 @@ extension SharedStateTests {
             let plain = UITextField()
             add(plain, to: window)
             #expect(plain.intrinsicContentSize.height < 30 && plain.textRect(forBounds: CGRect(x: 0, y: 0, width: 100, height: 30)).minX == 0)
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             #expect(field.intrinsicContentSize.height < 40 && field.textRect(forBounds: field.bounds).minX == 7)
         }
     }

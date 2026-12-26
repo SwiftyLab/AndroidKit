@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 /// an outline when off and a thumb that's larger when on and larger still while pressed. A tap toggles it; dragging moves
 /// the thumb to the side the finger is on, and lifting the finger keeps that side. It sends `.valueChanged` (and
 /// `.primaryActionTriggered`) when the user changes it, not when code does.
-@MainActor open class UISwitch: UIControl {
+@preconcurrency @MainActor open class UISwitch: UIControl {
     private var _style: UITheme.Controls.Switch { traitCollection.theme._control(\.switch) }
     /// The style the switch was last laid out with.
     private var _appliedStyle = UITheme.current._control(\.switch)

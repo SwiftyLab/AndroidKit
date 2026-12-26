@@ -20,7 +20,7 @@ import DeveloperToolsSupport
 /// in a popover in regular widths. The preferred action is bold (else the cancel action), destructive
 /// actions are red. In Material they're a basic dialog and a modal bottom sheet (`UITheme.Controls.Alert` and
 /// `ActionSheet`). Tapping an action dismisses the controller, then calls the action's handler.
-@MainActor open class UIAlertController: UIViewController, UISpringLoadedInteractionSupporting {
+@preconcurrency @MainActor open class UIAlertController: UIViewController, UISpringLoadedInteractionSupporting {
     private var _preferredStyle: UIAlertController.Style = .alert
     private var _actions: [UIAlertAction] = []
     private var _textFields: [UITextField] = []
@@ -139,7 +139,7 @@ import DeveloperToolsSupport
 }
 
 /// An action in an alert: a title, a style and what tapping it does.
-@MainActor open class UIAlertAction: NSObject, UIAccessibilityIdentification {
+@preconcurrency @MainActor open class UIAlertAction: NSObject, UIAccessibilityIdentification {
     private let _title: String?
     private let _style: UIAlertAction.Style
     let _handler: ((UIAlertAction) -> Void)?
@@ -161,7 +161,7 @@ import DeveloperToolsSupport
     open var title: String? { _title }
     open var style: UIAlertAction.Style { _style }
     open var isEnabled = true { didSet { if isEnabled != oldValue { _alert?._alertView?._reload() } } }
-    @MainActor open var accessibilityIdentifier: String? { didSet { _alert?._alertView?._reload() } }
+    @preconcurrency @MainActor open var accessibilityIdentifier: String? { didSet { _alert?._alertView?._reload() } }
 
     // MARK: @generated stubs begin UIAlertAction
     // MARK: @generated stubs end

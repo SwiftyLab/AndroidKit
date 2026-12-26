@@ -706,7 +706,7 @@ extension SharedStateTests {
         #expect(d.strikethroughPresent)
         #expect(!d.underlinePresent)
         #expect(d.textAlignments == [.natural])
-        let style = UITextFormattingViewController.FormattingStyle(styleKey: "title", title: LocalizedStringResource(), attributes: [.font: font])
+        let style = UITextFormattingViewController.FormattingStyle(styleKey: "title", title: "Title", attributes: [.font: font])
         #expect(style.styleKey == "title")
         #expect(style == style)
         let group = UITextFormattingViewController.ComponentGroup.group([.component(.fontAttributes, .regular)])

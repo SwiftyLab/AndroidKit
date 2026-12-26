@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 // point, drawn by UIKit. UIEditMenuInteraction shows it for any view; text fields and text views show it
 // for their selection (TextSelectionUI.swift).
 
-@MainActor open class UIEditMenuConfiguration: NSObject {
+@preconcurrency @MainActor open class UIEditMenuConfiguration: NSObject {
     let _identifier: AnyHashable
     let _sourcePoint: CGPoint
 
@@ -33,11 +33,11 @@ import DeveloperToolsSupport
         super.init()
     }
 
-    @MainActor public convenience init(identifier: AnyHashable?, sourcePoint: CGPoint) {
+    @preconcurrency @MainActor public convenience init(identifier: AnyHashable?, sourcePoint: CGPoint) {
         self.init(_identifier: identifier, sourcePoint: sourcePoint)
     }
 
-    @MainActor public var identifier: AnyHashable { _identifier }
+    @preconcurrency @MainActor public var identifier: AnyHashable { _identifier }
     open var sourcePoint: CGPoint { _sourcePoint }
     open var preferredArrowDirection: UIEditMenuArrowDirection = .automatic
 
@@ -45,7 +45,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIEditMenuInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIEditMenuInteraction: NSObject, UIInteraction {
     private weak var _delegate: (any UIEditMenuInteractionDelegate)?
     private weak var _view: UIView?
     private var configuration: UIEditMenuConfiguration?

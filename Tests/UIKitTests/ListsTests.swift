@@ -23,6 +23,8 @@ import UIKitPlatform
         moves.append((sourceIndexPath, destinationIndexPath))
     }
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) { prefetched += indexPaths }
+    var selected: [IndexPath] = []
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) { selected.append(indexPath) }
 }
 
 @MainActor private func makeCollection(_ model: ListGridModel, layout: UICollectionViewLayout, cellClass: AnyClass = UICollectionViewCell.self)
@@ -221,6 +223,28 @@ extension SharedStateTests {
         #expect(scroller!.contentOffset.x > 100)
         #expect(cv.contentOffset.y == 0)
         #expect(invalidations > 0)
+    }
+
+    @Test func aTapInAnOrthogonalSectionSelectsTheItem() {
+        let model = ListGridModel([10, 5])
+        let layout = UICollectionViewCompositionalLayout { index, _ in
+            let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1),
+                                                                                 heightDimension: .fractionalHeight(1)))
+            let group = NSCollectionLayoutGroup.horizontal(layoutSize: NSCollectionLayoutSize(widthDimension: .absolute(150),
+                                                                                               heightDimension: .absolute(100)), subitems: [item])
+            let section = NSCollectionLayoutSection(group: group)
+            if index == 0 { section.orthogonalScrollingBehavior = .continuous }
+            return section
+        }
+        let (window, cv, driver) = makeCollection(model, layout: layout)
+        driver.tap(CGPoint(x: 200, y: 50))
+        #expect(model.selected == [IndexPath(item: 1, section: 0)])
+        // After scrolling the band sideways, a tap selects the item now under it.
+        let scroller = cv._orthogonalScrollers.values.first!
+        scroller.contentOffset.x = 300
+        window.layoutIfNeeded()
+        driver.tap(CGPoint(x: 200, y: 50))
+        #expect(model.selected.last == IndexPath(item: 3, section: 0))
     }
 
     @Test func groupPagingSnapsToGroups() {
@@ -708,6 +732,40 @@ extension SharedStateTests {
         #expect(sameColor(destructive.backgroundColor, .systemRed))
         let config = UISwipeActionsConfiguration(actions: [action, destructive])
         #expect(config.actions.count == 2 && config.performsFirstActionWithFullSwipe)
+    }
+
+    @Test func swipeActionButtonReadsTheActionsAccessibilityLabel() {
+        let delete = UIContextualAction(style: .destructive, title: nil) { _, _, done in done(true) }
+        delete.accessibilityLabel = "Delete"
+        delete.accessibilityHint = "Removes the item"
+        let button = _UISwipeActionButton(action: delete, style: UITheme.material.controls.list)
+        #expect(button.accessibilityLabel == "Delete" && button.accessibilityHint == "Removes the item")
+        let flag = UIContextualAction(style: .normal, title: "Flag") { _, _, done in done(true) }
+        #expect(_UISwipeActionButton(action: flag, style: UITheme.material.controls.list).accessibilityLabel == "Flag")
+        let configuration = UISwipeActionsConfiguration(actions: [delete])
+        configuration.accessibilityHint = "Deletes the item"
+        configuration.accessibilityLabel = "Item actions"
+        #expect(configuration.accessibilityHint == "Deletes the item")
+        #expect(configuration.accessibilityLabel == "Item actions")
+        // The action's value reaches its button too; the action itself isn't an element.
+        let rating = UIContextualAction(style: .normal, title: "Rate") { _, _, done in done(true) }
+        rating.accessibilityValue = "3 of 5"
+        #expect(!rating.isAccessibilityElement)
+        rating.isAccessibilityElement = true
+        #expect(rating.isAccessibilityElement)
+        #expect(_UISwipeActionButton(action: rating, style: UITheme.material.controls.list).accessibilityValue == "3 of 5")
+    }
+
+    @Test func gestureRecognizersKeepAccessibilityProperties() {
+        let tap = UITapGestureRecognizer(target: nil, action: nil)
+        #expect(!tap.isAccessibilityElement && tap.accessibilityLabel == nil)
+        tap.isAccessibilityElement = true
+        tap.accessibilityLabel = "Call"
+        let press: UIGestureRecognizer = UILongPressGestureRecognizer(target: nil, action: nil)
+        press.accessibilityHint = "Copies the number"
+        press.accessibilityValue = "Two seconds"
+        #expect(tap.isAccessibilityElement && tap.accessibilityLabel == "Call" && press.accessibilityHint == "Copies the number")
+        #expect(press.accessibilityValue == "Two seconds" && tap.accessibilityValue == nil)
     }
 
     @Test func sectionIndexJumpsToSection() {

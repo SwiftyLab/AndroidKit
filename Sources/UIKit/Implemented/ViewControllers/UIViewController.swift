@@ -14,7 +14,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor open class UIViewController: UIResponder, UITraitChangeObservable, UIAppearanceContainer, UITraitEnvironment, UIContentContainer, UIFocusEnvironment, UIStateRestoring {
+@preconcurrency @MainActor open class UIViewController: UIResponder, UITraitChangeObservable, UIAppearanceContainer, UITraitEnvironment, UIContentContainer, UIFocusEnvironment, UIStateRestoring {
 
     public init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
         super.init()
@@ -46,7 +46,10 @@ import DeveloperToolsSupport
     open var viewIfLoaded: UIView? { _view }
     open var isViewLoaded: Bool { _view != nil }
 
+    /// Builds the view: the storyboard scene's or the nib's when there is one (see InterfaceBuilder.swift),
+    /// else an empty view.
     open func loadView() {
+        if _loadInterfaceBuilderView() { return }
         view = UIView(frame: UIScreen.main.bounds)
     }
 
@@ -342,7 +345,7 @@ import DeveloperToolsSupport
 
     /// A configuration shown over the view controller's view while its content is unavailable (empty,
     /// loading, or no search results); nil removes it.
-    @MainActor public var contentUnavailableConfiguration: (any UIContentConfiguration)? {
+    @preconcurrency @MainActor public var contentUnavailableConfiguration: (any UIContentConfiguration)? {
         get { _contentUnavailableConfiguration }
         set {
             _contentUnavailableConfiguration = newValue
@@ -350,7 +353,7 @@ import DeveloperToolsSupport
         }
     }
 
-    @MainActor open var contentUnavailableConfigurationState: UIContentUnavailableConfigurationState {
+    @preconcurrency @MainActor open var contentUnavailableConfigurationState: UIContentUnavailableConfigurationState {
         UIContentUnavailableConfigurationState(traitCollection: viewIfLoaded?.traitCollection ?? UITraitCollection.current)
     }
 
@@ -361,7 +364,7 @@ import DeveloperToolsSupport
     }
 
     /// Override to set `contentUnavailableConfiguration` for the current state.
-    @MainActor open func updateContentUnavailableConfiguration(using state: UIContentUnavailableConfigurationState) {}
+    @preconcurrency @MainActor open func updateContentUnavailableConfiguration(using state: UIContentUnavailableConfigurationState) {}
 
     func _updateContentUnavailableIfNeeded() {
         _updatePropertiesBeforeLayout()
@@ -499,7 +502,11 @@ import DeveloperToolsSupport
     open var systemMinimumLayoutMargins: NSDirectionalEdgeInsets { _systemMinimumLayoutMargins }
     open var viewRespectsSystemMinimumLayoutMargins: Bool {
         get { _extrasStorage?.viewRespectsSystemMinimumLayoutMargins ?? true }
-        set { _extras.viewRespectsSystemMinimumLayoutMargins = newValue; viewIfLoaded?.setNeedsLayout() }
+        set {
+            _extras.viewRespectsSystemMinimumLayoutMargins = newValue
+            viewIfLoaded?._layoutMarginsMayHaveChanged()
+            viewIfLoaded?.setNeedsLayout()
+        }
     }
     open func viewLayoutMarginsDidChange() {}
 
@@ -507,7 +514,7 @@ import DeveloperToolsSupport
 
     open var focusGroupIdentifier: String? { get { _focusGroupIdentifierValue } set { _focusGroupIdentifierValue = newValue } }
     open var restoresFocusAfterTransition: Bool { get { _restoresFocusValue } set { _restoresFocusValue = newValue } }
-    @MainActor public func contains(_ environment: any UIFocusEnvironment) -> Bool { _FocusEngine.environment(self, contains: environment) }
+    @preconcurrency @MainActor public func contains(_ environment: any UIFocusEnvironment) -> Bool { _FocusEngine.environment(self, contains: environment) }
     open func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {}
     open var focusItemContainer: (any UIFocusItemContainer)? { viewIfLoaded }
     open var parentFocusEnvironment: (any UIFocusEnvironment)? { _focusParentEnvironment }

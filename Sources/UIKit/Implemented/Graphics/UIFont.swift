@@ -18,37 +18,21 @@ import DeveloperToolsSupport
 /// The system's fonts, read once from the platform (on Android, `ASystemFontIterator`). Every thread shares them:
 /// `FontCollection` and `FontFace` do their own locking.
 enum _Fonts {
-    private static let box = _Locked<FontCollection?>(nil)
-    /// The collection once it's made; setting nil makes it again on the next use.
+    /// The collection once it's made; setting nil makes it again on the next use. CoreText owns it, so fonts an app
+    /// registers there (`CTFontManagerRegisterFontsForURL`) work here too.
     static var _collection: FontCollection? {
-        get { box.value }
+        get { _CTFontSystem._collection }
         set {
-            box.value = newValue
-            if newValue == nil { family.value = nil }
+            _CTFontSystem._collection = newValue
+            if newValue == nil {
+                family.value = nil
+                _CTFontSystem._resetSystemFamily()
+            }
         }
     }
 
-    /// Made under the lock, so threads that want it at the same time get one collection.
-    static var collection: FontCollection {
-        box.withLock { made in
-            if let made { return made }
-            let collection = makeCollection()
-            made = collection
-            return collection
-        }
-    }
-
-    private static func makeCollection() -> FontCollection {
-        let files = Platforms.current?.fontFiles() ?? []
-        let sources = files.map {
-            FontSource(path: $0.path, index: $0.index, family: $0.family, weight: $0.weight, italic: $0.italic,
-                       locales: $0.locales, variations: $0.axes.map { FontVariation(tag: $0.tag, value: $0.value) })
-        }
-        let c = FontCollection(sources: sources, defaultFamily: robotoFamily)
-        // Color emoji are PNGs inside the font: decode them with the platform's image decoder.
-        if FontFace.pngDecoder == nil { FontFace.pngDecoder = { Platforms.current?.decodeImage($0) } }
-        return c
-    }
+    /// Made once a platform is installed: see `_CTFontSystem.collection`.
+    static var collection: FontCollection { _CTFontSystem.collection }
 
     static let robotoFamily = "Roboto"
     private static let family = _Locked<String?>(nil)
@@ -100,7 +84,9 @@ enum _Fonts {
                                             600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black"]
 }
 
-open class UIFont: NSObject {
+/// Sendable, as on iOS: a font doesn't change once made, and the face it loads lazily is behind a lock. A `CTFont`,
+/// as iOS's fonts are toll-free bridged to Core Text's: `font as CTFont` works with every `CTFont…` function.
+open class UIFont: CTFont, @unchecked Sendable {
     /// Keeps CoreFoundation from mistaking this object for a CF type: see `_cfSwiftObjectHeader`.
     private let _cfHeader = _cfSwiftObjectHeader
     var _family: String = _Fonts.systemFamily
@@ -112,6 +98,8 @@ open class UIFont: NSObject {
     /// The text style of a `preferredFont(forTextStyle:)` font, and the base size of a `UIFontMetrics`-scaled
     /// one: how `adjustsFontForContentSizeCategory` rescales them.
     var _textStyle: UIFont.TextStyle?
+    /// The PostScript name of a registered font made by that name.
+    var _registeredName: String?
     var _scaling: (style: UIFont.TextStyle, base: CGFloat, maximum: CGFloat)?
     private var _resolvedFace: FontFace??
     /// Guards every font's `_resolvedFace`, as threads share fonts. Held only to read or set one.
@@ -151,6 +139,17 @@ open class UIFont: NSObject {
     /// `Family-Style` (`Roboto-Bold`, `NotoSerif-Italic`) or a bare family name. Nil if the system has
     /// no such family.
     public init?(name fontName: String, size fontSize: CGFloat) {
+        // A font the app registered with CoreText, by its PostScript name.
+        if let registered = _CTFontSystem._registeredFace(postScriptName: fontName) {
+            _family = registered.family
+            _size = fontSize
+            _weight = registered.weight
+            _italic = registered.italic
+            _isSystem = false
+            _registeredName = fontName
+            super.init()
+            return
+        }
         let parts = fontName.split(separator: "-", maxSplits: 1).map(String.init)
         let family = parts.first ?? fontName
         guard _Fonts.collection.families.contains(where: { $0.caseInsensitiveCompare(family) == .orderedSame }) else { return nil }
@@ -236,14 +235,29 @@ open class UIFont: NSObject {
     }
 
     open func withSize(_ fontSize: CGFloat) -> UIFont {
-        UIFont(_family: _family, size: fontSize, weight: _weight, italic: _italic, isSystem: _isSystem)
+        let font = UIFont(_family: _family, size: fontSize, weight: _weight, italic: _italic, isSystem: _isSystem)
+        font._registeredName = _registeredName
+        return font
     }
+
+    // MARK: Core Text
+
+    /// What Core Text sees: this font's family, size, weight and slant.
+    public override var _ctSpec: _CTFontSpec {
+        var spec = _CTFontSpec(family: _family, size: _size, weight: _weight, italic: _italic, isSystem: _isSystem)
+        spec.textStyle = _textStyle?.rawValue
+        spec.postScriptName = _registeredName
+        return spec
+    }
+
+    public override var _ctFace: FontFace? { _face }
 
     // MARK: Attributes
 
     open var pointSize: CGFloat { _size }
     open var familyName: String { _isSystem ? ".SFUI" : _family }
     open var fontName: String {
+        if let _registeredName { return _registeredName }
         let style = (_Fonts.styleNames[_weight] ?? "Regular") + (_italic ? "Italic" : "")
         return (_isSystem ? ".SFUI" : _family) + "-" + style
     }

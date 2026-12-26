@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 /// scroll view, `interPageSpacing` apart; `.pageCurl` slides too (there's no curl), and also turns pages with
 /// taps near the edges. With a data source that gives a presentation count and index, a horizontal scrolling
 /// page view controller shows page dots under its pages, as on iOS.
-@MainActor open class UIPageViewController: UIViewController {
+@preconcurrency @MainActor open class UIPageViewController: UIViewController {
     private var _transitionStyle: UIPageViewController.TransitionStyle = .pageCurl
     private var _navigationOrientation: UIPageViewController.NavigationOrientation = .horizontal
     private var _interPageSpacing: CGFloat = 0
@@ -45,7 +45,14 @@ import DeveloperToolsSupport
         _pageSetup()
     }
 
+    /// From a storyboard, with the scene's transition style, navigation orientation and spine location (a
+    /// page curl, horizontal, when it has none).
     public required init?(coder: NSCoder) {
+        if let style: UIPageViewController.TransitionStyle = coder._interfaceBuilderValue("transitionStyle") { _transitionStyle = style }
+        if let orientation: UIPageViewController.NavigationOrientation = coder._interfaceBuilderValue("navigationOrientation") {
+            _navigationOrientation = orientation
+        }
+        _spineOption = coder._interfaceBuilderValue("spineLocation")
         super.init(coder: coder)
         _pageSetup()
     }

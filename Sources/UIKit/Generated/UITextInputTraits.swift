@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextInputTraits: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UITextInputTraits: NSObjectProtocol {
     var allowedWritingToolsResultOptions: UIWritingToolsResultOptions { get set }
     var allowsNumberPadPopover: Bool { get set }
     var autocapitalizationType: UITextAutocapitalizationType { get set }

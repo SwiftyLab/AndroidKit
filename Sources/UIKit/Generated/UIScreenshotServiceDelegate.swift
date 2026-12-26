@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIScreenshotServiceDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIScreenshotServiceDelegate: NSObjectProtocol {
     func screenshotService(_ screenshotService: UIScreenshotService, generatePDFRepresentationWithCompletion completionHandler: @escaping (Data?, Int, CGRect) -> Void)
 }
 

@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 /// A navigation stack, laid out as on iOS: the top controller's view fills the container, under a translucent
 /// navigation bar (and toolbar), whose heights reach it as safe area insets. The bar's large title and search
 /// bar collapse as the top controller's scroll view scrolls (see `_ScrollTracking`).
-@MainActor open class UINavigationController: UIViewController {
+@preconcurrency @MainActor open class UINavigationController: UIViewController {
     public init(rootViewController: UIViewController) {
         _navigationBar = UINavigationBar(frame: .zero)
         _toolbar = UIToolbar(frame: .zero)
@@ -98,6 +98,7 @@ import DeveloperToolsSupport
     /// transition can put all of it back (a pop to root takes several controllers off at once).
     private var _stackBeforeChange: [UIViewController]?
     private var _interactive: _InteractivePop?
+    private var _barContainerBehavior: UIBarContainerBehavior = .automatic
 
     open var viewControllers: [UIViewController] {
         get { _stack }
@@ -860,7 +861,7 @@ import DeveloperToolsSupport
         g.extendsUp = view.safeAreaInsets.top
         if let search = _activeSearch, search._navigationItem === item, search.hidesNavigationBarDuringPresentation {
             g.rowHidden = true
-            g.searchFull = _navigationBar._searchHeight
+            g.searchFull = _navigationBar._searchHeight(for: item)
             g.search = g.searchFull
             g.row = _navigationBar._rowHeight
             return g
@@ -868,7 +869,7 @@ import DeveloperToolsSupport
         g.prompt = item.prompt != nil ? UINavigationBar._promptHeight : 0
         g.row = _navigationBar._rowHeight
         g.largeFull = _navigationBar._largeTitleAreaHeight(for: item, below: Array(items.dropLast()))
-        g.searchFull = item.searchController != nil ? _navigationBar._searchHeight : 0
+        g.searchFull = _navigationBar._searchHeight(for: item)
         let hidesSearch = item.hidesSearchBarWhenScrolling && _activeSearch?._navigationItem !== item
         // How far the content has scrolled from its rest (negative when pulled down); collapsing only
         // follows content that runs under the bar.
@@ -1038,6 +1039,13 @@ import DeveloperToolsSupport
         guard _interactive == nil, let vc = _displayed, _trackedScrollView(for: vc) === scrollView
                 || vc.contentScrollView(for: .bottom) === scrollView else { return }
         UIView.performWithoutAnimation { _layoutBars() }
+    }
+
+    /// Whether the bars join a container shared with nearby bars or stay their own. Stored: AndroidKit's bars
+    /// are always drawn by this controller alone.
+    open var barContainerBehavior: UIBarContainerBehavior {
+        get { _barContainerBehavior }
+        set { _barContainerBehavior = newValue }
     }
 
     // MARK: @generated stubs begin UINavigationController

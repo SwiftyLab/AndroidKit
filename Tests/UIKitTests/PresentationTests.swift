@@ -368,12 +368,13 @@ extension SharedStateTests {
         #expect(!done)
         #expect(shown.isBeingPresented)
         #expect(shown.transitionCoordinator != nil)
-        var alongside = false, completed = false
+        var alongside = false, completed = false, inView = false
         shown.transitionCoordinator?.animate(alongsideTransition: { _ in alongside = true }, completion: { _ in completed = true })
+        shown.transitionCoordinator?.animateAlongsideTransition(in: root.view) { _ in inView = true }
         // A dismissal asked for meanwhile waits for the presentation.
         shown.dismiss(animated: false)
         try await wait()
-        #expect(done && alongside && completed)
+        #expect(done && alongside && completed && inView)
         #expect(log.prefix(4) == ["root.willDisappear", "shown.willAppear", "shown.didAppear", "root.didDisappear"])
         #expect(root.presentedViewController == nil)
     }

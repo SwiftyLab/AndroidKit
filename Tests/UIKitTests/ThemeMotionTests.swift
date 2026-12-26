@@ -12,7 +12,7 @@ extension SharedStateTests {
         UIApplication._shared = app
         UITheme.current = theme
         defer {
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             app._windows = windows
             UIApplication._shared = savedShared
         }
@@ -165,7 +165,7 @@ extension SharedStateTests {
 
             // The theme changes while it's pressed.
             press(true)
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             _TraitChanges.updateAll(fallback: nil)
             press(false)
             settle()
@@ -203,7 +203,7 @@ extension SharedStateTests {
             // And it shows the next press, which ends in a theme without ripples too.
             cell.isHighlighted = true
             #expect(ripples(cell).count == 1)
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             _TraitChanges.updateAll(fallback: nil)
             cell.isHighlighted = false
             settle()

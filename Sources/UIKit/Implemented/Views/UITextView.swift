@@ -22,7 +22,7 @@ import UIKitPlatform
 /// `UITextView(usingTextLayoutManager: true)` (or a container with a `textLayoutManager`) uses TextKit 2
 /// instead: `textLayoutManager` lays the text out and draws it, until something asks for `layoutManager`.
 /// With scrolling off, the view's intrinsic height is the text's, so Auto Layout grows it with its content.
-@MainActor open class UITextView: UIScrollView, UITextSearching, UITextInput, UIKeyInput, UITextInputTraits, UIContentSizeCategoryAdjusting, UILetterformAwareAdjusting, NSTextViewportLayoutControllerDelegate, UITextDraggable, UITextDroppable, UITextPasteConfigurationSupporting, UIFindInteractionDelegate, _FormattableText, _TextKeyCommands, _ContentSizeCategoryAdjustingView {
+@preconcurrency @MainActor open class UITextView: UIScrollView, UITextSearching, UITextInput, UIKeyInput, UITextInputTraits, UIContentSizeCategoryAdjusting, UILetterformAwareAdjusting, NSTextViewportLayoutControllerDelegate, UITextDraggable, UITextDroppable, UITextPasteConfigurationSupporting, UIFindInteractionDelegate, _FormattableText, _TextKeyCommands, _ContentSizeCategoryAdjustingView {
     let _editor = _TextEditor()
     private var _textStorage: NSTextStorage
     private var _layoutManager: NSLayoutManager
@@ -73,10 +73,10 @@ import UIKitPlatform
         _commonInit()
     }
 
-    public override init(frame: CGRect) {
-        (_textStorage, _layoutManager, _textContainer) = Self._makeTextKitStack(nil)
-        super.init(frame: frame)
-        _commonInit()
+    /// As on iOS, a convenience initializer: `init(frame:textContainer:)` and `init(coder:)` are the designated ones, so
+    /// a subclass that overrides those two inherits `init(frame:)` and `init()`.
+    public override convenience init(frame: CGRect) {
+        self.init(frame: frame, textContainer: nil)
     }
 
     public required init?(coder: NSCoder) {
@@ -1265,24 +1265,30 @@ import UIKitPlatform
         UITextSearchingFindSession(searchableObject: self)
     }
 
+    /// The find navigator opened on the text view: subclasses can override it to follow the navigator.
+    open func findInteraction(_ interaction: UIFindInteraction, didBegin session: UIFindSession) {}
+
+    /// The find navigator closed.
+    open func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {}
+
     /// The text changed while a search shows: search again, as iOS does.
     private func _findTextDidChange() {
         guard !_isReplacingAll, let session = findInteraction?.activeFindSession as? UITextSearchingFindSession else { return }
         session.searchAgain()
     }
 
-    @MainActor public func performTextSearch(queryString: String, options: UITextSearchOptions, resultAggregator: UITextSearchAggregator<AnyHashable?>) {
+    @preconcurrency @MainActor public func performTextSearch(queryString: String, options: UITextSearchOptions, resultAggregator: UITextSearchAggregator<AnyHashable?>) {
         for r in options.ranges(of: queryString, in: _editor.string as NSString) {
             resultAggregator.foundRange(_TextRange(r), searchString: queryString, document: nil)
         }
         resultAggregator.finishedSearching()
     }
 
-    @MainActor public func compare(_ foundRange: UITextRange, toRange: UITextRange, document: AnyHashable??) -> ComparisonResult {
+    @preconcurrency @MainActor public func compare(_ foundRange: UITextRange, toRange: UITextRange, document: AnyHashable??) -> ComparisonResult {
         compare(foundRange.start, to: toRange.start)
     }
 
-    @MainActor public func decorate(foundTextRange: UITextRange, document: AnyHashable??, usingStyle: UITextSearchFoundTextStyle) {
+    @preconcurrency @MainActor public func decorate(foundTextRange: UITextRange, document: AnyHashable??, usingStyle: UITextSearchFoundTextStyle) {
         let r = foundTextRange._nsRange
         if usingStyle == .normal { _foundTextStyles[r] = nil } else { _foundTextStyles[r] = usingStyle }
         _setNeedsDisplayText()
@@ -1293,20 +1299,20 @@ import UIKitPlatform
         _setNeedsDisplayText()
     }
 
-    @MainActor public func willHighlight(foundTextRange: UITextRange, document: AnyHashable??) {}
+    @preconcurrency @MainActor public func willHighlight(foundTextRange: UITextRange, document: AnyHashable??) {}
 
-    @MainActor public func scrollRangeToVisible(_ range: UITextRange, inDocument: AnyHashable??) {
+    @preconcurrency @MainActor public func scrollRangeToVisible(_ range: UITextRange, inDocument: AnyHashable??) {
         scrollRangeToVisible(range._nsRange)
     }
 
-    public var supportsTextReplacement: Bool { isEditable }
+    open var supportsTextReplacement: Bool { isEditable }
 
-    @MainActor public func shouldReplace(foundTextRange: UITextRange, document: UITextView.DocumentIdentifier?, withText text: String) -> Bool {
+    @preconcurrency @MainActor public func shouldReplace(foundTextRange: UITextRange, document: UITextView.DocumentIdentifier?, withText text: String) -> Bool {
         isEditable
     }
 
     /// Replaces a found range, asking the delegate as typing would.
-    @MainActor public func replace(foundTextRange: UITextRange, document: UITextView.DocumentIdentifier?, withText text: String) {
+    @preconcurrency @MainActor public func replace(foundTextRange: UITextRange, document: UITextView.DocumentIdentifier?, withText text: String) {
         guard isEditable else { return }
         let selection = _editor.selection
         guard _editor.replace(foundTextRange._nsRange, with: text) else { return }
@@ -1314,7 +1320,7 @@ import UIKitPlatform
     }
 
     /// Replaces every match, from the end so earlier ranges stay put.
-    @MainActor public func replaceAll(queryString: String, options: UITextSearchOptions, withText text: String) {
+    @preconcurrency @MainActor public func replaceAll(queryString: String, options: UITextSearchOptions, withText text: String) {
         guard isEditable else { return }
         _isReplacingAll = true
         defer { _isReplacingAll = false }
@@ -1324,7 +1330,7 @@ import UIKitPlatform
     // MARK: Selection and state
 
     /// One range: the text view has a single selection.
-    @MainActor public var selectedRanges: [NSRange] {
+    @preconcurrency @MainActor public var selectedRanges: [NSRange] {
         get { [selectedRange] }
         set { selectedRange = newValue.first ?? NSRange(location: 0, length: 0) }
     }

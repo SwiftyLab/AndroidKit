@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UICloudSharingControllerDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UICloudSharingControllerDelegate: NSObjectProtocol {
     func cloudSharingController(_ csc: UICloudSharingController, failedToSaveShareWithError error: any Error)
     func cloudSharingControllerDidSaveShare(_ csc: UICloudSharingController)
     func cloudSharingControllerDidStopSharing(_ csc: UICloudSharingController)

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextSelectionHandleView: UICoordinateSpace {
+@preconcurrency @MainActor public protocol UITextSelectionHandleView: UICoordinateSpace {
     var customShape: UIBezierPath? { get set }
     var direction: NSDirectionalRectEdge { get set }
     var isVertical: Bool { get }

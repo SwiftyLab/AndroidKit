@@ -60,7 +60,7 @@ import DeveloperToolsSupport
 
 /// A view controller whose view is a table, which it is the data source and delegate of. It clears the
 /// selection when it reappears, edits with its `editButtonItem`, and keeps the table clear of the keyboard.
-@MainActor open class UITableViewController: UIViewController, UITableViewDelegate, UIScrollViewDelegate, UITableViewDataSource {
+@preconcurrency @MainActor open class UITableViewController: UIViewController, UITableViewDelegate, UIScrollViewDelegate, UITableViewDataSource {
     private let _tableStyle: UITableView.Style
     private var _keyboard: _ListKeyboardAvoidance?
 
@@ -80,6 +80,7 @@ import DeveloperToolsSupport
     }
 
     open override func loadView() {
+        if _loadInterfaceBuilderView() { return }
         let table = UITableView(frame: UIScreen.main.bounds, style: _tableStyle)
         table.dataSource = self
         table.delegate = self
@@ -219,7 +220,7 @@ import DeveloperToolsSupport
 // MARK: - UICollectionViewController
 
 /// A view controller whose view is a collection view, which it is the data source and delegate of.
-@MainActor open class UICollectionViewController: UIViewController, UICollectionViewDelegate, UIScrollViewDelegate, UICollectionViewDataSource {
+@preconcurrency @MainActor open class UICollectionViewController: UIViewController, UICollectionViewDelegate, UIScrollViewDelegate, UICollectionViewDataSource {
     private var _layout: UICollectionViewLayout
     private var _keyboard: _ListKeyboardAvoidance?
 
@@ -234,6 +235,7 @@ import DeveloperToolsSupport
     }
 
     open override func loadView() {
+        if _loadInterfaceBuilderView() { return }
         let cv = UICollectionView(frame: UIScreen.main.bounds, collectionViewLayout: _layout)
         cv.dataSource = self
         cv.delegate = self

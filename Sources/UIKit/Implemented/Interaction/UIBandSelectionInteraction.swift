@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 /// Drag-to-select with a pointer: pressing a mouse button and dragging draws a selection rectangle, and
 /// the handler hears each change of `state` and `selectionRect`. As on iOS, fingers don't start it (a
 /// device without a mouse never sees it begin). In a scroll view, a mouse drag selects rather than scrolls.
-@MainActor open class UIBandSelectionInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIBandSelectionInteraction: NSObject, UIInteraction {
     private let _handler: (UIBandSelectionInteraction) -> Void
     private weak var _view: UIView?
     private var _state: UIBandSelectionInteraction.State = .possible
@@ -52,7 +52,7 @@ import DeveloperToolsSupport
     open var isEnabled = true { didSet { _pan.isEnabled = isEnabled } }
     open var state: UIBandSelectionInteraction.State { _state }
     /// The rectangle, in the view's coordinates, while a selection is under way.
-    @MainActor public var selectionRect: CGRect? { _rect }
+    @preconcurrency @MainActor public var selectionRect: CGRect? { _rect }
     /// The keyboard modifiers held when the selection began (Shift to extend a selection, say).
     open var initialModifierFlags: UIKeyModifierFlags { _flags }
     /// Asked with the starting point before a selection begins; returning false lets the drag go on to the

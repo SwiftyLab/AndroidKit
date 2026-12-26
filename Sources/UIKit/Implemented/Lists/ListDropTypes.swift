@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 
 /// A table's drop proposal: the operation, and whether the drop goes between rows (a gap opens at the
 /// destination) or onto the row under the finger (it highlights).
-@MainActor open class UITableViewDropProposal: UIDropProposal {
+@preconcurrency @MainActor open class UITableViewDropProposal: UIDropProposal {
     private var _intent: UITableViewDropProposal.Intent = .unspecified
 
     public init(operation: UIDropOperation, intent: UITableViewDropProposal.Intent) {
@@ -34,7 +34,7 @@ import DeveloperToolsSupport
 }
 
 /// A collection view's drop proposal: the operation, and whether the drop goes between items or into one.
-@MainActor open class UICollectionViewDropProposal: UIDropProposal {
+@preconcurrency @MainActor open class UICollectionViewDropProposal: UIDropProposal {
     private var _intent: UICollectionViewDropProposal.Intent = .unspecified
 
     public init(operation: UIDropOperation, intent: UICollectionViewDropProposal.Intent) {
@@ -55,7 +55,7 @@ import DeveloperToolsSupport
 /// A row shown while its content loads (a drop whose data arrives later): a cell of the reuse identifier,
 /// configured by `cellUpdateHandler`, at `insertionIndexPath`, until the placeholder's context commits or
 /// deletes it.
-@MainActor open class UITableViewPlaceholder: NSObject {
+@preconcurrency @MainActor open class UITableViewPlaceholder: NSObject {
     let _insertionIndexPath: IndexPath
     let _reuseIdentifier: String
     let _rowHeight: CGFloat
@@ -75,7 +75,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UITableViewDropPlaceholder: UITableViewPlaceholder {
+@preconcurrency @MainActor open class UITableViewDropPlaceholder: UITableViewPlaceholder {
     open var previewParametersProvider: ((UITableViewCell) -> UIDragPreviewParameters?)?
 
     // MARK: @generated stubs begin UITableViewDropPlaceholder
@@ -83,7 +83,7 @@ import DeveloperToolsSupport
 }
 
 /// An item shown while its content loads; see `UITableViewPlaceholder`.
-@MainActor open class UICollectionViewPlaceholder: NSObject {
+@preconcurrency @MainActor open class UICollectionViewPlaceholder: NSObject {
     let _insertionIndexPath: IndexPath
     let _reuseIdentifier: String
 
@@ -101,7 +101,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UICollectionViewDropPlaceholder: UICollectionViewPlaceholder {
+@preconcurrency @MainActor open class UICollectionViewDropPlaceholder: UICollectionViewPlaceholder {
     open var previewParametersProvider: ((UICollectionViewCell) -> UIDragPreviewParameters?)?
 
     // MARK: @generated stubs begin UICollectionViewDropPlaceholder
@@ -112,7 +112,7 @@ import DeveloperToolsSupport
 
 /// The iOS 8 row action: shown as a swipe action (`UIContextualAction`) when the delegate's
 /// `editActionsForRowAt` gives some and `trailingSwipeActionsConfigurationForRowAt` doesn't.
-@MainActor open class UITableViewRowAction: NSObject {
+@preconcurrency @MainActor open class UITableViewRowAction: NSObject {
     private let _style: UITableViewRowAction.Style
     let _handler: (UITableViewRowAction, IndexPath) -> Void
 

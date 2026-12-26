@@ -21,7 +21,7 @@ import DeveloperToolsSupport
 
 /// A tap on an ad, for private click measurement. Android has no such reporting through UIKit: the values are
 /// kept, and opening a URL with one attached opens it without a report (`reportEndpoint` is nil).
-@MainActor open class UIEventAttribution: NSObject {
+@preconcurrency @MainActor open class UIEventAttribution: NSObject {
     private let _sourceIdentifier: UInt8
     private let _destinationURL: URL
     private let _sourceDescription: String
@@ -101,7 +101,7 @@ extension UIMessageConversationContext {
 /// iCloud's sharing sheet. Android has no iCloud account, so presenting it shows nothing: once it would appear,
 /// the delegate hears `failedToSaveShareWithError` with a `CKErrorDomain` "not authenticated" error (code 9, as
 /// iOS reports without an iCloud account) and the controller dismisses itself.
-@MainActor open class UICloudSharingController: UIViewController {
+@preconcurrency @MainActor open class UICloudSharingController: UIViewController {
     public override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) { super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil) }
     public required init?(coder: NSCoder) { super.init(coder: coder) }
 
@@ -140,7 +140,7 @@ final class _EmptyActivityItemSource: NSObject, UIActivityItemSource {
 /// The system video trimmer. Android has no such editor UIKit can show: `canEditVideo(atPath:)` is false, and
 /// a presented editor tells its delegate `didFailWithError` (`NSCocoaErrorDomain`, `NSFeatureUnsupportedError`)
 /// as it appears.
-@MainActor open class UIVideoEditorController: UINavigationController {
+@preconcurrency @MainActor open class UIVideoEditorController: UINavigationController {
     @discardableResult open class func canEditVideo(atPath videoPath: String) -> Bool { false }
     open var videoMaximumDuration: TimeInterval = 600
     open var videoPath: String = ""
@@ -162,7 +162,7 @@ final class _EmptyActivityItemSource: NSObject, UIActivityItemSource {
 
 /// A Peek and Pop action. Peeks registered with `registerForPreviewing(with:sourceView:)` show as context
 /// menus (a long press), where these become the menu's actions.
-@MainActor open class UIPreviewAction: NSObject, UIPreviewActionItem {
+@preconcurrency @MainActor open class UIPreviewAction: NSObject, UIPreviewActionItem {
     let _title: String
     let _style: UIPreviewAction.Style
     let _handler: (any UIPreviewActionItem, UIViewController) -> Void
@@ -182,7 +182,7 @@ final class _EmptyActivityItemSource: NSObject, UIActivityItemSource {
     open var handler: (any UIPreviewActionItem, UIViewController) -> Void { _handler }
 }
 
-@MainActor open class UIPreviewActionGroup: NSObject, UIPreviewActionItem {
+@preconcurrency @MainActor open class UIPreviewActionGroup: NSObject, UIPreviewActionItem {
     let _title: String
     let _style: UIPreviewAction.Style
     let _actions: [UIPreviewAction]
@@ -203,7 +203,7 @@ final class _EmptyActivityItemSource: NSObject, UIActivityItemSource {
 
 /// Pressure-driven previews. Android screens report no 3D Touch pressure, so the interaction never begins:
 /// its delegate isn't asked, and `location(in:)` is where it was made (zero).
-@MainActor open class UIPreviewInteraction: NSObject {
+@preconcurrency @MainActor open class UIPreviewInteraction: NSObject {
     private weak var _view: UIView?
     public init(view: UIView) {
         _view = view

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextFormattingCoordinatorDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UITextFormattingCoordinatorDelegate: NSObjectProtocol {
     func updateTextAttributes(conversionHandler: ([NSAttributedString.Key : Any]) -> [NSAttributedString.Key : Any])
 }
 

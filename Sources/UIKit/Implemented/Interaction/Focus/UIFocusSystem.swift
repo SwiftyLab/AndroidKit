@@ -17,14 +17,14 @@ import DeveloperToolsSupport
 
 /// The app's focus system. Android has one window scene, so there is one, which `focusSystem(for:)` returns for
 /// any environment in a window; every instance reads and moves the same focus.
-@MainActor open class UIFocusSystem: NSObject {
+@preconcurrency @MainActor open class UIFocusSystem: NSObject {
     public static let animationCoordinatorUserInfoKey: String = "UIFocusUpdateAnimationCoordinatorKey"
     nonisolated public static let didUpdateNotification: NSNotification.Name = NSNotification.Name(rawValue: "UIFocusDidUpdateNotification")
     public static let focusUpdateContextUserInfoKey: String = "UIFocusUpdateContextKey"
     nonisolated public static let movementDidFailNotification: NSNotification.Name = NSNotification.Name(rawValue: "UIFocusMovementDidFailNotification")
 
     /// The focus system of the environment's window; nil while the environment isn't in one.
-    @MainActor public class func focusSystem(for environment: any UIFocusEnvironment) -> UIFocusSystem? {
+    @preconcurrency @MainActor public class func focusSystem(for environment: any UIFocusEnvironment) -> UIFocusSystem? {
         _FocusEngine.window(of: environment) == nil ? nil : _FocusEngine.system
     }
 
@@ -49,7 +49,7 @@ import DeveloperToolsSupport
 }
 
 /// What a focus update changes: the item losing focus, the item gaining it, and the direction.
-@MainActor open class UIFocusUpdateContext: NSObject {
+@preconcurrency @MainActor open class UIFocusUpdateContext: NSObject {
     private weak var _previous: AnyObject?
     private weak var _next: AnyObject?
     var _heading: UIFocusHeading = []
@@ -74,7 +74,7 @@ import DeveloperToolsSupport
 }
 
 /// The context a table view's delegate gets: the rows losing and gaining focus.
-@MainActor open class UITableViewFocusUpdateContext: UIFocusUpdateContext {
+@preconcurrency @MainActor open class UITableViewFocusUpdateContext: UIFocusUpdateContext {
     var _previousIndexPath: IndexPath?
     var _nextIndexPath: IndexPath?
     open var previouslyFocusedIndexPath: IndexPath? { _previousIndexPath }
@@ -85,7 +85,7 @@ import DeveloperToolsSupport
 }
 
 /// The context a collection view's delegate gets: the items losing and gaining focus.
-@MainActor open class UICollectionViewFocusUpdateContext: UIFocusUpdateContext {
+@preconcurrency @MainActor open class UICollectionViewFocusUpdateContext: UIFocusUpdateContext {
     var _previousIndexPath: IndexPath?
     var _nextIndexPath: IndexPath?
     open var previouslyFocusedIndexPath: IndexPath? { _previousIndexPath }
@@ -97,7 +97,7 @@ import DeveloperToolsSupport
 
 /// Animations that run alongside a focus change: they start after every `didUpdateFocus(in:with:)` call,
 /// in one animation.
-@MainActor open class UIFocusAnimationCoordinator: NSObject {
+@preconcurrency @MainActor open class UIFocusAnimationCoordinator: NSObject {
     private var animations: [() -> Void] = []
     private var focusing: [(any UIFocusAnimationContext) -> Void] = []
     private var unfocusing: [(any UIFocusAnimationContext) -> Void] = []
@@ -149,7 +149,7 @@ final class _FocusAnimationContext: NSObject, UIFocusAnimationContext {
 
 /// An invisible region focus can move into, which sends it on to its preferred environments: a way to reach
 /// items no arrow points at directly.
-@MainActor open class UIFocusGuide: UILayoutGuide {
+@preconcurrency @MainActor open class UIFocusGuide: UILayoutGuide {
     open var isEnabled = true
     private var preferred: [_WeakFocusEnvironment] = []
 
@@ -222,12 +222,12 @@ open class UIFocusMovementHint: NSObject {
 
 extension UIFocusEnvironment {
     /// Whether `environment` is this one or inside it (through `parentFocusEnvironment`).
-    @MainActor public func contains(_ environment: any UIFocusEnvironment) -> Bool {
+    @preconcurrency @MainActor public func contains(_ environment: any UIFocusEnvironment) -> Bool {
         _FocusEngine.environment(self, contains: environment)
     }
 }
 
 extension UIFocusItem {
     /// Whether the focus system has focused this item.
-    @MainActor public var isFocused: Bool { _FocusEngine.focusedItem === self }
+    @preconcurrency @MainActor public var isFocused: Bool { _FocusEngine.focusedItem === self }
 }

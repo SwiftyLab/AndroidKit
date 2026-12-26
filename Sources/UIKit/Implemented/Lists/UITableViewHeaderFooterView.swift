@@ -15,7 +15,7 @@ import DeveloperToolsSupport
 
 /// A reusable section header or footer. `UITableView` also uses one for `titleForHeaderInSection` /
 /// `titleForFooterInSection`, styled for the table's style.
-@MainActor open class UITableViewHeaderFooterView: UIView {
+@preconcurrency @MainActor open class UITableViewHeaderFooterView: UIView {
 
     public init(reuseIdentifier: String?) {
         _reuseIdentifier = reuseIdentifier
@@ -24,6 +24,7 @@ import DeveloperToolsSupport
     }
 
     public required init?(coder: NSCoder) {
+        _reuseIdentifier = coder._interfaceBuilderValue("reuseIdentifier")
         super.init(coder: coder)
         _setup()
     }
@@ -162,7 +163,7 @@ import DeveloperToolsSupport
 
     // MARK: Configurations
 
-    @MainActor public var contentConfiguration: (any UIContentConfiguration)? {
+    @preconcurrency @MainActor public var contentConfiguration: (any UIContentConfiguration)? {
         didSet {
             _configuredContentView?.removeFromSuperview()
             _configuredContentView = nil
@@ -177,7 +178,7 @@ import DeveloperToolsSupport
     open var automaticallyUpdatesContentConfiguration = true
     open var automaticallyUpdatesBackgroundConfiguration = true
 
-    @MainActor public func defaultContentConfiguration() -> UIListContentConfiguration {
+    @preconcurrency @MainActor public func defaultContentConfiguration() -> UIListContentConfiguration {
         switch (_tableStyle, _isFooter) {
         case (.plain, false): return .plainHeader()
         case (.plain, true): return .plainFooter()
@@ -252,7 +253,7 @@ import DeveloperToolsSupport
     private var _backgroundConfigurationView: _UIBackgroundConfigurationView?
 
     /// Drawn behind the content, replacing `backgroundColor` and `backgroundView`, as on iOS.
-    @MainActor public var backgroundConfiguration: UIBackgroundConfiguration? {
+    @preconcurrency @MainActor public var backgroundConfiguration: UIBackgroundConfiguration? {
         get { _backgroundConfiguration }
         set {
             _backgroundConfiguration = newValue
@@ -266,7 +267,7 @@ import DeveloperToolsSupport
     }
 
     /// The table style's header and footer background.
-    @MainActor public func defaultBackgroundConfiguration() -> UIBackgroundConfiguration {
+    @preconcurrency @MainActor public func defaultBackgroundConfiguration() -> UIBackgroundConfiguration {
         _tableStyle == .plain ? .listPlainHeaderFooter() : .listGroupedHeaderFooter()
     }
 
@@ -287,12 +288,12 @@ import DeveloperToolsSupport
         setNeedsLayout()
     }
 
-    @MainActor public var configurationUpdateHandler: UITableViewHeaderFooterView.ConfigurationUpdateHandler? {
+    @preconcurrency @MainActor public var configurationUpdateHandler: UITableViewHeaderFooterView.ConfigurationUpdateHandler? {
         didSet { setNeedsUpdateConfiguration() }
     }
 
     /// The view's traits, and whether it's disabled.
-    @MainActor open var configurationState: UIViewConfigurationState {
+    @preconcurrency @MainActor open var configurationState: UIViewConfigurationState {
         var state = UIViewConfigurationState(traitCollection: traitCollection)
         state.isDisabled = !isUserInteractionEnabled
         state.isFocused = isFocused
@@ -310,7 +311,7 @@ import DeveloperToolsSupport
 
     /// Applies the state to the content configuration and runs `configurationUpdateHandler`. Overrides
     /// call `super`.
-    @MainActor open func updateConfiguration(using state: UIViewConfigurationState) {
+    @preconcurrency @MainActor open func updateConfiguration(using state: UIViewConfigurationState) {
         if automaticallyUpdatesContentConfiguration, let config = contentConfiguration, let view = _configuredContentView {
             view.configuration = config.updated(for: state)
         }

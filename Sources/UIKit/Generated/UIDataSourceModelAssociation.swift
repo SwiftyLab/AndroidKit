@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIDataSourceModelAssociation {
+@preconcurrency @MainActor public protocol UIDataSourceModelAssociation {
     func indexPathForElement(withModelIdentifier identifier: String, in view: UIView) -> IndexPath?
     func modelIdentifierForElement(at idx: IndexPath, in view: UIView) -> String?
 }

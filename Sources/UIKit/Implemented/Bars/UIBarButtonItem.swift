@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 
 // MARK: - Bar items
 
-@MainActor open class UIBarItem: NSObject, UIAccessibilityIdentification, UIAppearance {
+@preconcurrency @MainActor open class UIBarItem: NSObject, UIAccessibilityIdentification, UIAppearance {
     public override init() { super.init() }
     public required init?(coder: NSCoder) {
         super.init()
@@ -86,9 +86,11 @@ import DeveloperToolsSupport
     func _barItemDidChange(_ item: UIBarButtonItem)
 }
 
-@MainActor open class UIBarButtonItem: UIBarItem, UISpringLoadedInteractionSupporting, UIPopoverPresentationControllerSourceItem {
+@preconcurrency @MainActor open class UIBarButtonItem: UIBarItem, UISpringLoadedInteractionSupporting, UIPopoverPresentationControllerSourceItem {
     open var style: UIBarButtonItem.Style = .plain { didSet { if style != oldValue { _changed() } } }
     open weak var target: AnyObject?
+    /// Targets made for Interface Builder actions (see InterfaceBuilder.swift), which only the item holds.
+    var _retainedActionTargets: [AnyObject] = []
     open var action: Selector? { didSet { _updateMenuIsPrimary() } }
     open var primaryAction: UIAction? {
         didSet {
@@ -184,7 +186,7 @@ import DeveloperToolsSupport
         if let image { self.image = image }
     }
 
-    @MainActor public convenience init(title: String?, image: UIImage?, target: AnyObject?, action: Selector?, menu: UIMenu? = nil) {
+    @preconcurrency @MainActor public convenience init(title: String?, image: UIImage?, target: AnyObject?, action: Selector?, menu: UIMenu? = nil) {
         self.init()
         self.title = title
         self.image = image
@@ -280,6 +282,12 @@ import DeveloperToolsSupport
                    style barStyle: KeyPath<UITheme.Controls, UITheme.Controls.BarButtons> = \.navigationBar.buttons,
                    icon: UITheme.StyleColor? = nil) -> UIView {
         if let customView {
+            // VoiceOver reads the item's label on a custom view that has none of its own, as on iOS.
+            if customView.accessibilityLabelBlock == nil {
+                customView.accessibilityLabelBlock = { [weak self, weak customView] in
+                    (customView?._axStorage?.values["label"] as? String) ?? self?.accessibilityLabel
+                }
+            }
             _view = customView
             return customView
         }
@@ -288,7 +296,10 @@ import DeveloperToolsSupport
         let theme = traits.theme, barStyle = theme._control(barStyle), buttonStyle = theme._control(\.button)
         button._style = barStyle
         button._icon = icon ?? barStyle.icon
+        // iOS 26's navigation bars show close and cancel as an x in a glass circle.
+        let isGlass = barStyle == theme._control(\.navigationBar.buttons) && theme._control(\.navigationBar).glass != nil
         let systemGlyph: UIImage? = _systemItem.flatMap { item in
+            if isGlass, item == .close || item == .cancel { return _BarGlyphs.image(for: .stop) }
             guard item == .close else { return _BarGlyphs.image(for: item) }
             return buttonStyle.closeDisc == nil ? _BarGlyphs.image(for: .stop) : _BarGlyphs.closeImage(dark: dark)
         }
@@ -322,7 +333,11 @@ import DeveloperToolsSupport
                 }.max() ?? 0
             }
         }
-        if let tint = tintColor ?? _appearanceTintColor { button.tintColor = tint }
+        if let tint = tintColor ?? _appearanceTintColor {
+            button.tintColor = tint
+            button._hasItemTint = true
+        }
+        button._inGlass = isGlass
         button.isEnabled = isEnabled
         button.isSelected = isSelected
         if width > 0 { button._fixedWidth = width }
@@ -387,7 +402,7 @@ import DeveloperToolsSupport
         UIBarButtonItemGroup.movableGroup(customizationIdentifier: customizationIdentifier, items: [self])
     }
 
-    @MainActor public func creatingOptionalGroup(customizationIdentifier: String, isInDefaultCustomization: Bool = true) -> UIBarButtonItemGroup {
+    @preconcurrency @MainActor public func creatingOptionalGroup(customizationIdentifier: String, isInDefaultCustomization: Bool = true) -> UIBarButtonItemGroup {
         UIBarButtonItemGroup.optionalGroup(customizationIdentifier: customizationIdentifier,
                                            isInDefaultCustomization: isInDefaultCustomization, items: [self])
     }
@@ -463,18 +478,18 @@ import DeveloperToolsSupport
     // MARK: Badges and symbol effects (iOS 26)
 
     /// A badge drawn at the item's top trailing corner: a count, a short string, or a dot.
-    @MainActor public var badge: UIBarButtonItem.Badge? { didSet { if badge != oldValue { _badgeDidChange() } } }
+    @preconcurrency @MainActor public var badge: UIBarButtonItem.Badge? { didSet { if badge != oldValue { _badgeDidChange() } } }
 
     /// Symbol effects don't animate on Android (see README's Limits): adding or removing one changes nothing.
-    @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
-    @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
-    @MainActor public func addSymbolEffect(_ effect: some IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
-    @MainActor public func removeAllSymbolEffects(options: SymbolEffectOptions = .default, animated: Bool = true) {}
-    @MainActor public func removeSymbolEffect(ofType effect: some DiscreteSymbolEffect & IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
-    @MainActor public func removeSymbolEffect(ofType effect: some DiscreteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
-    @MainActor public func removeSymbolEffect(ofType effect: some IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
+    @preconcurrency @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
+    @preconcurrency @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
+    @preconcurrency @MainActor public func addSymbolEffect(_ effect: some IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
+    @preconcurrency @MainActor public func removeAllSymbolEffects(options: SymbolEffectOptions = .default, animated: Bool = true) {}
+    @preconcurrency @MainActor public func removeSymbolEffect(ofType effect: some DiscreteSymbolEffect & IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
+    @preconcurrency @MainActor public func removeSymbolEffect(ofType effect: some DiscreteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
+    @preconcurrency @MainActor public func removeSymbolEffect(ofType effect: some IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
     /// Sets the image at once, without the content transition.
-    @MainActor public func setSymbolImage(_ image: UIImage, contentTransition: some ContentTransitionSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default) {
+    @preconcurrency @MainActor public func setSymbolImage(_ image: UIImage, contentTransition: some ContentTransitionSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default) {
         self.image = image
     }
 
@@ -495,6 +510,9 @@ final class _BarButton: UIButton {
     /// The bar's style, and the color of an image without a tint of the app's.
     var _style = UITheme.iOS._control(\.navigationBar.buttons)
     var _icon = UITheme.StyleColor.tint
+    /// Whether it's in a navigation bar whose buttons are glass (iOS 26), and whether the item has a tint of its own.
+    var _inGlass = false
+    var _hasItemTint = false
     /// The item's `width`, when set.
     var _fixedWidth: CGFloat?
     /// The widest of the item's `possibleTitles`.
@@ -520,8 +538,15 @@ final class _BarButton: UIButton {
         }
     }
 
+    override func _imageTintColor(for state: UIControl.State) -> UIColor { titleColor(for: state) ?? tintColor }
+
     /// Images have the theme's color, unless the app sets a tint on the item, the bar or what it's in. Selected ones have the tint.
+    /// In glass, images and titles have the label color unless the item itself has a tint: iOS 26 ignores the bar's
+    /// tint there (measured on an iOS 27 simulator).
     override func _defaultTitleColor(for state: UIControl.State) -> UIColor? {
+        if _inGlass, !_hasItemTint, _item?.style != .prominent, state.isDisjoint(with: [.disabled, .selected]) {
+            return (_icon == .tint ? UITheme.StyleColor(\.label) : _icon).resolved(with: traitCollection)
+        }
         guard _isImageItem, _icon != .tint, tintColor === UIColor.tintColor, state.isDisjoint(with: [.disabled, .selected]) else {
             return super._defaultTitleColor(for: state)
         }
@@ -531,7 +556,7 @@ final class _BarButton: UIButton {
 
 // MARK: - Groups
 
-@MainActor open class UIBarButtonItemGroup: NSObject {
+@preconcurrency @MainActor open class UIBarButtonItemGroup: NSObject {
     public init(barButtonItems: [UIBarButtonItem], representativeItem: UIBarButtonItem?) {
         self.barButtonItems = barButtonItems
         self.representativeItem = representativeItem
@@ -566,17 +591,17 @@ final class _BarButton: UIButton {
     /// Called when the items or visibility change, by the navigation item showing the group.
     var _changed: (() -> Void)?
 
-    @MainActor public class func fixedGroup(representativeItem: UIBarButtonItem? = nil, items: [UIBarButtonItem]) -> UIBarButtonItemGroup {
+    @preconcurrency @MainActor public class func fixedGroup(representativeItem: UIBarButtonItem? = nil, items: [UIBarButtonItem]) -> UIBarButtonItemGroup {
         UIBarButtonItemGroup(barButtonItems: items, representativeItem: representativeItem)
     }
 
-    @MainActor public class func movableGroup(customizationIdentifier: String, representativeItem: UIBarButtonItem? = nil, items: [UIBarButtonItem]) -> UIBarButtonItemGroup {
+    @preconcurrency @MainActor public class func movableGroup(customizationIdentifier: String, representativeItem: UIBarButtonItem? = nil, items: [UIBarButtonItem]) -> UIBarButtonItemGroup {
         let group = UIBarButtonItemGroup(barButtonItems: items, representativeItem: representativeItem)
         group._customizationIdentifier = customizationIdentifier
         return group
     }
 
-    @MainActor public class func optionalGroup(customizationIdentifier: String, isInDefaultCustomization: Bool = true, representativeItem: UIBarButtonItem? = nil, items: [UIBarButtonItem]) -> UIBarButtonItemGroup {
+    @preconcurrency @MainActor public class func optionalGroup(customizationIdentifier: String, isInDefaultCustomization: Bool = true, representativeItem: UIBarButtonItem? = nil, items: [UIBarButtonItem]) -> UIBarButtonItemGroup {
         let group = movableGroup(customizationIdentifier: customizationIdentifier, representativeItem: representativeItem, items: items)
         group.isHidden = !isInDefaultCustomization
         return group
@@ -621,6 +646,11 @@ final class _BarButton: UIButton {
         let intrinsic = view.intrinsicContentSize
         if intrinsic.width > 0 { return CGSize(width: intrinsic.width, height: intrinsic.height > 0 ? min(intrinsic.height, height) : height) }
         let s = view.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: height))
+        if s.width <= 0, !view.subviews.isEmpty {
+            // A view without a frame whose content is laid out by constraints is as big as they make it, as on iOS.
+            let fitted = view.systemLayoutSizeFitting(CGSize(width: 0, height: height))
+            if fitted.width > 0 { return CGSize(width: fitted.width, height: min(fitted.height > 0 ? fitted.height : height, height)) }
+        }
         return CGSize(width: s.width, height: s.height > 0 ? min(s.height, height) : height)
     }
 

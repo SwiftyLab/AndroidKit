@@ -10,7 +10,7 @@ import UIKitPlatform
 
 /// Maps the viewer's offset from the screen's center to values for a view's key paths, added to the view's
 /// own values as it's drawn (the model values don't change, as on iOS).
-@MainActor open class UIMotionEffect: NSObject {
+@preconcurrency @MainActor open class UIMotionEffect: NSObject {
     public override init() { super.init() }
     public required init?(coder: NSCoder) { super.init() }
 
@@ -20,7 +20,7 @@ import UIKitPlatform
 }
 
 /// Several motion effects applied together; values for the same key path add up.
-@MainActor open class UIMotionEffectGroup: UIMotionEffect {
+@preconcurrency @MainActor open class UIMotionEffectGroup: UIMotionEffect {
     open var motionEffects: [UIMotionEffect]?
 
     open override func keyPathsAndRelativeValues(forViewerOffset viewerOffset: UIOffset) -> [String : Any]? {
@@ -35,7 +35,7 @@ import UIKitPlatform
 }
 
 /// Moves one key path between two values as the device tilts along one axis.
-@MainActor open class UIInterpolatingMotionEffect: UIMotionEffect {
+@preconcurrency @MainActor open class UIInterpolatingMotionEffect: UIMotionEffect {
     public required init?(coder: NSCoder) {
         keyPath = ""
         type = .tiltAlongHorizontalAxis

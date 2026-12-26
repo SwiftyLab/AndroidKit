@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 /// part and the rest of the track, which has a dot at its end. `progressImage` and `trackImage` replace the drawn bars.
 /// `observedProgress` is a `Foundation.Progress` the view follows: Foundation here has no key-value observing, so the view
 /// reads its `fractionCompleted` ten times a second while it's in a window.
-@MainActor open class UIProgressView: UIView {
+@preconcurrency @MainActor open class UIProgressView: UIView {
     private var _style: UITheme.Controls.Progress { traitCollection.theme._control(\.progress) }
     private var _appliedStyle = UITheme.current._control(\.progress)
 

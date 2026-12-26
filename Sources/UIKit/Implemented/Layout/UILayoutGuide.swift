@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// A rectangle in its owning view's coordinates that takes part in Auto Layout like a view, without
 /// being drawn. The view's safe area, margins and readable content guides are layout guides whose frames
 /// UIKit keeps in step with the view.
-@MainActor open class UILayoutGuide: NSObject, UIPopoverPresentationControllerSourceItem {
+@preconcurrency @MainActor open class UILayoutGuide: NSObject, UIPopoverPresentationControllerSourceItem {
     enum _System { case safeArea, margins, readableContent, keyboard, scrollContent, scrollFrame }
 
     /// Set for the guides UIKit defines (`safeAreaLayoutGuide` and so on).

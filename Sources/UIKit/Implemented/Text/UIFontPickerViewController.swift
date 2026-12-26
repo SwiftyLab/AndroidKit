@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 // app dismisses the picker. Languages filters can't be applied (Android doesn't say which scripts a font
 // covers), so every family is listed whatever `filteredLanguagesPredicate` or `languageFilter` say.
 
-@MainActor open class UIFontPickerViewController: UIViewController {
+@preconcurrency @MainActor open class UIFontPickerViewController: UIViewController {
     private let _configuration: UIFontPickerViewController.Configuration
     open var configuration: UIFontPickerViewController.Configuration { _configuration }
     open weak var delegate: (any UIFontPickerViewControllerDelegate)?
@@ -187,7 +187,7 @@ extension UIFontPickerViewController: UITableViewDataSource, UITableViewDelegate
 
 extension UIFontPickerViewController {
     /// What the font picker lists and how.
-    @MainActor open class Configuration: NSObject, NSCopying {
+    @preconcurrency @MainActor open class Configuration: NSObject, NSCopying {
         /// Shows every name in the system font rather than in its own typeface.
         open var displayUsingSystemFont = false
         /// Lists each family's faces rather than just the families.
@@ -197,7 +197,7 @@ extension UIFontPickerViewController {
         /// Not applied: Android doesn't say which languages a font supports.
         open var filteredLanguagesPredicate: NSPredicate?
         /// Not applied: Android doesn't say which languages a font supports.
-        @MainActor public var languageFilter: Predicate<[String]>?
+        @preconcurrency @MainActor public var languageFilter: Predicate<[String]>?
 
         public override init() { super.init() }
 

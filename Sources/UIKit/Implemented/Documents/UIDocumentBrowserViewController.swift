@@ -21,7 +21,7 @@ import UIKitPlatform
 /// through the delegate's creation handler, and imports documents from other providers with Android's document
 /// picker. A long press on a document offers the custom actions, Rename, Share and Delete. Picked documents go
 /// to `documentBrowser(_:didPickDocumentsAt:)`.
-@MainActor open class UIDocumentBrowserViewController: UIViewController {
+@preconcurrency @MainActor open class UIDocumentBrowserViewController: UIViewController {
     private let _types: [UTType]?
     private var _creationIntent: UIDocument.CreationIntent?
     lazy var _list = _DocumentBrowserList(browser: self)
@@ -374,7 +374,7 @@ open class UIDocumentBrowserAction: NSObject {
 
 /// The transition from the browser to a document's view controller: a cross-fade (there are no thumbnails to
 /// zoom from).
-@MainActor open class UIDocumentBrowserTransitionController: NSObject, UIViewControllerAnimatedTransitioning {
+@preconcurrency @MainActor open class UIDocumentBrowserTransitionController: NSObject, UIViewControllerAnimatedTransitioning {
     open var loadingProgress: Progress?
     open weak var targetView: UIView?
 

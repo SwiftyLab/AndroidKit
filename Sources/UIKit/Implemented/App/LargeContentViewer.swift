@@ -41,7 +41,7 @@ extension UIView {
     }
 }
 
-@MainActor open class UILargeContentViewerInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UILargeContentViewerInteraction: NSObject, UIInteraction {
     nonisolated public static let enabledStatusDidChangeNotification: NSNotification.Name = NSNotification.Name(rawValue: "UILargeContentViewerInteractionEnabledStatusDidChangeNotification")
 
     /// Whether the viewer shows: only at accessibility text sizes, as on iOS.

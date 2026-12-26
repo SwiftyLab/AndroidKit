@@ -28,7 +28,7 @@ public let UIUserNotificationTextInputActionButtonTitleKey: String = "UIUserNoti
 /// they're kept, and a notification with a region and no fire date isn't scheduled. Tapping the notification
 /// opens the app and calls `application(_:didReceive:)`, as does one firing while the app is in the
 /// foreground (which isn't shown then).
-@MainActor open class UILocalNotification: NSObject, NSCopying {
+@preconcurrency @MainActor open class UILocalNotification: NSObject, NSCopying {
     /// The identifier the notification is scheduled under.
     var _identifier = UUID().uuidString
 
@@ -290,7 +290,7 @@ public let UIUserNotificationTextInputActionButtonTitleKey: String = "UIUserNoti
 }
 
 /// The kinds of notification the app may show and its categories of actions.
-@MainActor open class UIUserNotificationSettings: NSObject {
+@preconcurrency @MainActor open class UIUserNotificationSettings: NSObject {
     private var _types: UIUserNotificationType = []
     private var _categories: Set<UIUserNotificationCategory>?
 
@@ -308,7 +308,7 @@ public let UIUserNotificationTextInputActionButtonTitleKey: String = "UIUserNoti
 }
 
 /// A group of actions for a notification category. Kept as data: Android's notifications here show no actions.
-@MainActor open class UIUserNotificationCategory: NSObject {
+@preconcurrency @MainActor open class UIUserNotificationCategory: NSObject {
     var _identifier: String?
     var _actions: [UIUserNotificationActionContext: [UIUserNotificationAction]] = [:]
 
@@ -329,7 +329,7 @@ public let UIUserNotificationTextInputActionButtonTitleKey: String = "UIUserNoti
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIMutableUserNotificationCategory: UIUserNotificationCategory {
+@preconcurrency @MainActor open class UIMutableUserNotificationCategory: UIUserNotificationCategory {
     open override var identifier: String? {
         get { _identifier }
         set { _identifier = newValue }
@@ -344,7 +344,7 @@ public let UIUserNotificationTextInputActionButtonTitleKey: String = "UIUserNoti
 }
 
 /// An action for a notification category. Kept as data.
-@MainActor open class UIUserNotificationAction: NSObject {
+@preconcurrency @MainActor open class UIUserNotificationAction: NSObject {
     var _identifier: String?
     var _title: String?
     var _behavior: UIUserNotificationActionBehavior = .default
@@ -373,7 +373,7 @@ public let UIUserNotificationTextInputActionButtonTitleKey: String = "UIUserNoti
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIMutableUserNotificationAction: UIUserNotificationAction {
+@preconcurrency @MainActor open class UIMutableUserNotificationAction: UIUserNotificationAction {
     open override var identifier: String? { get { _identifier } set { _identifier = newValue } }
     open override var title: String? { get { _title } set { _title = newValue } }
     open override var behavior: UIUserNotificationActionBehavior { get { _behavior } set { _behavior = newValue } }
@@ -389,7 +389,7 @@ public let UIUserNotificationTextInputActionButtonTitleKey: String = "UIUserNoti
 extension UNNotificationResponse {
     /// The scene the notification's response goes to: the app's foreground active scene (Android shows an
     /// app's notifications per app, not per window).
-    @MainActor public var targetScene: UIScene? {
+    @preconcurrency @MainActor public var targetScene: UIScene? {
         let scenes = UIApplication._shared?.connectedScenes ?? []
         return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
     }

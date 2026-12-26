@@ -2,18 +2,3 @@
 
 import Foundation
 
-public protocol ContentTransitionSymbolEffect: SymbolEffect {}
-
-public protocol DiscreteSymbolEffect: SymbolEffect {}
-
-public protocol IndefiniteSymbolEffect: SymbolEffect {}
-
-public protocol SymbolEffect {}
-
-public struct SymbolEffectOptions: Hashable, Sendable {
-    public init() {}
-    public static let `default` = SymbolEffectOptions()
-}
-
-public protocol TransitionSymbolEffect: SymbolEffect {}
-

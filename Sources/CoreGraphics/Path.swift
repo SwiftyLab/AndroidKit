@@ -97,11 +97,21 @@ public class CGPath: @unchecked Sendable, Hashable {
         return rule == .winding ? winding != 0 : winding & 1 != 0
     }
 
-    public func applyWithBlock(_ block: (UnsafePointer<CGPathElementBox>) -> Void) {
+    /// Calls `block` with each element in turn. The element and its points are only valid during the call.
+    public func applyWithBlock(_ block: (UnsafePointer<CGPathElement>) -> Void) {
+        let points = UnsafeMutablePointer<CGPoint>.allocate(capacity: 3)
+        points.initialize(repeating: .zero, count: 3)
+        defer { points.deallocate() }
         for e in elements {
-            var box = CGPathElementBox(e)
-            withUnsafePointer(to: &box) { block($0) }
+            var element = CGPathElement(e, points: points)
+            withUnsafePointer(to: &element) { block($0) }
         }
+    }
+
+    /// Calls `function` with `info` and each element in turn. The element and its points are only valid during the
+    /// call.
+    public func apply(info: UnsafeMutableRawPointer?, function: CGPathApplierFunction) {
+        applyWithBlock { function(info, $0) }
     }
 
     /// The path in the rasterizer's terms, through `transform`.
@@ -124,17 +134,58 @@ public class CGPath: @unchecked Sendable, Hashable {
     public func hash(into h: inout Hasher) { h.combine(elements) }
 }
 
-/// What `applyWithBlock` hands out, mirroring `CGPathElement`.
-public struct CGPathElementBox {
+// MARK: Stroked outlines
+
+extension CGPath {
+    /// The area the path covers when stroked with these settings, as a path to fill. It's made of one polygon per
+    /// segment, join and cap, all wound the same way, rather than one traced outline: filling it with the
+    /// non-zero rule paints exactly the stroke, but filling it even-odd or stroking it doesn't look as on iOS.
+    public func copy(strokingWithWidth lineWidth: CGFloat, lineCap: CGLineCap, lineJoin: CGLineJoin, miterLimit: CGFloat,
+                     transform: CGAffineTransform = .identity) -> CGPath {
+        _strokedOutline(width: lineWidth, cap: lineCap, join: lineJoin, miterLimit: miterLimit, transform: transform)
+    }
+
+    /// `copy(strokingWithWidth:…)` with a dash pattern too, for SwiftUI's `Path.strokedPath(_:)`.
+    public func _strokedOutline(width: CGFloat, cap: CGLineCap, join: CGLineJoin, miterLimit: CGFloat,
+                                dashes: [CGFloat] = [], dashPhase: CGFloat = 0,
+                                transform: CGAffineTransform = .identity) -> CGPath {
+        let style = Rasterizer.StrokeStyle(
+            width: Float(width), cap: cap == .round ? .round : cap == .square ? .square : .butt,
+            join: join == .round ? .round : join == .bevel ? .bevel : .miter, miterLimit: Float(miterLimit),
+            dashes: dashes.map { Float($0) }, dashPhase: Float(dashPhase))
+        let result = CGMutablePath()
+        for polygon in Stroker.polygons(for: rasterizerPath(), style: style) where polygon.count > 2 {
+            result.addLines(between: polygon.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }, transform: transform)
+            result.closeSubpath()
+        }
+        return result
+    }
+}
+
+/// A function `CGPath.apply(info:function:)` calls with its `info` and each element.
+public typealias CGPathApplierFunction = (UnsafeMutableRawPointer?, UnsafePointer<CGPathElement>) -> Void
+
+/// One element of a path, as `applyWithBlock` and `apply(info:function:)` hand it out: its kind and its points (one
+/// for a move or line, two for a quad curve, three for a cubic curve, none for a close).
+public struct CGPathElement {
     public var type: CGPathElementType
-    public var points: [CGPoint]
-    init(_ e: CGPath.Element) {
+    public var points: UnsafeMutablePointer<CGPoint>
+
+    public init(type: CGPathElementType, points: UnsafeMutablePointer<CGPoint>) {
+        self.type = type
+        self.points = points
+    }
+
+    /// The element `e`, with its points written to `points` (room for 3).
+    init(_ e: CGPath.Element, points: UnsafeMutablePointer<CGPoint>) {
+        self.points = points
         switch e {
-        case .moveToPoint(let p): type = .moveToPoint; points = [p]
-        case .addLineToPoint(let p): type = .addLineToPoint; points = [p]
-        case .addQuadCurveToPoint(let c, let p): type = .addQuadCurveToPoint; points = [c, p]
-        case .addCurveToPoint(let c1, let c2, let p): type = .addCurveToPoint; points = [c1, c2, p]
-        case .closeSubpath: type = .closeSubpath; points = []
+        case .moveToPoint(let p): type = .moveToPoint; points[0] = p
+        case .addLineToPoint(let p): type = .addLineToPoint; points[0] = p
+        case .addQuadCurveToPoint(let c, let p): type = .addQuadCurveToPoint; points[0] = c; points[1] = p
+        case .addCurveToPoint(let c1, let c2, let p):
+            type = .addCurveToPoint; points[0] = c1; points[1] = c2; points[2] = p
+        case .closeSubpath: type = .closeSubpath
         }
     }
 }

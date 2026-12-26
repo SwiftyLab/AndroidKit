@@ -20,7 +20,7 @@ import DeveloperToolsSupport
 /// when `isContinuous` is false. `trackRect(forBounds:)`, `thumbRect(forBounds:trackRect:value:)` and the value
 /// image rects can be overridden; images set for the current state (falling back to `.normal`) replace the
 /// drawn track and thumb.
-@MainActor open class UISlider: UIControl {
+@preconcurrency @MainActor open class UISlider: UIControl {
     private var _style: UITheme.Controls.Slider { traitCollection.theme._control(\.slider) }
     private var _appliedStyle = UITheme.current._control(\.slider)
     private static let _imagePadding: CGFloat = 12
@@ -458,7 +458,7 @@ import DeveloperToolsSupport
 
     /// Ticks, a neutral value the fill starts from, and the part of the track the thumb may use (see
     /// UISlider+TrackConfiguration.swift).
-    @MainActor public var trackConfiguration: UISlider.TrackConfiguration? { didSet { _trackConfigurationChanged() } }
+    @preconcurrency @MainActor public var trackConfiguration: UISlider.TrackConfiguration? { didSet { _trackConfigurationChanged() } }
 
     // MARK: @generated stubs begin UISlider
     // MARK: @generated stubs end

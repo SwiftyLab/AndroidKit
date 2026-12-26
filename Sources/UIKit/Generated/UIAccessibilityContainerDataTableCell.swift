@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIAccessibilityContainerDataTableCell: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIAccessibilityContainerDataTableCell: NSObjectProtocol {
     func accessibilityColumnRange() -> NSRange
     func accessibilityRowRange() -> NSRange
 }

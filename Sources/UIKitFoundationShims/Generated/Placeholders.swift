@@ -8,9 +8,5 @@ public typealias CFTimeInterval = Double
 
 open class FileWrapper: NSObject, @unchecked Sendable {}
 
-public struct LocalizedStringResource: Hashable, Sendable {
-    public init() {}
-}
-
 open class NSExtensionContext: NSObject, @unchecked Sendable {}
 

@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// from the leading edge. It starts within 20 points of the top or bottom, and within 44 of the left or right,
 /// since Android's gesture navigation takes the outer edge on those sides for its back gesture (the same
 /// zone as the navigation controller's edge swipe).
-@MainActor open class UIScreenEdgePanGestureRecognizer: UIPanGestureRecognizer {
+@preconcurrency @MainActor open class UIScreenEdgePanGestureRecognizer: UIPanGestureRecognizer {
     open var edges: UIRectEdge = []
 
     /// How close to the top or bottom edge the touch must come down, in points.

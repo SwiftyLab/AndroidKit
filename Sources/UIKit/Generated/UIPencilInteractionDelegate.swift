@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIPencilInteractionDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIPencilInteractionDelegate: NSObjectProtocol {
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap)
     func pencilInteractionDidTap(_ interaction: UIPencilInteraction)

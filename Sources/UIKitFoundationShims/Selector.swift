@@ -25,3 +25,10 @@ public func NSStringFromSelector(_ selector: Selector) -> String { selector.name
 public protocol SelectorPerforming: AnyObject {
     func perform(_ selector: Selector, with sender: Any?)
 }
+
+/// A selector target that can say which selectors it handles. `@SelectorTarget` classes adopt it, and
+/// `responds(to:)` on any `NSObject` asks it. (Declared here, below ObjectiveC, so UIKit can ask too.)
+public protocol SelectorResponding: SelectorPerforming {
+    /// Whether `perform(_:with:)` handles `selector`.
+    func responds(to selector: Selector) -> Bool
+}

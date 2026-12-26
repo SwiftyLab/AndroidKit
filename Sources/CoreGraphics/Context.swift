@@ -34,12 +34,21 @@ public enum CGTextDrawingMode: Int32, Sendable { case fill = 0, stroke, fillStro
 /// A drawing destination. Android has bitmap contexts only: pixels are premultiplied RGBA, and user space
 /// starts y-up like on iOS (UIKit's graphics functions flip it, as they do there).
 public final class CGContext: @unchecked Sendable {
-    public private(set) var bitmap: Rasterizer.Bitmap
+    public private(set) var bitmap: Rasterizer.Bitmap {
+        didSet { _isTouched = true }
+    }
+    /// Whether anything has drawn into the context or changed its drawing state since this was last cleared
+    /// (UIKit uses it to tell a `draw(_:)` override that draws from UIView's own, which draws nothing).
+    public var _isTouched = false
 
     struct GState {
         var ctm: CGAffineTransform
         var fill = Rasterizer.Color.black
         var stroke = Rasterizer.Color.black
+        /// The spaces `setFillColor(_:)` and `setStrokeColor(_:)` with components read them in: the last color's,
+        /// or the one set with `setFillColorSpace(_:)`. Device gray at first, as on iOS.
+        var fillSpace = CGColorSpace.deviceGray
+        var strokeSpace = CGColorSpace.deviceGray
         var lineWidth: CGFloat = 1
         var cap = CGLineCap.butt
         var join = CGLineJoin.miter
@@ -57,7 +66,9 @@ public final class CGContext: @unchecked Sendable {
         /// Clips of a recording context (see Recording.swift), as paths.
         var recordedClips: [CGRecordedClip] = []
     }
-    var state: GState
+    var state: GState {
+        didSet { _isTouched = true }
+    }
     var stack: [GState] = []
     var currentPath = CGMutablePath()
     /// Set for a context that records its drawing (a PDF context) instead of rasterizing it; the recorder owns the context.
@@ -69,6 +80,13 @@ public final class CGContext: @unchecked Sendable {
         guard width > 0, height > 0 else { return nil }
         bitmap = Rasterizer.Bitmap(width: width, height: height)
         state = GState(ctm: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: CGFloat(height)))
+    }
+
+    /// The same context, with the bitmap info as a `CGBitmapInfo` and an optional space (device RGB when nil).
+    public convenience init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int, bytesPerRow: Int,
+                             space: CGColorSpace?, bitmapInfo: CGBitmapInfo) {
+        self.init(data: data, width: width, height: height, bitsPerComponent: bitsPerComponent, bytesPerRow: bytesPerRow,
+                  space: space ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: bitmapInfo.rawValue)
     }
 
     /// A context drawing into an existing bitmap (UIKit's image renderer and layer backing stores).
@@ -101,9 +119,36 @@ public final class CGContext: @unchecked Sendable {
     public func convertToUserSpace(_ p: CGPoint) -> CGPoint { p.applying(state.ctm.inverted()) }
     public func convertToDeviceSpace(_ r: CGRect) -> CGRect { r.applying(state.ctm) }
     public func convertToUserSpace(_ r: CGRect) -> CGRect { r.applying(state.ctm.inverted()) }
+    /// A size isn't moved by the transform's translation.
+    public func convertToDeviceSpace(_ s: CGSize) -> CGSize { s.applying(state.ctm) }
+    public func convertToUserSpace(_ s: CGSize) -> CGSize { s.applying(state.ctm.inverted()) }
 
-    public func setFillColor(_ color: CGColor) { state.fill = Self.premultiplied(color) }
-    public func setStrokeColor(_ color: CGColor) { state.stroke = Self.premultiplied(color) }
+    public func setFillColor(_ color: CGColor) {
+        state.fill = Self.premultiplied(color)
+        state.fillSpace = color.colorSpace ?? .deviceRGB
+    }
+    public func setStrokeColor(_ color: CGColor) {
+        state.stroke = Self.premultiplied(color)
+        state.strokeSpace = color.colorSpace ?? .deviceRGB
+    }
+    /// The color's components (and alpha) in the fill color space.
+    public func setFillColor(_ components: UnsafePointer<CGFloat>) {
+        if let color = CGColor(colorSpace: state.fillSpace, components: components) { setFillColor(color) }
+    }
+    /// The color's components (and alpha) in the stroke color space.
+    public func setStrokeColor(_ components: UnsafePointer<CGFloat>) {
+        if let color = CGColor(colorSpace: state.strokeSpace, components: components) { setStrokeColor(color) }
+    }
+    /// Sets the fill color space, and the fill color to opaque black in it.
+    public func setFillColorSpace(_ space: CGColorSpace) {
+        state.fill = .black
+        state.fillSpace = space
+    }
+    /// Sets the stroke color space, and the stroke color to opaque black in it.
+    public func setStrokeColorSpace(_ space: CGColorSpace) {
+        state.stroke = .black
+        state.strokeSpace = space
+    }
     public func setFillColor(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) { setFillColor(CGColor(red: red, green: green, blue: blue, alpha: alpha)) }
     public func setStrokeColor(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) { setStrokeColor(CGColor(red: red, green: green, blue: blue, alpha: alpha)) }
     public func setFillColor(gray: CGFloat, alpha: CGFloat) { setFillColor(CGColor(gray: gray, alpha: alpha)) }
@@ -124,6 +169,11 @@ public final class CGContext: @unchecked Sendable {
     public var textMatrix: CGAffineTransform {
         get { state.textMatrix }
         set { state.textMatrix = newValue }
+    }
+    /// Where the next text drawn starts (CoreText's `CTLineDraw`): the text matrix's translation.
+    public var textPosition: CGPoint {
+        get { CGPoint(x: state.textMatrix.tx, y: state.textMatrix.ty) }
+        set { state.textMatrix.tx = newValue.x; state.textMatrix.ty = newValue.y }
     }
     public func setTextDrawingMode(_ mode: CGTextDrawingMode) { state.textDrawingMode = mode }
     public func setShadow(offset: CGSize, blur: CGFloat, color: CGColor?) {

@@ -132,7 +132,7 @@ struct _ListItemInfo {
 
 extension NSCollectionLayoutSection {
     /// A section of full-width, self-sizing rows styled as the list configuration says.
-    @MainActor public static func list(using configuration: UICollectionLayoutListConfiguration, layoutEnvironment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
+    @preconcurrency @MainActor public static func list(using configuration: UICollectionLayoutListConfiguration, layoutEnvironment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
         _list(using: configuration, layoutEnvironment: layoutEnvironment)
     }
 

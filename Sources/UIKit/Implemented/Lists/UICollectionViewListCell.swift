@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 /// A cell for list layouts (`UICollectionLayoutListConfiguration`): accessories at its edges, indentation
 /// for outline levels, a separator along its bottom, and the list's background (rounded at the ends of an
 /// inset-grouped section).
-@MainActor open class UICollectionViewListCell: UICollectionViewCell {
+@preconcurrency @MainActor open class UICollectionViewListCell: UICollectionViewCell {
     public override init(frame: CGRect) {
         super.init(frame: frame)
         _listSetup()
@@ -45,7 +45,7 @@ import DeveloperToolsSupport
     private var _accessoryViews: [_UICellAccessoryView] = []
 
     /// The accessories at the cell's edges; each shows in the editing states its `displayed` allows.
-    @MainActor public var accessories: [UICellAccessory] {
+    @preconcurrency @MainActor public var accessories: [UICellAccessory] {
         get { _accessories }
         set {
             _accessories = newValue
@@ -175,7 +175,7 @@ import DeveloperToolsSupport
     // MARK: Content
 
     /// The list content for the cell's place: a sidebar row in sidebars, a list cell elsewhere.
-    @MainActor public func defaultContentConfiguration() -> UIListContentConfiguration {
+    @preconcurrency @MainActor public func defaultContentConfiguration() -> UIListContentConfiguration {
         UIListContentConfiguration._forList(_listInfo?.appearance, role: _listInfo?.role ?? .cell)
     }
 

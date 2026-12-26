@@ -64,6 +64,37 @@ extension SharedStateTests {
         #expect(b.value == 50)
     }
 
+    @Test func anyStrongerPriorityOutweighsManyWeakerOnes() throws {
+        // As in Auto Layout, priorities are satisfied from the highest down: one constraint at 253 beats one
+        // at 250 and one at 251 together, even though their summed weights are larger.
+        let solver = _Cassowary.Solver()
+        let x = V("x")
+        let strong = C(E(x), .equal, strength: _LayoutEngine.strength(UILayoutPriority(253)))
+        try solver.addConstraint(strong)
+        try solver.addConstraint(C(E(x) + -10, .equal, strength: _LayoutEngine.strength(UILayoutPriority(250))))
+        try solver.addConstraint(C(E(x) + -10, .equal, strength: _LayoutEngine.strength(UILayoutPriority(251))))
+        #expect(value(x, solver) == 0)
+        // Many constraints one level lower still lose, inequalities too.
+        let y = V("y")
+        try solver.addConstraint(C(E(y) + -5, .lessThanOrEqual, strength: _LayoutEngine.strength(UILayoutPriority(500))))
+        for _ in 0..<20 {
+            try solver.addConstraint(C(E(y) + -40, .greaterThanOrEqual, strength: _LayoutEngine.strength(UILayoutPriority(499))))
+        }
+        #expect(value(y, solver) == 5)
+        // Once the stronger one goes, the weaker ones decide, and the next strongest of them first.
+        try solver.removeConstraint(strong)
+        #expect(value(x, solver) == 10)
+        try solver.addConstraint(C(E(x) + -20, .equal, strength: _LayoutEngine.strength(UILayoutPriority(252))))
+        #expect(value(x, solver) == 20)
+        // Batched changes optimize the same way.
+        let z = V("z")
+        solver.batch {
+            try? solver.addConstraint(C(E(z) + -1, .equal, strength: _LayoutEngine.strength(UILayoutPriority(260))))
+            for _ in 0..<5 { try? solver.addConstraint(C(E(z) + -9, .equal, strength: _LayoutEngine.strength(UILayoutPriority(259)))) }
+        }
+        #expect(value(z, solver) == 1)
+    }
+
     @Test func unsatisfiableRequiredConstraintThrowsAndKeepsTheSolver() throws {
         let solver = _Cassowary.Solver()
         let x = V("x"), y = V("y")

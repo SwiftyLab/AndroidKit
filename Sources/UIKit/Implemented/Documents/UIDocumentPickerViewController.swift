@@ -76,7 +76,7 @@ public struct UIDocumentBrowserError: Error, Hashable, Sendable, CustomNSError {
 /// picker and dismisses itself. Android doesn't hand out file paths, so opened documents (copy or not) arrive
 /// as copies in the temporary directory; exported files are reported by their `content://` URLs. Without
 /// AndroidKit's Java helpers the picker reports a cancel.
-@MainActor open class UIDocumentPickerViewController: UIViewController {
+@preconcurrency @MainActor open class UIDocumentPickerViewController: UIViewController {
     private var _mode: UIDocumentPickerMode = .import
     private var _contentTypes: [UTType] = [.item]
     private var _exportURLs: [URL] = []
@@ -211,7 +211,7 @@ public struct UIDocumentBrowserError: Error, Hashable, Sendable, CustomNSError {
 /// The deprecated document menu: an action sheet with "Browse" (a document picker for the same types or URL,
 /// handed to the delegate to present, as iOS's menu does with its providers) and the options added with
 /// `addOption(withTitle:image:order:handler:)`.
-@MainActor open class UIDocumentMenuViewController: UIViewController {
+@preconcurrency @MainActor open class UIDocumentMenuViewController: UIViewController {
     private var _types: [String] = []
     private var _url: URL?
     private var _mode: UIDocumentPickerMode = .import
@@ -289,7 +289,7 @@ public struct UIDocumentBrowserError: Error, Hashable, Sendable, CustomNSError {
 /// A document picker extension's view controller. Android never shows an app's picker extension (its
 /// documents providers are `DocumentsProvider` services), so this is only ever used directly: it's in import
 /// mode with no original or storage URL, and granting access just dismisses it.
-@MainActor open class UIDocumentPickerExtensionViewController: UIViewController {
+@preconcurrency @MainActor open class UIDocumentPickerExtensionViewController: UIViewController {
     open var documentPickerMode: UIDocumentPickerMode { .import }
     open var originalURL: URL? { nil }
     open var validTypes: [String]? { nil }

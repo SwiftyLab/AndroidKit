@@ -14,7 +14,7 @@ import Symbols
 import DeveloperToolsSupport
 
 /// A month calendar (the grid in CalendarGrid.swift) with iOS 16's selection behaviors and decorations.
-@MainActor open class UICalendarView: UIView {
+@preconcurrency @MainActor open class UICalendarView: UIView {
     let _grid = _CalendarGridView()
     private var _calendar: Calendar = .current
     private var _locale: Locale = .current
@@ -212,7 +212,7 @@ import DeveloperToolsSupport
 
 extension UICalendarView {
     /// What a day shows below its number: a dot, an image, or a view the app makes.
-    @MainActor open class Decoration: NSObject {
+    @preconcurrency @MainActor open class Decoration: NSObject {
         enum _Kind {
             case dot(UIColor?, UICalendarView.DecorationSize)
             case image(UIImage?, UIColor?, UICalendarView.DecorationSize)
@@ -229,13 +229,13 @@ extension UICalendarView {
             return decoration
         }
 
-        @MainActor public static func `default`(color: UIColor? = nil, size: UICalendarView.DecorationSize = .medium) -> UICalendarView.Decoration {
+        @preconcurrency @MainActor public static func `default`(color: UIColor? = nil, size: UICalendarView.DecorationSize = .medium) -> UICalendarView.Decoration {
             let decoration = UICalendarView.Decoration()
             decoration._kind = .dot(color, size)
             return decoration
         }
 
-        @MainActor public static func image(_ image: UIImage?, color: UIColor? = nil, size: UICalendarView.DecorationSize = .medium) -> UICalendarView.Decoration {
+        @preconcurrency @MainActor public static func image(_ image: UIImage?, color: UIColor? = nil, size: UICalendarView.DecorationSize = .medium) -> UICalendarView.Decoration {
             let decoration = UICalendarView.Decoration()
             decoration._kind = .image(image, color, size)
             return decoration
@@ -251,7 +251,7 @@ extension UICalendarView {
 
 // MARK: - Selection behaviors
 
-@MainActor open class UICalendarSelection: NSObject {
+@preconcurrency @MainActor open class UICalendarSelection: NSObject {
     weak var _calendarView: UICalendarView?
 
     public override init() { super.init() }
@@ -265,7 +265,7 @@ extension UICalendarView {
     func _tapped(_ day: _Day, in view: UICalendarView) {}
 }
 
-@MainActor open class UICalendarSelectionSingleDate: UICalendarSelection {
+@preconcurrency @MainActor open class UICalendarSelectionSingleDate: UICalendarSelection {
     private weak var _delegate: (any UICalendarSelectionSingleDateDelegate)?
     private var _selectedDate: DateComponents?
 
@@ -317,7 +317,7 @@ extension UICalendarView {
     // MARK: @generated stubs end
 }
 
-@MainActor open class UICalendarSelectionMultiDate: UICalendarSelection {
+@preconcurrency @MainActor open class UICalendarSelectionMultiDate: UICalendarSelection {
     private weak var _delegate: (any UICalendarSelectionMultiDateDelegate)?
     private var _selectedDates: [DateComponents] = []
 
@@ -368,7 +368,7 @@ extension UICalendarView {
     // MARK: @generated stubs end
 }
 
-@MainActor open class UICalendarSelectionWeekOfYear: UICalendarSelection {
+@preconcurrency @MainActor open class UICalendarSelectionWeekOfYear: UICalendarSelection {
     private weak var _delegate: (any UICalendarSelectionWeekOfYearDelegate)?
     private var _selectedWeek: DateComponents?
 

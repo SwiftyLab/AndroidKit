@@ -1016,6 +1016,13 @@ extension CALayer {
         node.cornerRadius = Float(s.cornerRadius)
         node.maskedCorners = UInt8(truncatingIfNeeded: maskedCorners.rawValue)
         if let radii = _cornerRadii { node.cornerRadii = radii; node.cornerRadius = radii.max() }
+        if _usesSuperlayerCorners, let parent = superlayer {
+            // `parentTime` is the superlayer's own time, so its corner radius animates in step.
+            node.cornerRadius = Float(parent._presentedValues(at: parentTime).cornerRadius)
+            node.maskedCorners = UInt8(truncatingIfNeeded: parent.maskedCorners.rawValue)
+            node.cornerRadii = parent._cornerRadii
+            if let radii = parent._cornerRadii { node.cornerRadius = radii.max() }
+        }
         node.borderWidth = Float(s.borderWidth)
         node.borderColor = s.borderColor?._premultiplied ?? .black
         node.masksToBounds = masksToBounds
@@ -1029,7 +1036,8 @@ extension CALayer {
             node.shadow = RenderNode.Shadow(color: color._premultiplied.scaled(s.shadowOpacity), radius: Float(s.shadowRadius),
                                             offset: SIMD2(Float(offset.width), Float(offset.height)),
                                             rect: SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height)),
-                                            cornerRadius: s.shadowPath == nil ? node.cornerRadius : Float(_shadowPathRadius(s.shadowPath!)))
+                                            cornerRadius: s.shadowPath == nil ? node.cornerRadius : Float(_shadowPathRadius(s.shadowPath!)),
+                                            excludesShape: _shadowExcludesShape)
         }
 
         if let dynamic = _dynamicContents(at: time, bounds: bounds) {
@@ -1062,16 +1070,25 @@ extension CALayer {
         }
         node.children = children
 
-        if let mask, let maskNode = mask._renderNode(at: time) {
-            // Masks are drawn as clips: the mask layer's frame (and corner radius) bounds what shows.
+        if let mask, !_drawsMaskItself, let maskNode = mask._renderNode(at: time) {
+            // Masks are drawn as clips: the mask layer's frame (and corner radius) bounds what shows. A shape layer
+            // masks with its path, which (as on iOS) counts outside the shape layer's own bounds: its bounding box,
+            // with the corners of a rounded rect or an ellipse.
             node.masksToBounds = true
             let m = maskNode.transform
-            let r = m.bounds(of: maskNode.bounds)
-            if m.isAxisAligned, r.x > node.bounds.x || r.y > node.bounds.y || r.z < node.bounds.x + node.bounds.z || r.w < node.bounds.y + node.bounds.w {
-                // A mask smaller than the layer: draw the content in a clipping child the size of the mask.
+            var shape = maskNode.bounds, shapeRadius = maskNode.cornerRadius
+            if let shapeLayer = mask as? CAShapeLayer, let path = shapeLayer.path, !path.isEmpty, shapeLayer.fillColor != nil {
+                let box = path.boundingBox
+                shape = SIMD4(Float(box.minX), Float(box.minY), Float(box.width), Float(box.height))
+                shapeRadius = Float(_cornerRadius(of: path))
+            }
+            let r = m.bounds(of: shape)
+            if m.isAxisAligned, r.x != node.bounds.x || r.y != node.bounds.y || r.z != node.bounds.x + node.bounds.z || r.w != node.bounds.y + node.bounds.w {
+                // A mask that isn't the layer's bounds: draw the content in a clipping child the size of the mask. A
+                // larger mask shows sublayers outside the bounds, as a layer that doesn't mask to its bounds does.
                 var clipper = RenderNode()
                 clipper.bounds = SIMD4(r.x, r.y, r.z - r.x, r.w - r.y)
-                clipper.cornerRadius = maskNode.cornerRadius * m.approximateScale
+                clipper.cornerRadius = shapeRadius * m.approximateScale
                 clipper.masksToBounds = true
                 clipper.transform = Matrix4.translation(0, 0)
                 // The layer's own background and contents go inside the clip too.
@@ -1084,10 +1101,10 @@ extension CALayer {
                 clipper.children = [holder] + node.children
                 node.contents = nil
                 node.backgroundColor = nil
-                node.masksToBounds = false
+                node.masksToBounds = masksToBounds
                 node.children = [clipper]
-            } else if maskNode.cornerRadius > 0 {
-                node.cornerRadius = max(node.cornerRadius, maskNode.cornerRadius)
+            } else if shapeRadius > 0 {
+                node.cornerRadius = max(node.cornerRadius, shapeRadius)
             }
         }
 
@@ -1106,6 +1123,24 @@ extension CALayer {
             if let m = sublayerMatrix { child.transform = child.transform.concat(m) }
             children.append(child)
         }
+    }
+
+    /// The corner radius of a rounded rect, capsule, circle or ellipse path: the smallest span of its corner curves
+    /// (0 for a path without curves that turn a corner).
+    private func _cornerRadius(of path: CGPath) -> CGFloat {
+        var current = CGPoint.zero, start = CGPoint.zero, radius = CGFloat.infinity
+        for element in path.elements {
+            switch element {
+            case .moveToPoint(let p): current = p; start = p
+            case .addLineToPoint(let p): current = p
+            case .addQuadCurveToPoint(_, let p), .addCurveToPoint(_, _, let p):
+                let span = min(abs(p.x - current.x), abs(p.y - current.y))
+                if span > 0.001 { radius = min(radius, span) }
+                current = p
+            case .closeSubpath: current = start
+            }
+        }
+        return radius.isFinite ? radius : 0
     }
 
     private func _shadowPathRadius(_ path: CGPath) -> CGFloat {

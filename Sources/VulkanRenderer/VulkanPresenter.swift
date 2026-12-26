@@ -20,7 +20,7 @@ public final class VulkanPresenter {
     private static let framesInFlight = 2
     /// Frames a texture may go undrawn before it's released.
     private static let textureLifetime = 4
-    private static let instanceFloats = 44
+    private static let instanceFloats = 48
 
     private let window: OpaquePointer
     private var instance: VkInstance?
@@ -406,10 +406,10 @@ public final class VulkanPresenter {
             stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT
             stages[1].module = fragmentModule
 
-            // One binding, advanced per instance: the DrawItem as 11 vec4s (see quad.vert).
+            // One binding, advanced per instance: the DrawItem as 12 vec4s (see quad.vert).
             var binding = VkVertexInputBindingDescription(binding: 0, stride: UInt32(Self.instanceFloats * 4),
                                                           inputRate: VK_VERTEX_INPUT_RATE_INSTANCE)
-            let attributes = (0..<11).map {
+            let attributes = (0..<12).map {
                 VkVertexInputAttributeDescription(location: UInt32($0), binding: 0, format: VK_FORMAT_R32G32B32A32_SFLOAT,
                                                   offset: UInt32($0 * 16))
             }
@@ -788,9 +788,12 @@ public final class VulkanPresenter {
             store(item.radii, p + 20)
             store(SIMD4(c.r, c.g, c.b, c.a), p + 24)
             store(clip.rect, p + 28)
-            store(SIMD4(item.borderWidth, sigma, clip.radius, item.transform.approximateScale), p + 32)
+            // A shadow's knockout: a flag, and the offset back to the shape that casts it.
+            let knockout = kind == 2 ? item.knockout : nil
+            store(SIMD4(item.borderWidth, sigma, knockout == nil ? 0 : 1, item.transform.approximateScale), p + 32)
             store(uv, p + 36)
-            store(SIMD4(kind, nearest, 0, 0), p + 40)
+            store(SIMD4(kind, nearest, knockout?.x ?? 0, knockout?.y ?? 0), p + 40)
+            store(clip.radii, p + 44)
             draws[draws.count - 1].count += 1
             count += 1
         }

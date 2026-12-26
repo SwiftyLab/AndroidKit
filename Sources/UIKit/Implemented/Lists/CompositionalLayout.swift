@@ -20,7 +20,7 @@ import DeveloperToolsSupport
 /// dimensions start at their estimate; the collection view measures the items as they come on screen and
 /// lays out again. A section with `orthogonalScrollingBehavior` lays its groups out across the scrolling
 /// axis, in a scroll view of its own the collection view keeps for it.
-@MainActor open class UICollectionViewCompositionalLayout: UICollectionViewLayout {
+@preconcurrency @MainActor open class UICollectionViewCompositionalLayout: UICollectionViewLayout {
     private var _sectionProvider: UICollectionViewCompositionalLayoutSectionProvider
     private var _configuration: UICollectionViewCompositionalLayoutConfiguration
 
@@ -56,7 +56,7 @@ import DeveloperToolsSupport
     }
 
     /// A layout whose every section is a list (`NSCollectionLayoutSection.list(using:layoutEnvironment:)`).
-    @MainActor public static func list(using configuration: UICollectionLayoutListConfiguration) -> UICollectionViewCompositionalLayout {
+    @preconcurrency @MainActor public static func list(using configuration: UICollectionLayoutListConfiguration) -> UICollectionViewCompositionalLayout {
         UICollectionViewCompositionalLayout(sectionProvider: { index, environment in
             NSCollectionLayoutSection._list(using: configuration, layoutEnvironment: environment)
         })

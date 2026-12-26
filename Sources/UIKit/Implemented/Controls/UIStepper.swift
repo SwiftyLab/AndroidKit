@@ -21,7 +21,7 @@ import DeveloperToolsSupport
 ///
 /// The theme has its measurements and colors (`UITheme.Controls.Stepper`). Material has no stepper, so `.material` makes
 /// one of its connected button group: two tonal buttons, with a state layer while pressed, as segmented controls have.
-@MainActor open class UIStepper: UIControl {
+@preconcurrency @MainActor open class UIStepper: UIControl {
     /// The pause before a held half starts repeating, and the repeat intervals as it speeds up.
     static let _autorepeatDelay: TimeInterval = 0.5
     static let _autorepeatInterval: TimeInterval = 0.1

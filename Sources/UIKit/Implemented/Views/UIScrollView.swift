@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// and release hands off to frame-driven physics (iOS's exponential deceleration, rubber-banding past
 /// the edges and a spring back), run from a `CADisplayLink` with the frames' real durations, so the
 /// motion doesn't depend on the frame rate.
-@MainActor open class UIScrollView: UIView, UIFocusItemScrollableContainer {
+@preconcurrency @MainActor open class UIScrollView: UIView, UIFocusItemScrollableContainer {
 
     // MARK: Init
 
@@ -57,6 +57,7 @@ import DeveloperToolsSupport
             // The content guide's size follows a content size the app sets.
             if _alStorage?.scrollContentGuide?._solvedFrame.map({ $0.size != contentSize }) == true { _alSetNeedsSolve() }
             _ContainerHooks.scrollViewDidChange(self)
+            KeyValueObservers.didChange(self, key: "contentSize", from: oldValue, to: contentSize)
         }
     }
 
@@ -75,7 +76,12 @@ import DeveloperToolsSupport
         set {
             let old = super.bounds
             super.bounds = newValue
-            if old.origin != newValue.origin { _didScroll() } else if old.size != newValue.size { _layoutIndicators(); _ScrollEdgeEffects.update(self) }
+            if old.origin != newValue.origin {
+                _didScroll()
+                KeyValueObservers.didChange(self, key: "contentOffset", from: old.origin, to: super.bounds.origin)
+            } else if old.size != newValue.size {
+                _layoutIndicators(); _ScrollEdgeEffects.update(self)
+            }
         }
     }
 

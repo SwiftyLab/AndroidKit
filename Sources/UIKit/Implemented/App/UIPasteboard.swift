@@ -314,6 +314,26 @@ open class UIPasteboard: NSObject {
         setItemProviders(objects.map { NSItemProvider(object: $0) }, localOnly: localOnly, expirationDate: expirationDate)
     }
 
+    /// Swift values that bridge to objects that can be written (`String`, `URL`...), as their objects.
+    open func setObjects<T: _ObjectiveCBridgeable>(_ objects: [T]) where T._ObjectiveCType: NSItemProviderWriting {
+        setObjects(objects.map { $0._bridgeToObjectiveC() as any NSItemProviderWriting })
+    }
+
+    open func setObjects<T: _ObjectiveCBridgeable>(_ objects: [T], localOnly: Bool, expirationDate: Date?) where T._ObjectiveCType: NSItemProviderWriting {
+        setObjects(objects.map { $0._bridgeToObjectiveC() as any NSItemProviderWriting }, localOnly: localOnly, expirationDate: expirationDate)
+    }
+
+    /// As `setItemProviders(_:localOnly:expirationDate:)`. `concealed` isn't passed on: the system clipboard
+    /// gets the text without Android's sensitive-content flag.
+    open func setItemProviders(_ itemProviders: [NSItemProvider], localOnly: Bool, expirationDate: Date?, concealed: Bool) {
+        setItemProviders(itemProviders, localOnly: localOnly, expirationDate: expirationDate)
+    }
+
+    /// As `setObjects(_:localOnly:expirationDate:)`; `concealed` isn't passed on, as with item providers.
+    open func setObjects(_ objects: [any NSItemProviderWriting], localOnly: Bool, expirationDate: Date?, concealed: Bool) {
+        setObjects(objects, localOnly: localOnly, expirationDate: expirationDate)
+    }
+
     private static func _item(_ dictionary: [String: Any]) -> PasteboardItem? {
         if let url = dictionary[_urlType] as? URL { return .url(url.absoluteString) }
         if let url = dictionary[_urlType] as? String { return .url(url) }

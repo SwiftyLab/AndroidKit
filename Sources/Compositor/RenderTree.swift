@@ -42,13 +42,18 @@ public struct RenderNode: Sendable {
         /// The shadow's shape in the layer's coordinates: `shadowPath`'s bounds, or the bounds.
         public var rect: SIMD4<Float>
         public var cornerRadius: Float
+        /// Drawn only outside the shape itself (`rect` before the offset), so a translucent layer doesn't show
+        /// its own shadow through it.
+        public var excludesShape: Bool
 
-        public init(color: Color, radius: Float, offset: SIMD2<Float>, rect: SIMD4<Float>, cornerRadius: Float) {
+        public init(color: Color, radius: Float, offset: SIMD2<Float>, rect: SIMD4<Float>, cornerRadius: Float,
+                    excludesShape: Bool = false) {
             self.color = color
             self.radius = radius
             self.offset = offset
             self.rect = rect
             self.cornerRadius = cornerRadius
+            self.excludesShape = excludesShape
         }
     }
 

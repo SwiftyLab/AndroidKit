@@ -31,6 +31,8 @@ import DeveloperToolsSupport
     var torque: CGFloat = 0
     /// Set by a snap: the body follows the snap and nothing else moves it this step.
     var snapped = false
+    /// Set by a velocity field: the velocity the body takes this step, whatever the forces.
+    var velocityOverride: CGPoint?
 
     // Properties from item behaviors (the last one to set a property wins, as on iOS).
     var elasticity: CGFloat = 0
@@ -117,7 +119,7 @@ fileprivate extension CGPoint {
 
 /// Runs dynamic behaviors on items in `referenceView`'s coordinates, stepping while anything moves and
 /// pausing (telling its delegate) once everything comes to rest.
-@MainActor open class UIDynamicAnimator: NSObject {
+@preconcurrency @MainActor open class UIDynamicAnimator: NSObject {
     private weak var _referenceView: UIView?
     private var _behaviors: [UIDynamicBehavior] = []
     private var _bodies: [ObjectIdentifier: _DynamicBody] = [:]
@@ -239,15 +241,22 @@ fileprivate extension CGPoint {
     }
 
     private func _frame(_ now: CFTimeInterval) {
+        // As on iOS, the first frame after the animator starts runs a single 1/120 s substep (measured: a body
+        // at rest under a constant acceleration a reports a velocity of a/120 after it, then a/120 + a/60
+        // after each further frame).
+        let first = _lastTime == nil
         let dt = _lastTime.map { min(max(now - $0, 0), 0.05) } ?? 1.0 / 60
         _lastTime = now
-        _step(dt)
+        _step(dt, substeps: first ? 1 : nil)
     }
 
-    /// Advances the simulation by `dt` seconds, in substeps of at most 1/120 s.
-    public func _step(_ dt: TimeInterval) {
-        let steps = max(1, Int((dt * 120).rounded(.up)))
-        for _ in 0..<steps { _substep(CGFloat(dt) / CGFloat(steps)) }
+    /// Advances the simulation by `dt` seconds, in substeps of 1/120 s as on iOS (or `substeps` of them).
+    public func _step(_ dt: TimeInterval) { _step(dt, substeps: nil) }
+
+    func _step(_ dt: TimeInterval, substeps: Int?) {
+        let steps = substeps ?? max(1, Int((dt * 120).rounded(.up)))
+        let h = substeps != nil ? 1.0 / 120 : dt / Double(steps)
+        for _ in 0..<steps { _substep(CGFloat(h)) }
         _elapsed += dt
         // Write the results back to the items.
         var moving = false
@@ -267,14 +276,15 @@ fileprivate extension CGPoint {
         let behaviors = _allBehaviors
         // Item properties first, so forces and collisions see them.
         for b in behaviors { (b as? UIDynamicItemBehavior)?._applyProperties(self) }
-        for body in _bodies.values { body.force = .zero; body.torque = 0; body.snapped = false }
+        for body in _bodies.values { body.force = .zero; body.torque = 0; body.snapped = false; body.velocityOverride = nil }
         for b in behaviors { b._applyForces(self, dt) }
-        // Integrate velocities.
+        // Integrate velocities, then damp them as iOS does: v = (v + a·dt) / (1 + resistance·dt).
         for body in _bodies.values where !body.isAnchored && !body.snapped {
             body.velocity = body.velocity + body.force * (dt / body.mass)
             body.angularVelocity += body.torque * dt / max(body.inertia, 0.0001)
-            if body.resistance > 0 { body.velocity = body.velocity * max(0, 1 - body.resistance * dt) }
-            if body.angularResistance > 0 { body.angularVelocity *= max(0, 1 - body.angularResistance * dt) }
+            if body.resistance > 0 { body.velocity = body.velocity * (1 / (1 + body.resistance * dt)) }
+            if body.angularResistance > 0 { body.angularVelocity /= 1 + body.angularResistance * dt }
+            if let v = body.velocityOverride { body.velocity = v }
             if !body.allowsRotation { body.angularVelocity = 0 }
         }
         // Constraints (attachments) and contacts, a few iterations.
@@ -307,7 +317,7 @@ fileprivate extension CGPoint {
 // MARK: - Behaviors
 
 /// The base behavior: groups child behaviors and runs `action` every step.
-@MainActor open class UIDynamicBehavior: NSObject {
+@preconcurrency @MainActor open class UIDynamicBehavior: NSObject {
     private var _children: [UIDynamicBehavior] = []
     private weak var _animator: UIDynamicAnimator?
     weak var _parent: UIDynamicBehavior?
@@ -358,7 +368,7 @@ fileprivate extension CGPoint {
 }
 
 /// Pulls its items in a direction; magnitude 1 is 1000 points/s².
-@MainActor open class UIGravityBehavior: UIDynamicBehavior {
+@preconcurrency @MainActor open class UIGravityBehavior: UIDynamicBehavior {
     private var _list: [any UIDynamicItem] = []
     open var gravityDirection = CGVector(dx: 0, dy: 1) { didSet { _changed() } }
 
@@ -398,7 +408,7 @@ fileprivate extension CGPoint {
 }
 
 /// Pushes its items with a continuous force or a one-off impulse.
-@MainActor open class UIPushBehavior: UIDynamicBehavior {
+@preconcurrency @MainActor open class UIPushBehavior: UIDynamicBehavior {
     private var _list: [any UIDynamicItem] = []
     private var _mode: UIPushBehavior.Mode = .continuous
     private var _offsets: [ObjectIdentifier: UIOffset] = [:]
@@ -456,7 +466,7 @@ fileprivate extension CGPoint {
 }
 
 /// Moves an item to a point with a damped spring and turns it upright.
-@MainActor open class UISnapBehavior: UIDynamicBehavior {
+@preconcurrency @MainActor open class UISnapBehavior: UIDynamicBehavior {
     private var _item: (any UIDynamicItem)?
     open var snapPoint: CGPoint = .zero { didSet { _changed() } }
     /// 0…1: how quickly oscillation dies out (0.5 by default).
@@ -488,7 +498,7 @@ fileprivate extension CGPoint {
 }
 
 /// Sets physical properties of its items, and gives them velocity.
-@MainActor open class UIDynamicItemBehavior: UIDynamicBehavior {
+@preconcurrency @MainActor open class UIDynamicItemBehavior: UIDynamicBehavior {
     private var _list: [any UIDynamicItem] = []
     open var elasticity: CGFloat = 0 { didSet { _set.insert("elasticity") } }
     open var friction: CGFloat = 0 { didSet { _set.insert("friction") } }
@@ -551,7 +561,7 @@ fileprivate extension CGPoint {
 // MARK: - Collisions
 
 /// Keeps its items from overlapping each other and its boundaries, and reports contacts to its delegate.
-@MainActor open class UICollisionBehavior: UIDynamicBehavior {
+@preconcurrency @MainActor open class UICollisionBehavior: UIDynamicBehavior {
     private var _list: [any UIDynamicItem] = []
     private struct Boundary {
         let identifier: (any NSCopying)?
@@ -860,7 +870,7 @@ fileprivate extension CGPoint {
 
 /// Connects an item to an anchor point or to another item: rigidly, as a spring (`frequency` > 0), within a
 /// range (limit), pinned at a point, fixed, or sliding along an axis.
-@MainActor open class UIAttachmentBehavior: UIDynamicBehavior {
+@preconcurrency @MainActor open class UIAttachmentBehavior: UIDynamicBehavior {
     enum Kind { case distance, limit, pin, fixed, sliding(CGVector) }
     private var _item1: (any UIDynamicItem)?
     private var _item2: (any UIDynamicItem)?
@@ -1063,7 +1073,7 @@ fileprivate extension CGPoint {
 
 /// A region of space for field behaviors: a circle, a rectangle (both centered on the origin), everything,
 /// or set operations on regions.
-@MainActor open class UIRegion: NSObject {
+@preconcurrency @MainActor open class UIRegion: NSObject {
     private indirect enum Shape {
         case infinite
         case radius(CGFloat)
@@ -1106,7 +1116,7 @@ fileprivate extension CGPoint {
 
 /// A force field acting on its items inside its region: gravity (linear or radial), springs, drag,
 /// velocity, vortex, noise and turbulence, electric and magnetic (on `charge`), or a custom block.
-@MainActor open class UIFieldBehavior: UIDynamicBehavior {
+@preconcurrency @MainActor open class UIFieldBehavior: UIDynamicBehavior {
     enum Kind { case linearGravity, radialGravity, spring, drag, velocity, vortex, noise, turbulence, electric, magnetic, custom }
     private var _kind: Kind = .linearGravity
     private var _list: [any UIDynamicItem] = []
@@ -1114,8 +1124,11 @@ fileprivate extension CGPoint {
     open var position: CGPoint = .zero
     open var region = UIRegion.infinite
     open var strength: CGFloat = 1
+    /// How the field weakens with distance d from its position: by (d / 100)^-falloff. iOS's defaults: -1 for a spring
+    /// (stronger with distance), 2 for radial gravity, 1 for electric and magnetic fields, 0 for the others.
     open var falloff: CGFloat = 0
-    open var minimumRadius: CGFloat = 0
+    /// Distances below this count as this (iOS's default: 2⁻¹⁵ × 100 points).
+    open var minimumRadius: CGFloat = 0.0030517578125
     open var direction = CGVector(dx: 0, dy: 0)
     open var smoothness: CGFloat = 0
     open var animationSpeed: CGFloat = 0
@@ -1125,6 +1138,12 @@ fileprivate extension CGPoint {
     private static func make(_ kind: Kind) -> UIFieldBehavior {
         let f = UIFieldBehavior()
         f._kind = kind
+        switch kind {
+        case .spring: f.falloff = -1
+        case .radialGravity: f.falloff = 2
+        case .electric, .magnetic: f.falloff = 1
+        default: break
+        }
         return f
     }
     @discardableResult open class func dragField() -> Self { unsafeDowncast(make(.drag), to: self) }
@@ -1179,6 +1198,17 @@ fileprivate extension CGPoint {
         return CGFloat(sin(x * 1.7 + z) * cos(y * 1.3 - z * 0.7) + 0.5 * sin(x * 3.1 - y * 2.3 + z * 1.9)) / 1.5
     }
 
+    // The laws below were measured on iOS (UIKit Dynamics in the simulator), with forces in mass·points/s² where an
+    // item's mass is density × area / 10000, and fall = (max(d, minimumRadius) / 100)^-falloff:
+    // - linear gravity: an acceleration of 100 × strength × fall along `direction`, whatever the mass;
+    // - radial gravity: an acceleration of 100 × strength × fall toward the position, whatever the mass;
+    // - spring: a force of 100 × strength × fall toward the position (with its default falloff of -1, strength × d);
+    // - drag: a force of -strength × fall × velocity;
+    // - velocity: the item takes 100 × `direction` as its velocity (strength and falloff aside);
+    // - vortex: an acceleration of 100 × strength × fall / mass² around the position, clockwise on screen;
+    // - electric: a force of 100 × charge × strength × fall away from the position;
+    // - magnetic: a force of charge × strength × fall × (velocity.y, -velocity.x);
+    // - a custom block's vector is a force of 100 times it.
     override func _applyForces(_ animator: UIDynamicAnimator, _ dt: CGFloat) {
         let time = animator.elapsedTime
         for item in _list {
@@ -1186,31 +1216,31 @@ fileprivate extension CGPoint {
             let p = item.center
             let local = p - position
             guard region.contains(local) else { continue }
-            let dist = max(_length(local), minimumRadius, 1)
-            let fall = falloff > 0 ? pow(dist / 100, -falloff) : 1
+            let length = _length(local)
+            let toward = length > 0 ? local * (-1 / length) : .zero
+            let fall = pow(max(length, minimumRadius, 1e-9) / 100, -falloff)
             var f = CGPoint.zero
             switch _kind {
             case .linearGravity:
-                f = CGPoint(x: direction.dx, y: direction.dy) * (1000 * b.mass * strength * fall)
+                f = CGPoint(x: direction.dx, y: direction.dy) * (100 * strength * fall * b.mass)
             case .radialGravity:
-                f = local._normalized * (-1000 * b.mass * strength * fall)
+                f = toward * (100 * strength * fall * b.mass)
             case .spring:
-                f = local * (-b.mass * strength * 10)
+                f = toward * (100 * strength * fall)
             case .drag:
-                f = b.velocity * (-b.mass * strength)
+                f = b.velocity * (-strength * fall)
             case .velocity:
-                let target = CGPoint(x: direction.dx, y: direction.dy)
-                f = (target - b.velocity) * (b.mass * strength * 5)
+                b.velocityOverride = CGPoint(x: direction.dx, y: direction.dy) * 100
             case .vortex:
-                f = CGPoint(x: -local.y, y: local.x)._normalized * (b.mass * strength * 1000 * fall)
+                f = CGPoint(x: toward.y, y: -toward.x) * (100 * strength * fall / max(b.mass, 0.0001))
             case .noise:
                 f = CGPoint(x: _noise(p, time, 0), y: _noise(p, time, 17)) * (b.mass * strength * 1000)
             case .turbulence:
                 f = CGPoint(x: _noise(p, time, 3), y: _noise(p, time, 29)) * (_length(b.velocity) * b.mass * strength)
             case .electric:
-                f = local._normalized * (b.charge * strength * 1000 * fall)
+                f = toward * (-100 * b.charge * strength * fall)
             case .magnetic:
-                f = CGPoint(x: -b.velocity.y, y: b.velocity.x) * (b.charge * strength * fall)
+                f = CGPoint(x: b.velocity.y, y: -b.velocity.x) * (b.charge * strength * fall)
             case .custom:
                 if let block = _block {
                     let v = block(self, p, CGVector(dx: b.velocity.x, dy: b.velocity.y), b.mass, b.charge, time)
@@ -1228,7 +1258,7 @@ fileprivate extension CGPoint {
 // MARK: - Item groups
 
 /// Several items moving as one rigid body: its center and transform move all of them.
-@MainActor open class UIDynamicItemGroup: NSObject, UIDynamicItem {
+@preconcurrency @MainActor open class UIDynamicItemGroup: NSObject, UIDynamicItem {
     private var _list: [any UIDynamicItem] = []
     private var _transform = CGAffineTransform.identity
 

@@ -13,7 +13,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor open class UIResponder: NSObject, UIActivityItemsConfigurationProviding, UIResponderStandardEditActions, UIPasteConfigurationSupporting, UIUserActivityRestoring {
+@preconcurrency @MainActor open class UIResponder: NSObject, UIActivityItemsConfigurationProviding, UIResponderStandardEditActions, UIPasteConfigurationSupporting, UIUserActivityRestoring {
     public override init() { super.init() }
 
     /// Required, as on iOS (UIResponder adopts NSCoding there). Android has no archives to decode; UIKit
@@ -23,6 +23,12 @@ import DeveloperToolsSupport
     /// The next responder: a view's view controller or superview, a controller's view's superview,
     /// the window's scene or application. Subclasses override it, as on iOS.
     open var next: UIResponder? { nil }
+
+    /// Hears of changes to key paths this responder observes with `addObserver(_:forKeyPath:options:context:)`
+    /// (see `KeyValueObserving`). Override it, as on iOS, where it's NSObject's. Does nothing by default.
+    nonisolated open func observeValue(
+        forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?
+    ) {}
 
     // MARK: First responder
 
@@ -208,7 +214,10 @@ import DeveloperToolsSupport
         get { (_ax("expandedStatusBlock") as (@MainActor @Sendable () -> UIAccessibility.ExpandedStatus)?)?() ?? _ax("expandedStatus") ?? .unsupported }
         set { _axSet("expandedStatus", newValue) }
     }
-    open var accessibilityExpandedStatusBlock: (@MainActor @Sendable () -> UIAccessibility.ExpandedStatus)? { get { _ax("expandedStatusBlock") } set { _axSet("expandedStatusBlock", newValue) } }
+    // `@preconcurrency` on the member too, not only from the class: otherwise, in a build that isn't whole-module,
+    // subclasses in this module's other files refer to it by a symbol that keeps the closure's `@MainActor @Sendable`,
+    // which the definition's symbol drops. (Subclasses in other modules aren't affected.)
+    @preconcurrency open var accessibilityExpandedStatusBlock: (@MainActor @Sendable () -> UIAccessibility.ExpandedStatus)? { get { _ax("expandedStatusBlock") } set { _axSet("expandedStatusBlock", newValue) } }
     open var accessibilityDirectTouchOptions: UIAccessibility.DirectTouchOptions { get { _ax("directTouchOptions") ?? [] } set { _axSet("directTouchOptions", newValue) } }
     open var accessibilityUserInputLabels: [String]! { get { _ax("userInputLabels") ?? [] } set { _axSet("userInputLabels", newValue) } }
     open var accessibilityUserInputLabelsBlock: AXStringArrayReturnBlock? { get { _ax("userInputLabelsBlock") } set { _axSet("userInputLabelsBlock", newValue) } }
@@ -277,8 +286,13 @@ import DeveloperToolsSupport
 
     var _responderExtras: _ResponderExtras?
 
-    /// Called on objects loaded from a nib; nibs don't load on Android (see UINib), so only subclasses call it.
+    /// Called on objects a document compiled by Tools/IBCodegen made, once all of them are connected (see UINib).
     open func awakeFromNib() {}
+    /// Called on a view a compiled document made, once its properties and subviews are set and before its
+    /// superview gets it: what it returns takes its place in the document (its superview, constraints and
+    /// outlets). iOS declares this on NSObject, for every decoded object; here it's on responders, and only
+    /// views are asked. `coder` is the one the view was initialized with.
+    open func awakeAfter(using coder: NSCoder) -> Any? { self }
     open func prepareForInterfaceBuilder() {}
     /// Stored; what the share sheet and drag offer for the responder.
     open var activityItemsConfiguration: (any UIActivityItemsConfigurationReading)? {

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIItemProviderPresentationSizeProviding: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIItemProviderPresentationSizeProviding: NSObjectProtocol {
     var preferredPresentationSizeForItemProvider: CGSize { get }
 }
 

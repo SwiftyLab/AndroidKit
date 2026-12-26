@@ -9,9 +9,10 @@ layout(location = 4) in vec4 inRect;    // x, y, width, height in local points
 layout(location = 5) in vec4 inRadii;   // top-left, top-right, bottom-right, bottom-left
 layout(location = 6) in vec4 inColor;   // premultiplied
 layout(location = 7) in vec4 inClip;    // minX, minY, maxX, maxY in device pixels
-layout(location = 8) in vec4 inParams;  // border width, shadow sigma, clip radius, device pixels per point
+layout(location = 8) in vec4 inParams;  // border width, shadow sigma, shadow knockout (1 or 0), device pixels per point
 layout(location = 9) in vec4 inUV;      // u0, v0, u1, v1
-layout(location = 10) in vec4 inKind;   // kind (0 color, 1 texture, 2 shadow, 3 backdrop), nearest sampling
+layout(location = 10) in vec4 inKind;   // kind (0 color, 1 texture, 2 shadow, 3 backdrop), nearest sampling, knockout offset
+layout(location = 11) in vec4 inClipRadii; // the clip's corner radii in device pixels: TL, TR, BR, BL
 
 // The draw list's size in pixels, and the cosine and sine of the swapchain's pre-rotation (clockwise).
 layout(push_constant) uniform Push { vec2 viewport; vec2 rotation; } push;
@@ -25,6 +26,7 @@ layout(location = 5) flat out vec4 vParams;
 layout(location = 6) flat out vec4 vUV;
 layout(location = 7) flat out vec4 vKind;
 layout(location = 8) noperspective out vec2 vDevice; // the draw list's device pixels, for the clip
+layout(location = 9) flat out vec4 vClipRadii;
 
 void main() {
     // The area to cover: a shadow's rect grown by 3 sigma, anything else by a device pixel for antialiasing.
@@ -49,4 +51,5 @@ void main() {
     vParams = inParams;
     vUV = inUV;
     vKind = inKind;
+    vClipRadii = inClipRadii;
 }

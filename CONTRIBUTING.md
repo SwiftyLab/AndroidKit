@@ -25,19 +25,62 @@ The package builds for Linux and Android only, in a Docker container. Follow
 | Linux tests | `make test` (`FILTER=<suite or test>` picks some) |
 | Android build | `make build-android` |
 | Example app on an emulator or device | `make run` |
+| Bundle packer tests | `make test-tools` |
+| JNI lookups match the Java, if you change `Android/java` or a JNI call (needs a JDK and the Android SDK) | `make check-jni` |
+| The other frameworks on an emulator or device, if you change one that goes through Java | `make run EXAMPLE=FrameworksDemo`, then `adb logcat -s FrameworksDemo` |
+| Gradle packaging, if you change it, `Android/gradle` or `Bundle.main` | `make apk PACKAGING=gradle` (after `make gradle-builder`), then `make run PACKAGING=gradle` |
 | Stub generator tests (macOS) | `swift test --package-path Tools/UIKitStubGen` |
+| Interface Builder codegen tests (macOS or Linux; they also check that `make ib-fixtures` is up to date) | `swift test --package-path Tools/IBCodegen` |
+| Links, paths, file names, `make` targets and products the README and this file mention, if you change either | `Scripts/check-docs.py` (on the Mac, with python3) |
+| Objective-C migration tool tests (macOS or Linux), if you change it, `OutletStripper` or the ObjectiveC macros | `swift test --package-path Tools/ObjCMigrate` |
 
-GitHub Actions runs all of these except the example app on a device for pull requests targeting `main`. If a
-change affects what's drawn, input or anything that goes through Java, try it in HelloUIKit too.
+For pull requests targeting `main`, GitHub Actions runs the Linux tests, the Android build (with HelloUIKit's), and
+the stub generator and Interface Builder codegen tests. Run the others yourself when your change touches what they
+cover. If a change affects what's drawn, input or anything that goes through Java, try it in HelloUIKit too.
 
 ### Conventions
 
-- Hand-written types live in `Sources/UIKit/Implemented`. Never edit `Sources/UIKit/Generated`: implement the member
-  and run `make stubs` (macOS with Xcode), which leaves it out of the generated code.
+- Hand-written types live in `Sources/UIKit/Implemented`. Never edit a `Generated` folder (`Sources/UIKit/Generated`,
+  or `Sources/<Module>/Generated` of any other framework): implement the member and run `make stubs` (macOS with
+  Xcode; `make stubs MODULES=<Module>` for one framework), which leaves it out of the generated code. To mark API
+  Android can't support at all, list it in `Tools/UIKitStubGen/Unavailable/<Module>.tsv` (see its
+  [README](Tools/UIKitStubGen/Unavailable/README.md)) instead of editing the stub. When you write a placeholder module's type by hand, mark it `handWritten` in the stub generator's
+  [Config.swift](Tools/UIKitStubGen/Sources/UIKitStubGen/Config.swift), so that `make stubs` stops writing it.
 - Put new UIKit test suites inside `extension SharedStateTests`, as UIKit has one app, window and keyboard per
-  process (see [SharedStateTests.swift](Tests/UIKitTests/SharedStateTests.swift)).
+  process (see [SharedStateTests.swift](Tests/UIKitTests/SharedStateTests.swift)). SwiftUI suites go inside
+  `extension SwiftUISharedStateTests`. All test targets run in one process: a suite in another target that drives
+  UIKit (makes windows, views or view controllers, or changes the platform) takes `_SharedStateLock` around each
+  test with a `.sharedState` trait, as those two parents and MapKitTests do.
 - Don't copy Apple's code, documentation or artwork, including SF Symbols.
-- When behavior differs from iOS, say so in the README.
+- When behavior differs from iOS, say so in the README: for UIKit in [Limits](README.md#limits), for the other
+  frameworks in their module's limits under [Other frameworks](README.md#other-frameworks).
+- Frameworks other than UIKit are modules of their own, each with its own product. Those that don't need UIKit
+  (`OSLog`, `CryptoKit`, `Combine`, `ObjectiveC`, `CommonCrypto`, `zlib`, `Security`, `CoreLocation`,
+  `UserNotifications`, `Contacts`, `EventKit`, `CoreImage`, `CoreMedia`, the system frameworks) don't depend on it;
+  those whose types are views or view controllers (`SwiftUI`, `MapKit`, `WebKit`, `AVFoundation`, `Photos`, …) do.
+  Their tests go in a test target of their own, or a shared one for small modules (`SystemAppsTests` for the values
+  of the frameworks over Android's other apps, `SystemFrameworksTests` for the system frameworks), except where the
+  suites need UIKit's one app per process: those go in `UIKitTests` (WebKit and SafariServices, AVFoundation, AVKit,
+  Photos and PhotosUI, UserNotificationsUI, and the system apps' controllers).
+- A framework module re-exports what its iOS counterpart does (Foundation, with FoundationNetworking and
+  UIKitFoundationShims, and UIKit for the frameworks whose iOS module brings it; check the SDK's Swift interfaces and
+  module maps), and gets a file in `Tests/ReexportTests` that imports only it (see
+  [Imports and re-exports](README.md#imports-and-re-exports)).
+- AndroidKit itself depends on no Android library from Maven: what it needs from Java goes in `Android/java` and
+  is called through JNI. Apps add their own libraries with `DEPENDENCIES` (see
+  [Packaging with Gradle](README.md#packaging-with-gradle)). Don't put a library in an example app unless it shows
+  something the packaging needs.
+- A module named like one of Apple's (`os`, `CryptoKit`, …) is seen by every dependency's `#if canImport(...)`,
+  since SwiftPM builds all modules into one folder. Before adding one, search the dependencies' checkouts
+  (`.build/*/checkouts`) for `canImport(<Name>)` and see what they then use: `os` has `os_unfair_lock` because
+  swift-java picks it that way.
+- Anything BundlePacker lists in `AndroidKit/Bundle.index` must reach the APK: Gradle's default excludes and the
+  Android Gradle plugin's asset filter are turned off for all but hidden files in `Android/gradle`, and
+  `package-gradle.sh` fails if a listed file is missing. Keep BundlePacker's own filters in step with them.
+- [ObjCMigrate](Tools/ObjCMigrate) writes what the ObjectiveC macros read (`@SelectorTarget(preconcurrency:)`,
+  `@SelectorName(sameAs:)`, `@objc(name:)` kept inside `#if`) and the outlets as `OutletStripper` does, and widens a
+  nested target's `private` to `fileprivate` because the macro's extension is at file scope. Change them together,
+  and keep its tests' before-and-after snippets small and made up: never paste an app's code into them.
 
 ## License
 

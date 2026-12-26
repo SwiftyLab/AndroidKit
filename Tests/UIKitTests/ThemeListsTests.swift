@@ -38,7 +38,7 @@ extension SharedStateTests {
         UIApplication._shared = app
         UITheme.current = theme
         defer {
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             app._windows = windows
             UIApplication._shared = savedShared
         }
@@ -186,7 +186,7 @@ extension SharedStateTests {
 
             second.imageView?.tintColor = .red
             second.setNeedsLayout()
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             window.layoutIfNeeded()
             let cells = try (0..<2).map { try cell(table, $0) }
             #expect(cells[0].frame.height == 44 && cells[1].frame.minY == cells[0].frame.maxY)
@@ -203,7 +203,7 @@ extension SharedStateTests {
                 var label = try #require(table.headerView(forSection: 0)?.textLabel)
                 #expect(label.text == "Title" && label.font.pointSize == 14 && label.font.fontDescriptor.object(forKey: .traits) != nil)
                 #expect(resolved(label.textColor) == expected)
-                UITheme.current = .iOS
+                UITheme.current = .iOSCompatible
                 window.layoutIfNeeded()
                 label = try #require(table.headerView(forSection: 0)?.textLabel)
                 #expect(label.text == (style == .plain ? "Title" : "TITLE") && label.font.pointSize == (style == .plain ? 15 : 13))
@@ -339,7 +339,7 @@ extension SharedStateTests {
             #expect(resolved(all[1]._backgroundConfigurationView?.backgroundColor) == color(\.secondaryContainer))
             all[1].isSelected = false
 
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             window.layoutIfNeeded()
             all = cells(view)
             #expect(all.allSatisfy { $0.frame.height == 44 } && all[1].frame.minY == all[0].frame.maxY)

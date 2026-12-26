@@ -25,7 +25,7 @@ import UIKitPlatform
 
 /// The base of the feedback generators. As an interaction it can be attached to a view; `prepare()` has
 /// nothing to warm up on Android.
-@MainActor open class UIFeedbackGenerator: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIFeedbackGenerator: NSObject, UIInteraction {
     private weak var _view: UIView?
 
     public override init() { super.init() }
@@ -45,7 +45,7 @@ import UIKitPlatform
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIImpactFeedbackGenerator: UIFeedbackGenerator {
+@preconcurrency @MainActor open class UIImpactFeedbackGenerator: UIFeedbackGenerator {
     private var style: UIImpactFeedbackGenerator.FeedbackStyle = .medium
 
     public override init() { super.init() }
@@ -72,7 +72,7 @@ import UIKitPlatform
     // MARK: @generated stubs end
 }
 
-@MainActor open class UISelectionFeedbackGenerator: UIFeedbackGenerator {
+@preconcurrency @MainActor open class UISelectionFeedbackGenerator: UIFeedbackGenerator {
     open func selectionChanged() { _Haptics.perform(.selection) }
     open func selectionChanged(at location: CGPoint) { selectionChanged() }
 
@@ -80,7 +80,7 @@ import UIKitPlatform
     // MARK: @generated stubs end
 }
 
-@MainActor open class UINotificationFeedbackGenerator: UIFeedbackGenerator {
+@preconcurrency @MainActor open class UINotificationFeedbackGenerator: UIFeedbackGenerator {
     open func notificationOccurred(_ notificationType: UINotificationFeedbackGenerator.FeedbackType) {
         _Haptics.perform(.notification(type: notificationType.rawValue))
     }
@@ -94,7 +94,7 @@ import UIKitPlatform
 }
 
 /// Drawing feedback: a snap to a guide plays a selection tick, a finished stroke a light impact.
-@MainActor open class UICanvasFeedbackGenerator: UIFeedbackGenerator {
+@preconcurrency @MainActor open class UICanvasFeedbackGenerator: UIFeedbackGenerator {
     open func alignmentOccurred(at location: CGPoint) { _Haptics.perform(.selection) }
     open func pathCompleted(at location: CGPoint) { _Haptics.perform(.impact(style: 0, intensity: 1)) }
 

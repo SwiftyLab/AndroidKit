@@ -151,8 +151,23 @@ extension UITheme.Controls {
         public var grabber: UITheme.StyleColor
         public var grabberSize: CGSize
         public var grabberTop: CGFloat
-        /// Whether a full-height sheet makes the screen behind it a smaller card.
+        /// Whether a full-height sheet makes the screen behind it a smaller card. A sheet under another sheet recedes
+        /// either way.
         public var shrinksPresenter: Bool
+        /// Sheets below full height float inside the screen's edges, as on iOS 26. Without, they reach the edges.
+        public var floating: FloatingSheet? = nil
+    }
+
+    /// iOS 26's sheets: below full height, a sheet is inset from the screen's sides and bottom, rounded at all four corners,
+    /// and drawn scaled down: its content is laid out as at the screen's edges (the full width, the detent's height plus
+    /// the bottom safe area, which it keeps), then scaled to fit inside the margins.
+    public struct FloatingSheet: Sendable, Hashable, Codable {
+        /// From the screen's sides and bottom.
+        public var margin: CGFloat
+        /// The `.medium()` detent's share of the full height.
+        public var mediumFraction: CGFloat
+        /// Between the top safe area and a full-height sheet.
+        public var largeTopSpacing: CGFloat
     }
 
     /// Popovers, which keep the background the app gives them or their content.
@@ -259,6 +274,7 @@ extension UITheme.Controls.ActionList: _CodableThemePart {}
 extension UITheme.Controls.Menu: _CodableThemePart {}
 extension UITheme.Controls.EditMenu: _CodableThemePart {}
 extension UITheme.Controls.Sheet: _CodableThemePart {}
+extension UITheme.Controls.FloatingSheet: _CodableThemePart {}
 extension UITheme.Controls.Popover: _CodableThemePart {}
 extension UITheme.Controls.Picker: _CodableThemePart {}
 extension UITheme.Controls.Calendar: _CodableThemePart {}
@@ -334,15 +350,19 @@ extension UITheme.Controls {
         showsArrow: true
     )
 
+    // Measured on iOS 26: a full-height sheet's top is the safe area's, with corners of 38; a medium one is 8 points
+    // inside the screen's edges, and its detent is 0.56 of the full height. The screen behind a full-height sheet stays
+    // full size under the scrim (only a sheet under another sheet recedes).
     static let iOSSheet = Sheet(
-        corner: .radius(10),
+        corner: .radius(38),
         cardCorner: .radius(10),
         background: nil,
         shadow: .init(opacity: 0.15, offset: 1, radius: 12),
         grabber: fixed((60, 60, 67, 0.3), (255, 255, 255, 0.3)),
         grabberSize: CGSize(width: 36, height: 5),
         grabberTop: 5,
-        shrinksPresenter: true
+        shrinksPresenter: false,
+        floating: FloatingSheet(margin: 8, mediumFraction: 0.56, largeTopSpacing: 0)
     )
 
     static let iOSPopover = Popover(corner: .radius(13), background: .init(\.tertiarySystemBackground), shadow: .init(opacity: 0.15, offset: 4, radius: 24),

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextPasteConfigurationSupporting: UIPasteConfigurationSupporting {
+@preconcurrency @MainActor public protocol UITextPasteConfigurationSupporting: UIPasteConfigurationSupporting {
     var pasteDelegate: (any UITextPasteDelegate)? { get set }
 }
 

@@ -131,7 +131,7 @@ extension CGContext {
 
 extension UIView {
     /// iOS 26's corner configuration: fixed, concentric or capsule corners, resolved at each layout.
-    @MainActor public var cornerConfiguration: UICornerConfiguration {
+    @preconcurrency @MainActor public var cornerConfiguration: UICornerConfiguration {
         get { _viewExtras?.cornerConfiguration ?? .corners(radius: .fixed(Double(layer.cornerRadius))) }
         set {
             _extras.cornerConfiguration = newValue
@@ -452,7 +452,7 @@ extension UIView {
     /// Insets from the view's bounds to the region. A bar region spans the safe area along its edge, from the
     /// view's edge (bars run under the system bars) to `extent` past the safe area's edge, or the whole safe
     /// area without an extent.
-    @MainActor public func edgeInsets(for region: UIView.LayoutRegion) -> UIEdgeInsets {
+    @preconcurrency @MainActor public func edgeInsets(for region: UIView.LayoutRegion) -> UIEdgeInsets {
         switch region._kind {
         case .safeArea: return safeAreaInsets
         case .margins: return layoutMargins
@@ -482,7 +482,7 @@ extension UIView {
         }
     }
 
-    @MainActor public func directionalEdgeInsets(for region: UIView.LayoutRegion) -> NSDirectionalEdgeInsets {
+    @preconcurrency @MainActor public func directionalEdgeInsets(for region: UIView.LayoutRegion) -> NSDirectionalEdgeInsets {
         let i = edgeInsets(for: region)
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
         return NSDirectionalEdgeInsets(top: i.top, leading: rtl ? i.right : i.left, bottom: i.bottom, trailing: rtl ? i.left : i.right)
@@ -490,7 +490,7 @@ extension UIView {
 
     /// A guide for the region: the safe area, margins or readable content guide, or one kept at the region's
     /// insets as the view lays out.
-    @MainActor public func layoutGuide(for region: UIView.LayoutRegion) -> UILayoutGuide {
+    @preconcurrency @MainActor public func layoutGuide(for region: UIView.LayoutRegion) -> UILayoutGuide {
         switch region._kind {
         case .safeArea: return safeAreaLayoutGuide
         case .margins: return layoutMarginsGuide
@@ -521,7 +521,7 @@ extension UIView {
 
     /// Hinges and other parts of the screen content should avoid. Android reports none to native code (a
     /// foldable's hinge is only in Jetpack WindowManager), so there are none, as on a device without them.
-    @MainActor public func reservedRegions(kind: UIView.ReservedRegion.Kind, options: UIView.ReservedRegion.QueryOptions = []) -> [UIView.ReservedRegion] {
+    @preconcurrency @MainActor public func reservedRegions(kind: UIView.ReservedRegion.Kind, options: UIView.ReservedRegion.QueryOptions = []) -> [UIView.ReservedRegion] {
         []
     }
 
@@ -567,7 +567,7 @@ extension UIView.ReservedRegion {
 
 /// A layout guide that turns sets of constraints on and off as it nears or leaves its owning view's edges
 /// (`UIKeyboardLayoutGuide` is one). The sets update after each layout of the owning view.
-@MainActor open class UITrackingLayoutGuide: UILayoutGuide {
+@preconcurrency @MainActor open class UITrackingLayoutGuide: UILayoutGuide {
     private var _near: [UInt: [NSLayoutConstraint]] = [:]
     private var _away: [UInt: [NSLayoutConstraint]] = [:]
 
@@ -682,7 +682,7 @@ extension UIView {
             self._invalidation = _invalidation
         }
 
-        @MainActor public static subscript<EnclosingSelf: UIView>(
+        @preconcurrency @MainActor public static subscript<EnclosingSelf: UIView>(
             _enclosingInstance instance: EnclosingSelf,
             wrapped wrappedKeyPath: ReferenceWritableKeyPath<EnclosingSelf, Value>,
             storage storageKeyPath: ReferenceWritableKeyPath<EnclosingSelf, Invalidating<Value, InvalidationType>>

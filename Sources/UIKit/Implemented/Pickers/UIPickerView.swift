@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// selection band. Each wheel lays its rows out on a cylinder: rows shrink vertically and fade with their
 /// angle from the centre, as iOS draws them. A drag decelerates as any scroll view does and the target is
 /// moved to the nearest row, so the wheel always comes to rest on one.
-@MainActor open class UIPickerView: UIView {
+@preconcurrency @MainActor open class UIPickerView: UIView {
     /// iOS's default size, which `sizeThatFits` and the intrinsic size give.
     static let _defaultSize = CGSize(width: 320, height: 216)
     /// The default row height (iOS 14 and later).

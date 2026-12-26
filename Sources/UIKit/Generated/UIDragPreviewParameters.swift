@@ -16,6 +16,6 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor open class UIDragPreviewParameters: UIPreviewParameters {
+@preconcurrency @MainActor open class UIDragPreviewParameters: UIPreviewParameters {
 }
 

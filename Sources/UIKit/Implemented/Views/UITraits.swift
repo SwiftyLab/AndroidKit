@@ -406,7 +406,7 @@ extension UIView {
         return state.resolve(base, style: overrideUserInterfaceStyle)
     }
 
-    @MainActor public var traitOverrides: UITraitOverrides {
+    @preconcurrency @MainActor public var traitOverrides: UITraitOverrides {
         get { _traitState?.overrides ?? UITraitOverrides() }
         set {
             _madeTraitState.overrides = newValue
@@ -415,22 +415,22 @@ extension UIView {
         }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges(_ traits: [UITrait], action: Selector) -> any UITraitChangeRegistration {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges(_ traits: [UITrait], action: Selector) -> any UITraitChangeRegistration {
         _madeTraitState.register(traits) { [weak self] previous in _performTraitAction(self, action, previous) }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges<TraitEnvironment>(_ traits: [UITrait], handler: @escaping UIView.TraitChangeHandler<TraitEnvironment>) -> any UITraitChangeRegistration where TraitEnvironment : UITraitEnvironment {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges<TraitEnvironment>(_ traits: [UITrait], handler: @escaping UIView.TraitChangeHandler<TraitEnvironment>) -> any UITraitChangeRegistration where TraitEnvironment : UITraitEnvironment {
         _madeTraitState.register(traits) { [weak self] previous in
             if let environment = self as? TraitEnvironment { handler(environment, previous) }
         }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges(_ traits: [UITrait], target: Any, action: Selector) -> any UITraitChangeRegistration {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges(_ traits: [UITrait], target: Any, action: Selector) -> any UITraitChangeRegistration {
         let target = target as AnyObject
         return _madeTraitState.register(traits) { [weak target] previous in _performTraitAction(target, action, previous) }
     }
 
-    @MainActor public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
+    @preconcurrency @MainActor public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
         _traitState?.unregister(registration)
     }
 
@@ -487,7 +487,7 @@ extension UIViewController {
         return state.resolve(base, style: overrideUserInterfaceStyle)
     }
 
-    @MainActor public var traitOverrides: UITraitOverrides {
+    @preconcurrency @MainActor public var traitOverrides: UITraitOverrides {
         get { _traitState?.overrides ?? UITraitOverrides() }
         set {
             _madeTraitState.overrides = newValue
@@ -496,22 +496,22 @@ extension UIViewController {
         }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges(_ traits: [UITrait], action: Selector) -> any UITraitChangeRegistration {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges(_ traits: [UITrait], action: Selector) -> any UITraitChangeRegistration {
         _madeTraitState.register(traits) { [weak self] previous in _performTraitAction(self, action, previous) }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges<TraitEnvironment>(_ traits: [UITrait], handler: @escaping UIViewController.TraitChangeHandler<TraitEnvironment>) -> any UITraitChangeRegistration where TraitEnvironment : UITraitEnvironment {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges<TraitEnvironment>(_ traits: [UITrait], handler: @escaping UIViewController.TraitChangeHandler<TraitEnvironment>) -> any UITraitChangeRegistration where TraitEnvironment : UITraitEnvironment {
         _madeTraitState.register(traits) { [weak self] previous in
             if let environment = self as? TraitEnvironment { handler(environment, previous) }
         }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges(_ traits: [UITrait], target: Any, action: Selector) -> any UITraitChangeRegistration {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges(_ traits: [UITrait], target: Any, action: Selector) -> any UITraitChangeRegistration {
         let target = target as AnyObject
         return _madeTraitState.register(traits) { [weak target] previous in _performTraitAction(target, action, previous) }
     }
 
-    @MainActor public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
+    @preconcurrency @MainActor public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
         _traitState?.unregister(registration)
     }
 

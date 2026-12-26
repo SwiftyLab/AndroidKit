@@ -298,12 +298,12 @@ extension UITheme {
     /// Undoes `register(_:)`, for tests.
     static func _forget(_ name: String) { registered.withLock { $0[name.lowercased()] = nil } }
 
-    /// The theme with this name, in any case: one the app registered, `iOS`, `Material`, or a preset of the
+    /// The theme with this name, in any case: one the app registered, `iOS`, `iOS Compatible`, `Material`, or a preset of the
     /// `UIKitThemes` module if the app links it.
     public static func named(_ name: String) -> UITheme? {
         let key = name.lowercased()
         if let theme = registered.value[key] { return theme }
-        return [iOS, material].first { $0.name.lowercased() == key } ?? _preset(named: name)
+        return [iOS, iOSCompatible, material].first { $0.name.lowercased() == key } ?? _preset(named: name)
     }
 
     /// The function that a module of presets, `UIKitThemes`, exports as `androidkit_theme_named`. UIKit finds it with

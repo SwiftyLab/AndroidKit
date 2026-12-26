@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextDocumentProxy: UIKeyInput {
+@preconcurrency @MainActor public protocol UITextDocumentProxy: UIKeyInput {
     func adjustTextPosition(byCharacterOffset offset: Int)
     var documentContextAfterInput: String? { get }
     var documentContextBeforeInput: String? { get }

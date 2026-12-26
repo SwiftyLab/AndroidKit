@@ -17,7 +17,7 @@ extension UIGestureRecognizer.State {
     public static var recognized: UIGestureRecognizer.State { .ended }
 }
 
-@MainActor open class UIGestureRecognizer: NSObject {
+@preconcurrency @MainActor open class UIGestureRecognizer: NSObject {
     private var targets: [(target: AnyObject?, action: Selector)] = []
     private var handlers: [(UIGestureRecognizer) -> Void] = []
 
@@ -58,6 +58,14 @@ extension UIGestureRecognizer.State {
     open var delaysTouchesEnded = true
     open var name: String?
 
+    // The informal accessibility protocol, which iOS gives every NSObject: a recognizer isn't a UIResponder here,
+    // so it gets the properties apps set on it. As on iOS, nothing reads them: a recognizer's view is what the
+    // screen reader reads.
+    open var isAccessibilityElement = false
+    open var accessibilityLabel: String?
+    open var accessibilityHint: String?
+    open var accessibilityValue: String?
+
     /// Touches this recognizer is tracking.
     var _touches: [UITouch] = []
     open var numberOfTouches: Int { _touches.count }
@@ -71,6 +79,8 @@ extension UIGestureRecognizer.State {
     }
 
     var _hasRecognized: Bool { [.began, .changed, .ended].contains(_state) }
+    /// Following a touch: touches it's tracking, or recognized and going.
+    package var _isTracking: Bool { !_touches.isEmpty || _state == .began || _state == .changed }
 
     private func _transition(to newValue: UIGestureRecognizer.State) {
         var next = newValue
@@ -287,6 +297,9 @@ extension UIGestureRecognizer.State {
         touch._gestureRecognizers.removeAll { $0 === self }
     }
 
+    /// Android delivers key presses to responders, not recognizers: there's nothing to stop tracking.
+    open func ignore(_ button: UIPress, for event: UIPressesEvent) {}
+
     open func reset() {}
 
     func _deliver(_ touches: [UITouch], event: UIEvent) {
@@ -345,7 +358,7 @@ extension UIGestureRecognizer.State {
 
 // MARK: - Tap
 
-@MainActor open class UITapGestureRecognizer: UIGestureRecognizer {
+@preconcurrency @MainActor open class UITapGestureRecognizer: UIGestureRecognizer {
     open var numberOfTapsRequired = 1
     open var numberOfTouchesRequired = 1
     /// Mouse buttons a pointer's click must use; taps from fingers and pens ignore it.
@@ -416,7 +429,7 @@ extension UIGestureRecognizer.State {
 
 // MARK: - Pan
 
-@MainActor open class UIPanGestureRecognizer: UIGestureRecognizer {
+@preconcurrency @MainActor open class UIPanGestureRecognizer: UIGestureRecognizer {
     open var minimumNumberOfTouches = 1
     open var maximumNumberOfTouches = Int.max
     /// Scroll-wheel and trackpad scrolls Android doesn't send as touches; stored only.
@@ -429,8 +442,9 @@ extension UIGestureRecognizer.State {
     private var current = CGPoint.zero
     /// Recent translations in window coordinates, for `velocity(in:)`.
     private var samples: [(time: TimeInterval, point: CGPoint)] = []
-    /// How far the touches must move before the pan begins, in points.
-    var _hysteresis: CGFloat { 10 }
+    /// How far the touches must move before the pan begins, in points: 10, or what a SwiftUI drag gesture asks for.
+    var _hysteresis: CGFloat { _minimumDistance ?? 10 }
+    package var _minimumDistance: CGFloat?
     /// Whether a pan that has moved past the hysteresis may begin (a screen edge pan checks its direction).
     func _canBegin(translation: CGPoint) -> Bool { true }
     /// How much history `velocity(in:)` looks at.
@@ -560,7 +574,7 @@ extension UIGestureRecognizer.State {
 /// Press and hold: begins once `numberOfTouchesRequired` fingers have stayed within `allowableMovement`
 /// for `minimumPressDuration` (after `numberOfTapsRequired` quick taps, for a tap-and-hold), then reports
 /// `.changed` as they move and `.ended` when they lift, as on iOS.
-@MainActor open class UILongPressGestureRecognizer: UIGestureRecognizer {
+@preconcurrency @MainActor open class UILongPressGestureRecognizer: UIGestureRecognizer {
     open var minimumPressDuration: TimeInterval = 0.5
     open var allowableMovement: CGFloat = 10
     open var numberOfTapsRequired = 0

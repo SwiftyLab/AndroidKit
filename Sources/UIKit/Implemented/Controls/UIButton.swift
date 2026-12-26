@@ -19,7 +19,7 @@ import DeveloperToolsSupport
 /// The theme has the configurations' sizes, corners and colors, the system types' title font and glyphs, and
 /// whether a press dims the content or shows a state layer (`UITheme.Controls.Button`). Custom buttons without a
 /// configuration look the same in every theme.
-@MainActor open class UIButton: UIControl, UISpringLoadedInteractionSupporting, UIAccessibilityContentSizeCategoryImageAdjusting {
+@preconcurrency @MainActor open class UIButton: UIControl, UISpringLoadedInteractionSupporting, UIAccessibilityContentSizeCategoryImageAdjusting {
     private var _type: UIButton.ButtonType = .custom
     private var _titles: [UInt: String] = [:]
     private var _attributedTitles: [UInt: NSAttributedString] = [:]
@@ -49,7 +49,10 @@ import DeveloperToolsSupport
     private var _symbolConfigurations = _PerState<UIImage.SymbolConfiguration>()
 
     public override init(frame: CGRect) { super.init(frame: frame) }
-    public required init?(coder: NSCoder) { super.init(coder: coder) }
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        if let type = coder._interfaceBuilderValue("buttonType", as: UIButton.ButtonType.self) { _type = type == .roundedRect ? .system : type }
+    }
 
     public convenience init(type buttonType: UIButton.ButtonType) {
         self.init(frame: .zero)
@@ -88,7 +91,7 @@ import DeveloperToolsSupport
 
     // MARK: Configuration
 
-    @MainActor public convenience init(configuration: UIButton.Configuration, primaryAction: UIAction? = nil) {
+    @preconcurrency @MainActor public convenience init(configuration: UIButton.Configuration, primaryAction: UIAction? = nil) {
         self.init(type: .system)
         self.configuration = configuration
         if let primaryAction {
@@ -99,7 +102,7 @@ import DeveloperToolsSupport
     }
 
     /// The button's configuration; setting one makes the button draw it, nil goes back to the classic look.
-    @MainActor public var configuration: UIButton.Configuration? {
+    @preconcurrency @MainActor public var configuration: UIButton.Configuration? {
         get { _configuration }
         set {
             let wasConfigured = _configuration != nil
@@ -175,7 +178,7 @@ import DeveloperToolsSupport
     open var preferredMenuElementOrder: UIContextMenuConfiguration.ElementOrder = .automatic
     /// Stored; Android has no pointer effects (see `UIPointerInteraction`).
     open var isPointerInteractionEnabled = false
-    @MainActor public var pointerStyleProvider: UIButton.PointerStyleProvider?
+    @preconcurrency @MainActor public var pointerStyleProvider: UIButton.PointerStyleProvider?
     open var isSpringLoaded = false
     open var adjustsImageSizeForAccessibilityContentSizeCategory = false
     open var isHeld: Bool { false }
@@ -246,6 +249,9 @@ import DeveloperToolsSupport
     }
 
     private func _changed() {
+        // As on iOS, the subviews show the new title or image at once: code that measures
+        // `titleLabel?.intrinsicContentSize` right after `setTitle` gets the new title's size.
+        _updateContent()
         invalidateIntrinsicContentSize()
         setNeedsLayout()
     }
@@ -304,6 +310,12 @@ import DeveloperToolsSupport
     }
     open func backgroundImage(for state: UIControl.State) -> UIImage? { _value(_backgroundImages, for: state) }
 
+    /// The color a template image is drawn in. As on iOS, the button's tint, whatever the title color (measured on an
+    /// iOS 27 simulator); a disabled system button's disabled color. Bar buttons color their images as their titles.
+    func _imageTintColor(for state: UIControl.State) -> UIColor {
+        _isSystem && state.contains(.disabled) ? _defaultTitleColor(for: state) ?? tintColor : tintColor
+    }
+
     func _defaultTitleColor(for state: UIControl.State) -> UIColor? {
         if _isSystem {
             if state.contains(.disabled) {
@@ -342,6 +354,9 @@ import DeveloperToolsSupport
         _setThemeTitleFont(of: label)
         label.lineBreakMode = .byTruncatingMiddle
         label.textAlignment = .center
+        // As on iOS, a button's title casts its title shadow color straight under itself, not a point above as a
+        // plain label's does.
+        label._withoutAppearanceTracking { label.shadowOffset = .zero }
         _titleLabel = label
         return label
     }
@@ -379,7 +394,7 @@ import DeveloperToolsSupport
             if view.image !== shown, !(view.image.map { $0.cgImage === shown.cgImage && $0.renderingMode == shown.renderingMode } ?? false) {
                 view.image = shown
             }
-            let tint = titleColor(for: state) ?? tintColor
+            let tint = _imageTintColor(for: state)
             if !(view.tintColor?.isEqual(tint) ?? false) { view.tintColor = tint }
             if view.superview !== self { addSubview(view) }
         } else {
@@ -512,8 +527,9 @@ import DeveloperToolsSupport
     /// The image and title side by side (image first), aligned in the content rect.
     private func _contentFrames(_ content: CGRect) -> (image: CGRect, title: CGRect) {
         var image = _imageSize, title = _titleSize
-        let total = image.width + title.width
-        if total > content.width { title.width = max(0, content.width - image.width) }
+        // As on iOS, the title keeps its fitted height and is narrowed only to the width its insets leave.
+        let insets = titleEdgeInsets
+        title.width = min(title.width, max(0, content.width - image.width - insets.left - insets.right))
         if contentVerticalAlignment == .fill { image.height = max(image.height, content.height); title.height = content.height }
         let width = image.width + title.width
         var x: CGFloat
@@ -522,7 +538,7 @@ import DeveloperToolsSupport
         case .right, .trailing: x = content.maxX - width
         case .fill:
             x = content.minX
-            title.width = max(0, content.width - image.width)
+            title.width = max(0, content.width - image.width - insets.left - insets.right)
         default: x = content.minX + (content.width - width) / 2
         }
         func y(_ h: CGFloat) -> CGFloat {
@@ -534,8 +550,20 @@ import DeveloperToolsSupport
         }
         let imageRect = CGRect(x: x, y: y(image.height), width: image.width, height: image.height)
         x += image.width
-        let titleRect = CGRect(x: x, y: y(title.height), width: title.width, height: title.height)
-        return (imageRect.inset(by: imageEdgeInsets), titleRect.inset(by: titleEdgeInsets))
+        var titleRect = CGRect(x: x, y: y(title.height), width: title.width, height: title.height)
+        // The title sits in the rect its insets leave: at its leading or trailing edge, or centered in it.
+        switch effectiveContentHorizontalAlignment {
+        case .left, .leading, .fill: titleRect.origin.x += insets.left
+        case .right, .trailing: titleRect.origin.x -= insets.right
+        default: titleRect.origin.x += (insets.left - insets.right) / 2
+        }
+        switch contentVerticalAlignment {
+        case .top: titleRect.origin.y += insets.top
+        case .bottom: titleRect.origin.y -= insets.bottom
+        case .fill: titleRect = titleRect.inset(by: UIEdgeInsets(top: insets.top, left: 0, bottom: insets.bottom, right: 0))
+        default: titleRect.origin.y += (insets.top - insets.bottom) / 2
+        }
+        return (imageRect.inset(by: imageEdgeInsets), titleRect)
     }
 
     open func imageRect(forContentRect contentRect: CGRect) -> CGRect { _contentFrames(contentRect).image }
@@ -578,8 +606,9 @@ import DeveloperToolsSupport
 
     // MARK: Accessibility
 
-    /// The title, then a configuration's subtitle; a system type's glyph (close, info, add) reads as iOS
-    /// names it when the button has no title.
+    /// The title, then a configuration's subtitle. A button with no title reads its catalog image's name, its
+    /// underscores read as spaces, as iOS does ("icon_close_24" reads "icon close 24"); a system type's glyph (close,
+    /// info, add) reads as iOS names it.
     open override var accessibilityLabel: String? {
         get {
             if let explicit: String = _ax("label") { return explicit }
@@ -590,6 +619,9 @@ import DeveloperToolsSupport
             }
             if !parts.isEmpty { return parts.joined(separator: ", ") }
             if let label = super.accessibilityLabel { return label }
+            if let name = (currentImage ?? _configuration?.image)?._name, !name.isEmpty {
+                return name.replacingOccurrences(of: "_", with: " ")
+            }
             guard _configuration == nil, _typeGlyphImage != nil else { return nil }
             switch _type {
             case .close: return "Close"

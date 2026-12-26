@@ -179,7 +179,7 @@ open class NSDiffableDataSourceSectionSnapshotReference: NSObject, NSCopying {
 
 /// A table data source driven by reference snapshots: a `UITableViewDiffableDataSource` of hashables
 /// underneath.
-@MainActor open class UITableViewDiffableDataSourceReference: NSObject, UITableViewDataSource {
+@preconcurrency @MainActor open class UITableViewDiffableDataSourceReference: NSObject, UITableViewDataSource {
     let _source: UITableViewDiffableDataSource<_DiffableID, _DiffableID>
 
     public init(tableView: UITableView, cellProvider: @escaping UITableViewDiffableDataSourceReferenceCellProvider) {
@@ -230,7 +230,7 @@ open class NSDiffableDataSourceSectionSnapshotReference: NSObject, NSCopying {
 
 /// A collection view data source driven by reference snapshots: a `UICollectionViewDiffableDataSource` of
 /// hashables underneath.
-@MainActor open class UICollectionViewDiffableDataSourceReference: NSObject, UICollectionViewDataSource {
+@preconcurrency @MainActor open class UICollectionViewDiffableDataSourceReference: NSObject, UICollectionViewDataSource {
     let _source: UICollectionViewDiffableDataSource<_DiffableID, _DiffableID>
 
     public init(collectionView: UICollectionView, cellProvider: @escaping UICollectionViewDiffableDataSourceReferenceCellProvider) {

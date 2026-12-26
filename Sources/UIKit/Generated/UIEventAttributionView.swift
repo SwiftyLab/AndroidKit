@@ -16,6 +16,6 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor open class UIEventAttributionView: UIView {
+@preconcurrency @MainActor open class UIEventAttributionView: UIView {
 }
 

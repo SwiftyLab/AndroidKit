@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UISpringLoadedInteractionContext: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UISpringLoadedInteractionContext: NSObjectProtocol {
     func location(in view: UIView?) -> CGPoint
     var state: UISpringLoadedInteractionEffectState { get }
     var targetItem: Any? { get set }

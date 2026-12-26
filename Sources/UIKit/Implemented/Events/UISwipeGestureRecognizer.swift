@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 /// A quick flick in one of `direction`'s directions with `numberOfTouchesRequired` fingers. It's discrete:
 /// it recognizes (`.ended`) as soon as the fingers have moved far and fast enough along the direction, and
 /// fails if they stray sideways, go the other way or take too long, as on iOS.
-@MainActor open class UISwipeGestureRecognizer: UIGestureRecognizer {
+@preconcurrency @MainActor open class UISwipeGestureRecognizer: UIGestureRecognizer {
     open var direction: UISwipeGestureRecognizer.Direction = .right
     open var numberOfTouchesRequired = 1
 

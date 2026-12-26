@@ -21,7 +21,7 @@ import DeveloperToolsSupport
 /// delegate agrees; touches on `passthroughViews` go to them instead. In themes without arrows
 /// (`UITheme.Controls.Popover.showsArrow`) the bubble is beside its source in the same places, and `arrowDirection` still
 /// says where.
-@MainActor open class UIPopoverPresentationController: UIPresentationController {
+@preconcurrency @MainActor open class UIPopoverPresentationController: UIPresentationController {
     override var _isElevated: Bool { true }
 
     open var sourceView: UIView? { didSet { _setNeedsLayout() } }
@@ -419,7 +419,7 @@ final class _PopoverArrowView: UIView {
 extension UIPopoverPresentationControllerSourceItem {
     /// The item's frame in `referenceView`'s coordinates: a view's bounds, a layout guide's frame, or the
     /// view a bar shows for a bar button item. Nil when it isn't in `referenceView`'s window.
-    @MainActor public func frame(in referenceView: UIView) -> CGRect? {
+    @preconcurrency @MainActor public func frame(in referenceView: UIView) -> CGRect? {
         switch self {
         case let view as UIView: return view.frame(in: referenceView)
         case let item as UIBarButtonItem: return item.frame(in: referenceView)

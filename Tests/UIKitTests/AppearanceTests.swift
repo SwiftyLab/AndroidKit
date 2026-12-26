@@ -79,6 +79,14 @@ import UIKitPlatform
     }
 }
 
+/// A label class with an appearance method of its own, which works from each label's current font.
+@MainActor private final class BrandLabel: UILabel {
+    func useLargerFont(_ ignored: String?) {
+        if replaysAppearanceMethod({ $0.useLargerFont(ignored) }) { return }
+        font = font.withSize(font.pointSize + 1)
+    }
+}
+
 extension SharedStateTests {
 @MainActor @Suite(.serialized) struct AppearanceTests {
     private func makeWindow(_ style: UIUserInterfaceStyle = .light) -> UIWindow {
@@ -112,6 +120,31 @@ extension SharedStateTests {
         // A subclass gets it too; other classes don't.
         #expect(added(SubPanel(), to: window).backgroundColor == .red)
         #expect(added(Outer(), to: window).backgroundColor == nil)
+    }
+
+    /// An app's own appearance method runs on each view its proxy styles, with that view's values, as iOS's proxy
+    /// replays it; the proxy itself doesn't take a value for every view from running it once.
+    @Test func anAppsAppearanceMethodRunsOnEachView() {
+        defer { _Appearance._reset() }
+        BrandLabel.appearance().useLargerFont(nil)
+        let small = BrandLabel(), large = BrandLabel()
+        small.font = .systemFont(ofSize: 10)
+        large.font = .systemFont(ofSize: 20)
+        let window = makeWindow()
+        window.addSubview(small)
+        window.addSubview(large)
+        #expect(small.font.pointSize == 11 && large.font.pointSize == 21)
+        // Recording it again replaces it rather than running it twice.
+        BrandLabel.appearance().useLargerFont(nil)
+        let next = BrandLabel()
+        next.font = .systemFont(ofSize: 10)
+        window.addSubview(next)
+        #expect(next.font.pointSize == 11)
+        // An ordinary label isn't a proxy, so the method does its work at once.
+        let direct = BrandLabel()
+        direct.font = .systemFont(ofSize: 10)
+        direct.useLargerFont(nil)
+        #expect(direct.font.pointSize == 11)
     }
 
     @Test func theViewsOwnValueWins() {
@@ -433,6 +466,24 @@ extension SharedStateTests {
         #expect(app._windows.isEmpty)
         let window = makeWindow()
         #expect(app._windows.count == 1 && app._windows.first === window)
+    }
+
+    @Test func aWindowTheAppLetsGoOfGoesAway() {
+        let app = UIApplication(), saved = UIApplication._shared
+        UIApplication._shared = app
+        defer { UIApplication._shared = saved }
+        let scene = UIWindowScene(session: UISceneSession(role: .windowApplication, configuration: UISceneConfiguration(name: nil, sessionRole: .windowApplication)), connectionOptions: UIScene.ConnectionOptions())
+        let kept = UIWindow(windowScene: scene)
+        kept.makeKeyAndVisible()
+        // As on iOS, neither the app nor the scene keeps a window alive: a visible one the app releases goes.
+        var overlay: UIWindow? = UIWindow(windowScene: scene)
+        overlay?.windowLevel = .alert
+        overlay?.isHidden = false
+        weak let released = overlay
+        #expect(app.windows.count == 2 && scene.windows.count == 2)
+        overlay = nil
+        #expect(released == nil)
+        #expect(app.windows.count == 1 && app.windows.first === kept && scene.windows.count == 1)
     }
 
     @Test func viewsPayNothingWithoutProxies() {

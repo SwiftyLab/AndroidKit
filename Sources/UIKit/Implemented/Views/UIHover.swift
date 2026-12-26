@@ -50,9 +50,9 @@ extension UIHoverEffect where Self == UIHoverLiftEffect {
 
 /// How a view reacts while a pointer hovers over it (`UIView.hoverStyle`): a highlight drawn over the view's
 /// shape, or a lift (scaled up with a shadow).
-@MainActor open class UIHoverStyle: NSObject {
-    @MainActor public var effect: any UIHoverEffect
-    @MainActor public var shape: UIShape?
+@preconcurrency @MainActor open class UIHoverStyle: NSObject {
+    @preconcurrency @MainActor public var effect: any UIHoverEffect
+    @preconcurrency @MainActor public var shape: UIShape?
     open var isEnabled = true
 
     init(_effect: any UIHoverEffect, shape: UIShape?) {
@@ -61,11 +61,11 @@ extension UIHoverEffect where Self == UIHoverLiftEffect {
         super.init()
     }
 
-    @MainActor public convenience init(effect: some UIHoverEffect, shape: UIShape? = nil) {
+    @preconcurrency @MainActor public convenience init(effect: some UIHoverEffect, shape: UIShape? = nil) {
         self.init(_effect: effect, shape: shape)
     }
 
-    @MainActor public convenience init(shape: UIShape? = nil) {
+    @preconcurrency @MainActor public convenience init(shape: UIShape? = nil) {
         self.init(_effect: UIHoverAutomaticEffect(), shape: shape)
     }
 
@@ -151,7 +151,7 @@ extension UIPointerShape {
 
 /// A pointer's look over a region. Android draws the system's mouse pointer, so a style picks its icon
 /// (an I-beam for a vertical beam, none for `hidden()`), and effects draw as hover effects.
-@MainActor open class UIPointerStyle: UIHoverStyle {
+@preconcurrency @MainActor open class UIPointerStyle: UIHoverStyle {
     enum _Kind { case system, hidden, effect(UIPointerEffect, UIPointerShape?), shape(UIPointerShape, UIAxis) }
     var _kind: _Kind = .system
     open var accessories: [UIPointerAccessory] = []
@@ -168,12 +168,12 @@ extension UIPointerShape {
 
     @discardableResult open class func system() -> Self { UIPointerStyle(_effect: UIHoverAutomaticEffect(), shape: nil) as! Self }
 
-    @MainActor public convenience init(effect: UIPointerEffect, shape: UIPointerShape? = nil) {
+    @preconcurrency @MainActor public convenience init(effect: UIPointerEffect, shape: UIPointerShape? = nil) {
         self.init(_effect: effect, shape: shape.flatMap(UIPointerStyle._uiShape))
         _kind = .effect(effect, shape)
     }
 
-    @MainActor public convenience init(shape: UIPointerShape, constrainedAxes: UIAxis = []) {
+    @preconcurrency @MainActor public convenience init(shape: UIPointerShape, constrainedAxes: UIAxis = []) {
         self.init(_effect: UIHoverAutomaticEffect(), shape: nil)
         _kind = .shape(shape, constrainedAxes)
     }
@@ -198,18 +198,18 @@ extension UIPointerShape {
     }
 }
 
-@MainActor open class UIPointerAccessory: NSObject {
-    @MainActor public let shape: UIPointerShape
+@preconcurrency @MainActor open class UIPointerAccessory: NSObject {
+    @preconcurrency @MainActor public let shape: UIPointerShape
     let _position: Position
     open var orientationMatchesAngle = false
 
-    @MainActor public init(_ shape: UIPointerShape, position: UIPointerAccessory.Position) {
+    @preconcurrency @MainActor public init(_ shape: UIPointerShape, position: UIPointerAccessory.Position) {
         self.shape = shape
         _position = position
         super.init()
     }
 
-    @MainActor public class func arrow(_ position: UIPointerAccessory.Position) -> Self {
+    @preconcurrency @MainActor public class func arrow(_ position: UIPointerAccessory.Position) -> Self {
         let path = UIBezierPath()
         path.move(to: CGPoint(x: -4, y: 3))
         path.addLine(to: CGPoint(x: 0, y: -3))
@@ -237,19 +237,19 @@ extension UIPointerShape {
     }
 }
 
-@MainActor open class UIPointerRegion: NSObject {
-    @MainActor public let identifier: AnyHashable?
+@preconcurrency @MainActor open class UIPointerRegion: NSObject {
+    @preconcurrency @MainActor public let identifier: AnyHashable?
     open private(set) var rect: CGRect
     open var latchingAxes: UIAxis = []
 
-    @MainActor public init(rect: CGRect, identifier: AnyHashable? = nil) {
+    @preconcurrency @MainActor public init(rect: CGRect, identifier: AnyHashable? = nil) {
         self.rect = rect
         self.identifier = identifier
         super.init()
     }
 }
 
-@MainActor open class UIPointerRegionRequest: NSObject {
+@preconcurrency @MainActor open class UIPointerRegionRequest: NSObject {
     open private(set) var location: CGPoint
     open private(set) var modifiers: UIKeyModifierFlags
 
@@ -262,7 +262,7 @@ extension UIPointerShape {
 
 /// Pointer lock (games capturing the mouse) isn't available to UIKit apps here: never locked, as on an iPad
 /// without a pointer.
-@MainActor open class UIPointerLockState: NSObject {
+@preconcurrency @MainActor open class UIPointerLockState: NSObject {
     open var isLocked: Bool { false }
 
     // MARK: @generated stubs begin UIPointerLockState
@@ -276,9 +276,9 @@ extension UIPointerLockState {
 
 // MARK: Tool tips
 
-@MainActor open class UIToolTipConfiguration: NSObject {
+@preconcurrency @MainActor open class UIToolTipConfiguration: NSObject {
     open private(set) var toolTip: String
-    @MainActor public let sourceRect: CGRect?
+    @preconcurrency @MainActor public let sourceRect: CGRect?
 
     init(_toolTip: String, sourceRect: CGRect?) {
         toolTip = _toolTip
@@ -291,7 +291,7 @@ extension UIPointerLockState {
 }
 
 /// Shows a tool tip when a pointer rests on the view for a moment.
-@MainActor open class UIToolTipInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIToolTipInteraction: NSObject, UIInteraction {
     open var defaultToolTip: String?
     open weak var delegate: (any UIToolTipInteractionDelegate)?
     open var isEnabled = true

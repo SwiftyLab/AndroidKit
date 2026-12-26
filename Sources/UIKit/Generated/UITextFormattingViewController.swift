@@ -64,11 +64,11 @@ extension UITextFormattingViewController {
         case small
     }
 
-    @MainActor public protocol Delegate: AnyObject {
-        @MainActor func textFormattingDidFinish(_ viewController: UITextFormattingViewController)
-        @MainActor func textFormattingViewController(_ viewController: UITextFormattingViewController, didChangeValue changeValue: UITextFormattingViewController.ChangeValue)
-        @MainActor func textFormattingViewController(_ viewController: UITextFormattingViewController, shouldPresentColorPicker colorPicker: UIColorPickerViewController) -> Bool
-        @MainActor func textFormattingViewController(_ viewController: UITextFormattingViewController, shouldPresentFontPicker fontPicker: UIFontPickerViewController) -> Bool
+    @preconcurrency @MainActor public protocol Delegate: AnyObject {
+        @preconcurrency @MainActor func textFormattingDidFinish(_ viewController: UITextFormattingViewController)
+        @preconcurrency @MainActor func textFormattingViewController(_ viewController: UITextFormattingViewController, didChangeValue changeValue: UITextFormattingViewController.ChangeValue)
+        @preconcurrency @MainActor func textFormattingViewController(_ viewController: UITextFormattingViewController, shouldPresentColorPicker colorPicker: UIColorPickerViewController) -> Bool
+        @preconcurrency @MainActor func textFormattingViewController(_ viewController: UITextFormattingViewController, shouldPresentFontPicker fontPicker: UIFontPickerViewController) -> Bool
     }
 
     public struct Highlight: RawRepresentable, Hashable, Sendable {

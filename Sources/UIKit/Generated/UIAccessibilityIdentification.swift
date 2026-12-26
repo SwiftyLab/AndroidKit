@@ -17,6 +17,6 @@ import Symbols
 import DeveloperToolsSupport
 
 public protocol UIAccessibilityIdentification: NSObjectProtocol {
-    @MainActor var accessibilityIdentifier: String? { get set }
+    @preconcurrency @MainActor var accessibilityIdentifier: String? { get set }
 }
 

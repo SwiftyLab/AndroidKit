@@ -31,18 +31,34 @@ import DeveloperToolsSupport
 // the exception message iOS raises.
 
 /// A storyboard registered in code (see `UIStoryboard.register(name:bundle:initialViewControllerIdentifier:_:)`).
-@MainActor public final class UIStoryboardDefinition {
+@preconcurrency @MainActor public final class UIStoryboardDefinition {
     let name: String
+    /// The bundle it was registered for, where its strings and assets are.
+    let bundle: Bundle?
     /// The scene `instantiateInitialViewController()` makes.
     public var initialViewControllerIdentifier: String?
-    var factories: [String: () -> UIViewController] = [:]
+    struct _Scene {
+        let make: (NSCoder) -> UIViewController
+        /// Set by generated scenes: sets up the controller after it's made, as decoding the scene does on iOS.
+        let configure: ((UIViewController) -> Void)?
+        /// Whether `instantiateViewController(withIdentifier:)` finds it (scenes without a storyboard ID are
+        /// reachable only through segues and as the initial scene).
+        let isStoryboardIdentifier: Bool
+        /// What the scene's controller decodes in `init(coder:)` (see `IBCoder`): a page view controller's
+        /// transition style, navigation orientation and spine location.
+        var coderValues: [String: Any] = [:]
+    }
+    var scenes: [String: _Scene] = [:]
     var segues: [String: [String: UIStoryboardSegue._Template]] = [:]
 
-    init(name: String) { self.name = name }
+    init(name: String, bundle: Bundle? = nil) {
+        self.name = name
+        self.bundle = bundle
+    }
 
     /// Adds a scene: `make` builds its view controller each time it's instantiated.
     public func viewController(_ identifier: String, _ make: @escaping () -> UIViewController) {
-        factories[identifier] = make
+        scenes[identifier] = _Scene(make: { _ in make() }, configure: nil, isStoryboardIdentifier: true)
     }
 
     /// Adds a segue from the scene `source` to the scene `destination`.
@@ -56,42 +72,83 @@ import DeveloperToolsSupport
     public func unwindSegue(_ identifier: String, from source: String, action: Selector) {
         segues[source, default: [:]][identifier] = UIStoryboardSegue._Template(identifier: identifier, kind: .show, destination: .unwind(action))
     }
+
+    // MARK: For generated code
+
+    /// Where a segue goes, for code Tools/IBCodegen generates.
+    public enum SegueDestination {
+        /// A scene of this storyboard. `creator` is the source's `@IBSegueAction` method, when the segue names
+        /// one: it makes the destination from a coder (nil makes the scene's own class).
+        case scene(String, creator: ((UIViewController, NSCoder) -> UIViewController?)? = nil)
+        /// A storyboard reference: a scene of another storyboard (nil: this one), its initial one when
+        /// `identifier` is nil.
+        case reference(storyboard: String?, identifier: String?)
+        /// An unwind segue sending `action`.
+        case unwind(Selector)
+    }
+
+    /// For code Tools/IBCodegen generates: a scene made from a coder (`init(coder:)`, or a creator's) that
+    /// carries `coderValues`, then set up by `configure`, which is where the scene's view loader and items
+    /// come from.
+    public func scene(_ key: String, isStoryboardIdentifier: Bool, coderValues: [String: Any] = [:],
+                      make: @escaping (NSCoder) -> UIViewController, configure: @escaping (UIViewController) -> Void) {
+        scenes[key] = _Scene(make: make, configure: configure, isStoryboardIdentifier: isStoryboardIdentifier, coderValues: coderValues)
+    }
+
+    /// For code Tools/IBCodegen generates: a segue from the scene `source`, found by `key` (its identifier, or
+    /// a name of its own when it has none).
+    public func segue(_ identifier: String?, key: String, from source: String, kind: UIStoryboardSegue.Kind, destination: SegueDestination) {
+        let target: UIStoryboardSegue._Template.Destination
+        if case let .unwind(action) = destination { target = .unwind(action) } else { target = .generated(destination) }
+        segues[source, default: [:]][key] = UIStoryboardSegue._Template(identifier: identifier, kind: kind, destination: target)
+    }
 }
 
-@MainActor open class UIStoryboard: NSObject {
+@preconcurrency @MainActor open class UIStoryboard: NSObject {
     let _definition: UIStoryboardDefinition
     let _bundle: Bundle?
 
     /// Storyboards registered by name (and bundle, when given).
     static var _registry: [String: UIStoryboardDefinition] = [:]
 
+    /// The registry key: the name alone for any bundle, else the name in the bundle (nil meaning the main
+    /// bundle, as on iOS).
     private static func _key(_ name: String, _ bundle: Bundle?) -> String {
-        bundle.map { "\(name)@\($0.bundlePath)" } ?? name
+        "\(name)@\((bundle ?? .main).bundlePath)"
+    }
+
+    /// The storyboard `bundle` (nil meaning the main bundle) finds by `name`, else the one for any bundle.
+    static func _lookup(_ name: String, _ bundle: Bundle?) -> UIStoryboardDefinition? {
+        _registry[_key(name, bundle)] ?? _registry[name]
     }
 
     /// Android-only: registers a storyboard under `name` (in `bundle`, or any bundle when nil). Registering a
-    /// name again replaces the storyboard.
+    /// name again replaces the storyboard, and logs a warning.
     public static func register(name: String, bundle: Bundle? = nil, initialViewControllerIdentifier: String? = nil,
                                 _ build: (UIStoryboardDefinition) -> Void) {
-        let definition = UIStoryboardDefinition(name: name)
+        let definition = UIStoryboardDefinition(name: name, bundle: bundle)
         definition.initialViewControllerIdentifier = initialViewControllerIdentifier
         build(definition)
-        _registry[_key(name, bundle)] = definition
+        let key = bundle == nil ? name : _key(name, bundle)
+        if _registry[key] != nil {
+            Platforms.current?.log(.warning, "UIKit: a storyboard named '\(name)' was already registered\(bundle.map { " in \($0.bundlePath)" } ?? ""); the new registration replaces it. Storyboards with the same name need different bundles.")
+        }
+        _registry[key] = definition
     }
 
     /// Android-only: removes a registered storyboard.
     public static func unregister(name: String, bundle: Bundle? = nil) {
-        _registry[_key(name, bundle)] = nil
+        _registry[bundle == nil ? name : _key(name, bundle)] = nil
     }
 
-    /// Whether a storyboard is registered under `name`.
+    /// Whether a storyboard is registered under `name` that `bundle` (nil meaning the main bundle) finds.
     public static func isRegistered(name: String, bundle: Bundle? = nil) -> Bool {
-        _registry[_key(name, bundle)] != nil || _registry[name] != nil
+        _lookup(name, bundle) != nil
     }
 
     /// The registered storyboard named `name`. Stops the app, as iOS raises, when there's none.
     public init(name: String, bundle storyboardBundleOrNil: Bundle?) {
-        guard let definition = Self._registry[Self._key(name, storyboardBundleOrNil)] ?? Self._registry[name] else {
+        guard let definition = Self._lookup(name, storyboardBundleOrNil) else {
             fatalError("UIKit: Could not find a storyboard named '\(name)' in bundle \(storyboardBundleOrNil?.bundlePath ?? "main"). "
                        + "On Android, register it first with UIStoryboard.register(name:bundle:initialViewControllerIdentifier:_:)")
         }
@@ -107,12 +164,18 @@ import DeveloperToolsSupport
         super.init()
     }
 
-    /// Makes the scene `identifier`, or nil if the storyboard has none by that name.
-    func _make(_ identifier: String, creator: ((NSCoder) -> UIViewController?)? = nil) -> UIViewController? {
-        guard let factory = _definition.factories[identifier] else { return nil }
-        let vc = creator?(NSCoder()) ?? factory()
+    /// Makes the scene `identifier`, or nil if the storyboard has none by that name (or, with
+    /// `storyboardIdentifiersOnly`, none with that storyboard ID).
+    func _make(_ identifier: String, creator: ((NSCoder) -> UIViewController?)? = nil, storyboardIdentifiersOnly: Bool = false) -> UIViewController? {
+        guard let scene = _definition.scenes[identifier], !storyboardIdentifiersOnly || scene.isStoryboardIdentifier else { return nil }
+        let coder = IBCoder(scene.coderValues)
+        let vc = creator?(coder) ?? scene.make(coder)
         vc._extras.setStoryboard(self)
         vc._extras.storyboardIdentifier = identifier
+        if let configure = scene.configure {
+            configure(vc)
+            vc.awakeFromNib()
+        }
         return vc
     }
 
@@ -121,7 +184,7 @@ import DeveloperToolsSupport
         return _make(id)
     }
 
-    @MainActor public func instantiateInitialViewController<ViewController>(creator: ((NSCoder) -> ViewController?)? = nil) -> ViewController? where ViewController : UIViewController {
+    @preconcurrency @MainActor public func instantiateInitialViewController<ViewController>(creator: ((NSCoder) -> ViewController?)? = nil) -> ViewController? where ViewController : UIViewController {
         guard let id = _definition.initialViewControllerIdentifier else { return nil }
         guard let made = _make(id, creator: creator.map { c in { coder in c(coder) } }) else { return nil }
         guard let typed = made as? ViewController else {
@@ -130,8 +193,8 @@ import DeveloperToolsSupport
         return typed
     }
 
-    @MainActor public func instantiateViewController<ViewController>(identifier: String, creator: ((NSCoder) -> ViewController?)? = nil) -> ViewController where ViewController : UIViewController {
-        guard let made = _make(identifier, creator: creator.map { c in { coder in c(coder) } }) else { _missing(identifier) }
+    @preconcurrency @MainActor public func instantiateViewController<ViewController>(identifier: String, creator: ((NSCoder) -> ViewController?)? = nil) -> ViewController where ViewController : UIViewController {
+        guard let made = _make(identifier, creator: creator.map { c in { coder in c(coder) } }, storyboardIdentifiersOnly: true) else { _missing(identifier) }
         guard let typed = made as? ViewController else {
             fatalError("UIKit: the view controller '\(identifier)' in storyboard '\(_definition.name)' is a \(type(of: made)), not a \(ViewController.self)")
         }
@@ -139,7 +202,7 @@ import DeveloperToolsSupport
     }
 
     @discardableResult open func instantiateViewController(withIdentifier identifier: String) -> UIViewController {
-        guard let made = _make(identifier) else { _missing(identifier) }
+        guard let made = _make(identifier, storyboardIdentifiersOnly: true) else { _missing(identifier) }
         return made
     }
 
@@ -150,7 +213,7 @@ import DeveloperToolsSupport
 
 // MARK: - Segues
 
-@MainActor open class UIStoryboardSegue: NSObject {
+@preconcurrency @MainActor open class UIStoryboardSegue: NSObject {
     /// Android-only: how a segue registered in code shows its destination.
     public enum Kind {
         /// `show(_:sender:)`: a push in a navigation controller, else a presentation.
@@ -166,8 +229,8 @@ import DeveloperToolsSupport
     }
 
     struct _Template {
-        enum Destination { case scene(String), make(() -> UIViewController), unwind(Selector) }
-        let identifier: String
+        enum Destination { case scene(String), make(() -> UIViewController), unwind(Selector), generated(UIStoryboardDefinition.SegueDestination) }
+        let identifier: String?
         let kind: Kind
         let destination: Destination
     }
@@ -232,7 +295,7 @@ import DeveloperToolsSupport
 }
 
 /// A segue registered as a popover: its popover controller wraps the destination's popover presentation.
-@MainActor open class UIStoryboardPopoverSegue: UIStoryboardSegue {
+@preconcurrency @MainActor open class UIStoryboardPopoverSegue: UIStoryboardSegue {
     private var _popover: UIPopoverController?
     open var popoverController: UIPopoverController {
         if let _popover { return _popover }
@@ -254,7 +317,7 @@ import DeveloperToolsSupport
 }
 
 /// What an unwind segue starts from: its source, the action it sends, and the sender.
-@MainActor open class UIStoryboardUnwindSegueSource: NSObject {
+@preconcurrency @MainActor open class UIStoryboardUnwindSegueSource: NSObject {
     private let _source: UIViewController
     private let _action: Selector
     private let _sender: Any?
@@ -318,12 +381,17 @@ extension UIViewController {
         }
         switch template.destination {
         case let .unwind(action):
-            _performUnwind(identifier: identifier, action: action, sender: sender)
+            _performUnwind(identifier: template.identifier, action: action, sender: sender)
         case let .scene(id):
             guard let board = _extrasStorage?.storyboard, let destination = board._make(id) else {
                 fatalError("UIKit: Storyboard doesn't contain a view controller with identifier '\(id)'")
             }
             _runSegue(template, destination: destination, sender: sender)
+        case let .generated(destination):
+            guard let made = _makeDestination(destination) else {
+                fatalError("UIKit: the segue '\(identifier)' has no destination to make")
+            }
+            _runSegue(template, destination: made, sender: sender)
         case let .make(make):
             let destination = make()
             if destination._extrasStorage?.storyboard == nil, let board = _extrasStorage?.storyboard { destination._extras.setStoryboard(board) }

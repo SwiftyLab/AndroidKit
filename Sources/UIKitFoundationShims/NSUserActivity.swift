@@ -1,5 +1,8 @@
 import Foundation
 
+/// The activity type of a web page the app is asked to open (a universal link), with the page in `webpageURL`.
+public let NSUserActivityTypeBrowsingWeb = "NSUserActivityTypeBrowsingWeb"
+
 /// An app state to hand back later: what a scene gives for state restoration. swift-corelibs-foundation has no
 /// `NSUserActivity`; this one keeps the properties and archives to a property list, without Handoff,
 /// Spotlight or Siri (`becomeCurrent()` and the eligibility flags do nothing).

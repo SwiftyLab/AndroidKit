@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIViewControllerInteractiveTransitioning: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIViewControllerInteractiveTransitioning: NSObjectProtocol {
     var completionCurve: UIView.AnimationCurve { get }
     var completionSpeed: CGFloat { get }
     func startInteractiveTransition(_ transitionContext: any UIViewControllerContextTransitioning)

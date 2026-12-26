@@ -15,7 +15,7 @@ import DeveloperToolsSupport
 
 /// Pointer effects (iPadOS's hover highlight and pointer shapes). Android draws its own mouse pointer and
 /// has no such effects, so this interaction keeps its delegate and settings and does nothing.
-@MainActor open class UIPointerInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIPointerInteraction: NSObject, UIInteraction {
     private weak var _delegate: (any UIPointerInteractionDelegate)?
     private weak var _view: UIView?
 

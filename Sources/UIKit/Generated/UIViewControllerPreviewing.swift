@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIViewControllerPreviewing: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIViewControllerPreviewing: NSObjectProtocol {
     var delegate: any UIViewControllerPreviewingDelegate { get }
     var previewingGestureRecognizerForFailureRelationship: UIGestureRecognizer { get }
     var sourceRect: CGRect { get set }

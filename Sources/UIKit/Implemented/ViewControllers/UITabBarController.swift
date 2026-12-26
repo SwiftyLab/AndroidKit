@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// iOS's tab bar controller: a tab bar along the bottom and the selected tab's view above (and, while the
 /// bar is translucent, under) it. Children get the bar's height in their safe area. Beyond five tabs (eight
 /// in a regular width) the last one is "More", a navigation controller listing the rest.
-@MainActor open class UITabBarController: UIViewController, UITabBarDelegate, _BottomBarHosting {
+@preconcurrency @MainActor open class UITabBarController: UIViewController, UITabBarDelegate, _BottomBarHosting {
     public override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
         _tabBarSetup()
@@ -397,6 +397,7 @@ import DeveloperToolsSupport
         let v = _TabBarContainerView(frame: UIScreen.main.bounds)
         v._controller = self
         v.addSubview(_tabBar)
+        v.insertSubview(_accessoryHost, belowSubview: _tabBar)
         view = v
         if let shown = _shown { v.insertSubview(shown.view, belowSubview: _tabBar) }
         let key = ObjectIdentifier(self)
@@ -412,7 +413,7 @@ import DeveloperToolsSupport
         _refreshTabBarItems()
         let bounds = view.bounds
         let safeBottom = view.safeAreaInsets.bottom
-        let contentHeight = _tabBar._contentHeight
+        let contentHeight = _tabBar._contentHeight(safeBottom: safeBottom)
         let barHeight = contentHeight + safeBottom
         var hidden = _barIsHidden
         if !_barAnimating {
@@ -425,14 +426,31 @@ import DeveloperToolsSupport
             hidden = hidden || _tabBar.isHidden
             _tabBar.frame = CGRect(x: 0, y: hidden ? bounds.height : bounds.height - barHeight, width: bounds.width, height: barHeight)
         }
+        // The bottom accessory floats above the bar while the bar shows.
+        var accessoryInset: CGFloat = 0
+        if let accessory = bottomAccessory, !hidden {
+            let h = Self._accessoryHeight, gap = Self._accessoryGap
+            let left = Self._accessoryMargin + view.safeAreaInsets.left, right = Self._accessoryMargin + view.safeAreaInsets.right
+            let barTop = bounds.height - barHeight
+            _accessoryHost.isHidden = false
+            _accessoryHost.frame = CGRect(x: left, y: barTop - gap - h, width: max(0, bounds.width - left - right), height: h)
+            accessory.contentView.frame = _accessoryHost.bounds
+            // Right under the bar, above the shown controller's view (which goes under the bar when it's shown).
+            let subviews = view.subviews
+            let i = subviews.firstIndex { $0 === _accessoryHost }, j = subviews.firstIndex { $0 === _tabBar }
+            if i == nil || j == nil || i! + 1 != j! { view.insertSubview(_accessoryHost, belowSubview: _tabBar) }
+            accessoryInset = h + gap
+        } else {
+            _accessoryHost.isHidden = true
+        }
         guard let shown = _shown, let child = shown.viewIfLoaded, child.superview === view else { return }
         // Translucent bars cover the content, which gets their height in its safe area; opaque ones end it,
-        // unless the controller extends its layout under them.
+        // unless the controller extends its layout under them. The accessory covers the content either way.
         let under = hidden || (shown.edgesForExtendedLayout.contains(.bottom) && (_tabBar.isTranslucent || shown.extendedLayoutIncludesOpaqueBars))
         var frame = bounds
         if !under { frame.size.height = max(0, bounds.height - barHeight) }
         if child._alUntransformedFrame != frame { child._alSetFrame(frame) }
-        shown._setContainerSafeAreaInsets(UIEdgeInsets(top: 0, left: 0, bottom: under && !hidden ? contentHeight : 0, right: 0))
+        shown._setContainerSafeAreaInsets(UIEdgeInsets(top: 0, left: 0, bottom: (under && !hidden ? contentHeight : 0) + accessoryInset, right: 0))
         _layoutContentGuide(bottomInset: hidden ? 0 : barHeight)
         _updateScrollEdge()
     }
@@ -567,8 +585,43 @@ import DeveloperToolsSupport
     open var customizationIdentifier: String?
     open var prominentTabIdentifier: String?
     open func setProminentTabIdentifier(_ identifier: String?, animated: Bool) { prominentTabIdentifier = identifier }
-    open var bottomAccessory: UITabAccessory?
-    open func setBottomAccessory(_ bottomAccessory: UITabAccessory?, animated: Bool) { self.bottomAccessory = bottomAccessory }
+    /// A view shown above the tab bar, as on iOS 26: a capsule as wide as the bar less its margins, while the bar
+    /// shows. The content's safe area ends above it. Its content view has the `.regular` tab accessory environment
+    /// (the bar doesn't minimize here, so never `.inline`).
+    open var bottomAccessory: UITabAccessory? {
+        didSet {
+            guard oldValue !== bottomAccessory else { return }
+            if let oldValue {
+                oldValue.contentView.removeFromSuperview()
+                oldValue.contentView.traitOverrides.tabAccessoryEnvironment = .unspecified
+            }
+            _accessoryHost.isHidden = bottomAccessory == nil
+            if let accessory = bottomAccessory {
+                accessory.contentView.traitOverrides.tabAccessoryEnvironment = .regular
+                _accessoryHost.addSubview(accessory.contentView)
+            }
+            viewIfLoaded?.setNeedsLayout()
+        }
+    }
+    open func setBottomAccessory(_ bottomAccessory: UITabAccessory?, animated: Bool) {
+        self.bottomAccessory = bottomAccessory
+        guard animated, let view = viewIfLoaded else { return }
+        _accessoryHost.alpha = 0
+        view.layoutIfNeeded()
+        UIView.animate(withDuration: 0.25) { self._accessoryHost.alpha = 1 }
+    }
+
+    /// The capsule the bottom accessory's content view is in.
+    lazy var _accessoryHost: _TabAccessoryHostView = {
+        let host = _TabAccessoryHostView()
+        host.isHidden = true
+        return host
+    }()
+
+    /// The accessory's height and its gap above the bar and margins at the sides, as iOS 26's.
+    static let _accessoryHeight: CGFloat = 48
+    static let _accessoryGap: CGFloat = 8
+    static let _accessoryMargin: CGFloat = 16
 
     /// Runs changes to the tabs, then shows them once.
     open func performBatchUpdates(_ updates: () -> Void) {
@@ -587,6 +640,27 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
+/// The capsule a tab bar controller's bottom accessory shows in.
+final class _TabAccessoryHostView: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .secondarySystemBackground
+        layer.cornerCurve = .continuous
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.12
+        layer.shadowRadius = 8
+        layer.shadowOffset = CGSize(width: 0, height: 2)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.cornerRadius = bounds.height / 2
+        for view in subviews { view.frame = bounds }
+    }
+}
+
 /// The tab bar controller's view: lays out the tab bar and the selected controller's view.
 final class _TabBarContainerView: UIView {
     weak var _controller: UITabBarController?
@@ -598,18 +672,18 @@ final class _TabBarContainerView: UIView {
 
 extension UITabBarController {
     /// iPadOS's tab sidebar, which isn't available here: it keeps its settings and never shows.
-    @MainActor open class Sidebar: NSObject {
+    @preconcurrency @MainActor open class Sidebar: NSObject {
         open var isAvailable: Bool { false }
         open var isHidden = true
         open weak var delegate: (any UITabBarController.Sidebar.Delegate)?
         open var bottomBarView: UIView?
-        @MainActor public var headerContentConfiguration: (any UIContentConfiguration)?
-        @MainActor public var footerContentConfiguration: (any UIContentConfiguration)?
+        @preconcurrency @MainActor public var headerContentConfiguration: (any UIContentConfiguration)?
+        @preconcurrency @MainActor public var footerContentConfiguration: (any UIContentConfiguration)?
         open var navigationOverflowItems: UIDeferredMenuElement?
         open var preferredLayout: UITabBarController.Sidebar.Layout = .automatic
         open var preferredPlacement: UITabBarController.Sidebar.Placement = .automatic
         open func reconfigureItem(for tab: UITab) {}
-        @MainActor public func scroll(to target: UITabBarController.Sidebar.ScrollTarget, animated: Bool) {}
+        @preconcurrency @MainActor public func scroll(to target: UITabBarController.Sidebar.ScrollTarget, animated: Bool) {}
 
         // MARK: @generated stubs begin UITabBarController.Sidebar
         // MARK: @generated stubs end

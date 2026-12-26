@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIFocusItemScrollableContainer: UIFocusItemContainer {
+@preconcurrency @MainActor public protocol UIFocusItemScrollableContainer: UIFocusItemContainer {
     var contentOffset: CGPoint { get set }
     var contentSize: CGSize { get }
     var visibleSize: CGSize { get }

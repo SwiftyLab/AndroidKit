@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// keyboard's top. While the keyboard is hidden it covers the bottom safe area (`usesBottomSafeArea`), so
 /// content pinned above it stays clear of the home indicator. Its constants come from the keyboard height
 /// the platform reports (see `_KeyboardFrames`); layout jumps rather than animating with the keyboard.
-@MainActor open class UIKeyboardLayoutGuide: UITrackingLayoutGuide {
+@preconcurrency @MainActor open class UIKeyboardLayoutGuide: UITrackingLayoutGuide {
     open var followsUndockedKeyboard = false
     /// Stored only: Android's keyboard can't be dismissed by dragging.
     open var keyboardDismissPadding: CGFloat = 0

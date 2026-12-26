@@ -1,0 +1,4 @@
+module CGLES {
+    header "CGLES.h"
+    export *
+}

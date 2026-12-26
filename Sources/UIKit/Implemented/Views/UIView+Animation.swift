@@ -291,7 +291,7 @@ extension UIView {
     }
 
     /// iOS 17's spring: `duration` is the perceptual duration and `bounce` runs from -1 (overdamped) to 1.
-    @MainActor public class func animate(springDuration duration: TimeInterval = 0.5, bounce: CGFloat = 0.0, initialSpringVelocity: CGFloat = 0.0, delay: TimeInterval = 0.0, options: UIView.AnimationOptions = [], animations: () -> Void, completion: ((Bool) -> Void)? = nil) {
+    @preconcurrency @MainActor public class func animate(springDuration duration: TimeInterval = 0.5, bounce: CGFloat = 0.0, initialSpringVelocity: CGFloat = 0.0, delay: TimeInterval = 0.0, options: UIView.AnimationOptions = [], animations: () -> Void, completion: ((Bool) -> Void)? = nil) {
         let (stiffness, damping) = _SpringSolver.parameters(duration: duration, bounce: bounce)
         let solver = _SpringSolver(mass: 1, stiffness: stiffness, damping: damping, initialVelocity: initialSpringVelocity, allowsOverdamping: true)
         let context = _UIViewAnimationContext(duration: solver.settlingDuration, delay: delay,

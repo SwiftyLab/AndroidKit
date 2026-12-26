@@ -33,12 +33,12 @@ extension UITabBarController {
 }
 
 extension UITabBarController.Sidebar {
-    @MainActor public protocol Animating: NSObjectProtocol {
+    @preconcurrency @MainActor public protocol Animating: NSObjectProtocol {
         func addAnimations(_ animations: @escaping () -> Void)
         func addCompletion(_ completion: @escaping () -> Void)
     }
 
-    @MainActor public protocol Delegate: NSObjectProtocol {
+    @preconcurrency @MainActor public protocol Delegate: NSObjectProtocol {
         func tabBarController(_ tabBarController: UITabBarController, sidebar: UITabBarController.Sidebar, contextMenuConfigurationFor tab: UITab) -> UIContextMenuConfiguration?
         func tabBarController(_ tabBarController: UITabBarController, sidebar: UITabBarController.Sidebar, didEndDisplaying tab: UITab)
         func tabBarController(_ tabBarController: UITabBarController, sidebar: UITabBarController.Sidebar, itemFor request: UITabSidebarItem.Request) -> UITabSidebarItem

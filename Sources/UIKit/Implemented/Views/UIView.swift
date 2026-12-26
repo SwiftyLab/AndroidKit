@@ -13,7 +13,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor open class UIView: UIResponder, UITraitChangeObservable, UIAppearance, UIAppearanceContainer, UIDynamicItem, UITraitEnvironment, UICoordinateSpace, UIFocusItem, UIFocusEnvironment, UIFocusItemContainer, UIAccessibilityIdentification, UIPopoverPresentationControllerSourceItem, UILargeContentViewerItem {
+@preconcurrency @MainActor open class UIView: UIResponder, UITraitChangeObservable, UIAppearance, UIAppearanceContainer, UIDynamicItem, UITraitEnvironment, UICoordinateSpace, UIFocusItem, UIFocusEnvironment, UIFocusItemContainer, UIAccessibilityIdentification, UIPopoverPresentationControllerSourceItem, UILargeContentViewerItem {
 
     // MARK: Init
 
@@ -53,6 +53,7 @@ import DeveloperToolsSupport
             _layer.frame = newValue
             _boundsSizeChanged(from: old)
             _alFrameDidChange()
+            if preservesSuperviewLayoutMargins { _layoutMarginsMayHaveChanged() }
         }
     }
 
@@ -68,7 +69,11 @@ import DeveloperToolsSupport
 
     open var center: CGPoint {
         get { _layer.position }
-        set { _layer.position = newValue; _alFrameDidChange() }
+        set {
+            _layer.position = newValue
+            _alFrameDidChange()
+            if preservesSuperviewLayoutMargins { _layoutMarginsMayHaveChanged() }
+        }
     }
 
     open var transform: CGAffineTransform {
@@ -93,6 +98,8 @@ import DeveloperToolsSupport
         if autoresizesSubviews { for v in _subviews { v._autoresize(superviewSizeChange: old, to: new) } }
         if contentMode == .redraw { setNeedsDisplay() }
         setNeedsLayout()
+        if preservesSuperviewLayoutMargins { _layoutMarginsMayHaveChanged() }
+        for v in _subviews where v.preservesSuperviewLayoutMargins { v._layoutMarginsMayHaveChanged() }
     }
 
     /// Applies `autoresizingMask` after the superview's size changed.
@@ -125,7 +132,7 @@ import DeveloperToolsSupport
     }
 
     open var autoresizingMask: UIView.AutoresizingMask = [] {
-        didSet { if _alStorage?.isEngineItem == true { _alSetNeedsSolve() } }
+        didSet { if _alStorage?.isEngineItem == true { _alItemDidChange() } }
     }
     open var autoresizesSubviews = true
     open var translatesAutoresizingMaskIntoConstraints = true {
@@ -199,7 +206,7 @@ import DeveloperToolsSupport
 
     private var _tintColor: UIColor?
     /// The tint before dimming: the view's own, else its superview's.
-    var _undimmedTintColor: UIColor { _tintColor ?? superview?._undimmedTintColor ?? UIColor.tintColor }
+    package var _undimmedTintColor: UIColor { _tintColor ?? superview?._undimmedTintColor ?? UIColor.tintColor }
     open var tintColor: UIColor! {
         get { _effectiveTintAdjustmentMode == .dimmed ? _TintDimming.dimmed(_undimmedTintColor) : _undimmedTintColor }
         set {
@@ -270,8 +277,10 @@ import DeveloperToolsSupport
         if oldWindow !== newWindow { view._notifyWillMove(toWindow: newWindow) }
         view.willMove(toSuperview: self)
         view._detach()
-        // Moving within its window keeps a text input editing, as on iOS; leaving the window ends it.
-        defer { if oldWindow == nil || oldWindow !== newWindow { view._resignEditingAfterRemoval() } }
+        // Moving within its window keeps a text input editing, as on iOS; leaving the window ends it. Joining
+        // one keeps it too: iOS makes a text input asked to become first responder before its view is in a
+        // window (a pushed screen's `viewWillAppear(_:)`) first responder once it gets there.
+        defer { if oldWindow != nil && oldWindow !== newWindow { view._resignEditingAfterRemoval() } }
         let at = min(max(0, index), _subviews.count)
         _subviews.insert(view, at: at)
         view.superview = self
@@ -285,8 +294,11 @@ import DeveloperToolsSupport
     }
 
     /// The sublayer index for a subview position: subview layers keep their order among any other sublayers.
+    /// It's an index among the other sublayers, as `insertSublayer(_:at:)` takes the layer out before it puts it
+    /// back: a subview moved forward lands before its new next sibling, not after it.
     private func _layerIndex(forSubviewAt index: Int) -> Int {
-        let sublayers = _layer.sublayers ?? []
+        let moving = _subviews[index].layer
+        let sublayers = (_layer.sublayers ?? []).filter { $0 !== moving }
         if index + 1 < _subviews.count, let next = sublayers.firstIndex(where: { $0 === _subviews[index + 1].layer }) {
             return next
         }
@@ -498,15 +510,17 @@ import DeveloperToolsSupport
     open func safeAreaInsetsDidChange() {}
     private var _lastSafeArea = UIEdgeInsets.zero
 
-    private var _layoutMargins = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+    /// The margins set on the view. iOS 27 starts every view at zero; a view controller's root view gets at
+    /// least `systemMinimumLayoutMargins` at the sides (see `_effectiveLayoutMargins`).
+    private var _layoutMargins = UIEdgeInsets.zero
+    /// The margins last reported through `layoutMarginsDidChange()` (nil until then).
+    private var _reportedLayoutMargins: UIEdgeInsets?
     open var layoutMargins: UIEdgeInsets {
-        get {
-            guard insetsLayoutMarginsFromSafeArea else { return _layoutMargins }
-            let s = safeAreaInsets
-            return UIEdgeInsets(top: _layoutMargins.top + s.top, left: _layoutMargins.left + s.left,
-                                bottom: _layoutMargins.bottom + s.bottom, right: _layoutMargins.right + s.right)
+        get { _effectiveLayoutMargins(frameOf: nil) }
+        set {
+            _layoutMargins = newValue
+            _layoutMarginsMayHaveChanged(force: true)
         }
-        set { _layoutMargins = newValue; layoutMarginsDidChange(); _viewController?.viewLayoutMarginsDidChange(); _alInsetsDidChange() }
     }
     open var directionalLayoutMargins: NSDirectionalEdgeInsets {
         get {
@@ -515,8 +529,61 @@ import DeveloperToolsSupport
         }
         set { layoutMargins = UIEdgeInsets(top: newValue.top, left: newValue.leading, bottom: newValue.bottom, right: newValue.trailing) }
     }
-    open var preservesSuperviewLayoutMargins = false
-    open var insetsLayoutMarginsFromSafeArea = true
+    open var preservesSuperviewLayoutMargins = false {
+        didSet { if preservesSuperviewLayoutMargins != oldValue { _layoutMarginsMayHaveChanged() } }
+    }
+    open var insetsLayoutMarginsFromSafeArea = true {
+        didSet { if insetsLayoutMarginsFromSafeArea != oldValue { _layoutMarginsMayHaveChanged() } }
+    }
+
+    /// The margins as iOS reports them: the margins set on the view, raised to the view controller's minimum for
+    /// its root view, measured from the safe area when `insetsLayoutMarginsFromSafeArea`, and, with
+    /// `preservesSuperviewLayoutMargins`, at least as far in as the superview's margins reach into the view.
+    /// `frameOf` gives views' frames (the layout engine passes those it is solving); nil reads the frames, and
+    /// the superview's `layoutMargins`, as they are.
+    func _effectiveLayoutMargins(frameOf: ((UIView) -> CGRect)?) -> UIEdgeInsets {
+        var m = _layoutMargins
+        if let vc = _viewController, vc.viewRespectsSystemMinimumLayoutMargins {
+            let minimum = vc.systemMinimumLayoutMargins
+            m.top = max(m.top, minimum.top)
+            m.left = max(m.left, minimum.leading)
+            m.bottom = max(m.bottom, minimum.bottom)
+            m.right = max(m.right, minimum.trailing)
+        }
+        if insetsLayoutMarginsFromSafeArea {
+            let s = safeAreaInsets
+            m = UIEdgeInsets(top: m.top + s.top, left: m.left + s.left, bottom: m.bottom + s.bottom, right: m.right + s.right)
+        }
+        if preservesSuperviewLayoutMargins, let superview {
+            let sm = frameOf.map { superview._effectiveLayoutMargins(frameOf: $0) } ?? superview.layoutMargins
+            let f = frameOf?(self) ?? frame
+            let origin = superview.bounds.origin, size = frameOf?(superview).size ?? superview.bounds.size
+            // How far the view's edges are in from the superview's bounds; its margins reach the superview's.
+            let left = f.minX - origin.x, top = f.minY - origin.y
+            let right = origin.x + size.width - f.maxX, bottom = origin.y + size.height - f.maxY
+            m.left = max(m.left, sm.left - left)
+            m.top = max(m.top, sm.top - top)
+            m.right = max(m.right, sm.right - right)
+            m.bottom = max(m.bottom, sm.bottom - bottom)
+        }
+        return m
+    }
+
+    /// Reports a change of the margins (they follow the safe area, the superview's margins and the view's
+    /// position) to the view, its view controller, Auto Layout and subviews that preserve them.
+    func _layoutMarginsMayHaveChanged(force: Bool = false) {
+        let m = layoutMargins
+        // Until first reported, the margins were the default (none).
+        if !force, (_reportedLayoutMargins ?? .zero) == m {
+            _reportedLayoutMargins = m
+            return
+        }
+        _reportedLayoutMargins = m
+        layoutMarginsDidChange()
+        _viewController?.viewLayoutMarginsDidChange()
+        _alInsetsDidChange()
+        for v in _subviews where v.preservesSuperviewLayoutMargins { v._layoutMarginsMayHaveChanged() }
+    }
     open func layoutMarginsDidChange() {}
 
     // MARK: Auto Layout (see Layout/UIView+AutoLayout.swift and Layout/LayoutEngine.swift)
@@ -615,9 +682,10 @@ import DeveloperToolsSupport
             _lastSafeArea = safe
             safeAreaInsetsDidChange()
             _viewController?.viewSafeAreaInsetsDidChange()
-            if insetsLayoutMarginsFromSafeArea { _viewController?.viewLayoutMarginsDidChange() }
             _alInsetsDidChange()
         }
+        // The margins follow the safe area, the view controller's minimum (its traits) and the superview's.
+        _layoutMarginsMayHaveChanged()
         // Dynamic colors resolve for the view's traits while it lays out, as on iOS.
         traitCollection.performAsCurrent {
             _viewController?._updateContentUnavailableIfNeeded()
@@ -642,7 +710,22 @@ import DeveloperToolsSupport
     open func draw(_ layer: CALayer, in ctx: CGContext) {
         UIGraphicsPushContext(ctx)
         defer { UIGraphicsPopContext() }
+        UIView._defaultDrawRan = false
+        ctx._isTouched = false
         draw(bounds)
+        guard UIView._defaultDrawRan else { return }
+        UIView._defaultDrawRan = false
+        // UIView's `draw(_:)` ran. Alone (no override), nothing touched the context: the class gets no backing
+        // image. An override that calls `super.draw(rect)` (as iOS code often does) and then draws keeps its
+        // drawing, and its class is remembered as one that draws, whatever a given view draws.
+        let type = ObjectIdentifier(type(of: self))
+        if UIView._drawingClasses.contains(type) { return }
+        if ctx._isTouched {
+            UIView._drawingClasses.insert(type)
+        } else {
+            UIView._nonDrawingClasses.insert(type)
+            CALayer._didNotDraw()
+        }
     }
 
     open func layerWillDraw(_ layer: CALayer) {}
@@ -653,9 +736,12 @@ import DeveloperToolsSupport
     /// Override to draw the view's contents. The default draws nothing, and UIView remembers that so
     /// views of the class don't get a backing image.
     open func draw(_ rect: CGRect) {
-        UIView._nonDrawingClasses.insert(ObjectIdentifier(type(of: self)))
-        CALayer._didNotDraw()
+        // `draw(_:in:)` decides, once the override (if any) has returned, whether anything drew.
+        UIView._defaultDrawRan = true
     }
+    nonisolated(unsafe) static var _defaultDrawRan = false
+    /// Classes whose `draw(_:)` override calls UIView's and draws too.
+    nonisolated(unsafe) static var _drawingClasses = Set<ObjectIdentifier>()
 
     /// Printing: a formatter that prints the view's drawing (UIPrintPageRenderer.swift), and the view's drawing for it.
     @discardableResult open func viewPrintFormatter() -> UIViewPrintFormatter { UIViewPrintFormatter(_view: self) }
@@ -713,8 +799,8 @@ import DeveloperToolsSupport
     open var focusEffect: UIFocusEffect? { get { _focusEffectValue } set { _focusEffectValue = newValue } }
     open var focusGroupIdentifier: String? { get { _focusGroupIdentifierValue } set { _focusGroupIdentifierValue = newValue } }
     open var focusGroupPriority: UIFocusGroupPriority { get { _focusGroupPriorityValue } set { _focusGroupPriorityValue = newValue } }
-    @MainActor public var isFocused: Bool { _FocusEngine.isFocused(self) }
-    @MainActor public func contains(_ environment: any UIFocusEnvironment) -> Bool { _FocusEngine.environment(self, contains: environment) }
+    @preconcurrency @MainActor public var isFocused: Bool { _FocusEngine.isFocused(self) }
+    @preconcurrency @MainActor public func contains(_ environment: any UIFocusEnvironment) -> Bool { _FocusEngine.environment(self, contains: environment) }
     open var coordinateSpace: any UICoordinateSpace { self }
     open func focusItems(in rect: CGRect) -> [any UIFocusItem] { _focusItems(in: rect) }
     open func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {}

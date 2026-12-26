@@ -22,7 +22,7 @@ import DeveloperToolsSupport
 /// user picked in its chooser, or whether they backed out, so the completion then reports whether the chooser
 /// was shown, with a nil activity type, when the app comes back to the front. Item providers (from an
 /// activity items configuration) are loaded before sharing.
-@MainActor open class UIActivityViewController: UIViewController {
+@preconcurrency @MainActor open class UIActivityViewController: UIViewController {
     private var _items: [Any] = []
     private var _applicationActivities: [UIActivity] = []
     private var _configuration: (any UIActivityItemsConfigurationReading)?

@@ -19,7 +19,7 @@ import DeveloperToolsSupport
 /// about new words. Learned words are kept in the app's files directory; ignored words belong to the checker.
 /// Without a spell checker (no service, or it doesn't answer), nothing is misspelled and there are no guesses,
 /// as on iOS for a language it has no dictionary for.
-@MainActor open class UITextChecker: NSObject {
+@preconcurrency @MainActor open class UITextChecker: NSObject {
     private var _ignoredWords: [String] = []
     private var _ignoredGrammar: [(String, NSRange)] = []
 

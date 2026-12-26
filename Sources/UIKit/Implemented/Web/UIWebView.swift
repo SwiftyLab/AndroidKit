@@ -20,11 +20,9 @@ import UIKitPlatform
 /// drawing, so views and alerts over it are hidden behind it. JavaScript runs asynchronously on Android, so
 /// `stringByEvaluatingJavaScript(from:)` runs the script but returns nil. `scrollView` is a stand-in the web view
 /// doesn't scroll. Without AndroidKit's WebViewBridge every load fails with `NSURLErrorUnsupportedURL`.
-@MainActor open class UIWebView: UIView, UIScrollViewDelegate {
+@preconcurrency @MainActor open class UIWebView: UIView, UIScrollViewDelegate {
     private var _handle: (any WebViewHandle)?
-    private var _timer: DispatchSourceTimer?
-    private var _lastFrame: (Int, Int, Int, Int)?
-    private var _lastVisible: Bool?
+    private lazy var _placement = _WebViewPlacement(view: self)
     private var _request: URLRequest?
     private var _loading = 0
     private lazy var _scrollView = UIScrollView(frame: bounds)
@@ -39,12 +37,7 @@ import UIKitPlatform
     }
 
     deinit {
-        let handle = _handle
-        let timer = _timer
-        DispatchQueue.main.async {
-            timer?.cancel()
-            handle?.destroy()
-        }
+        _WebViewPlacement.tearDown(_handle)
     }
 
     open weak var delegate: (any UIWebViewDelegate)?
@@ -76,8 +69,9 @@ import UIKitPlatform
     /// The web view, made on first use; nil without the Java helper.
     private func _webView() -> (any WebViewHandle)? {
         if let _handle { return _handle }
-        guard let made = _DocumentPlatform.webViews?.makeWebView() else { return nil }
+        guard let made = _WebViewPlacement.service?.makeWebView() else { return nil }
         _handle = made
+        _placement.handle = made
         made.setScalesPageToFit(scalesPageToFit)
         made.setMediaPlaybackRequiresUserGesture(mediaPlaybackRequiresUserAction)
         made.shouldStartLoad = { [weak self] url, type in
@@ -102,10 +96,10 @@ import UIKitPlatform
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self._loading = max(0, self._loading - 1)
-                self.delegate?.webView(self, didFailLoadWithError: Self._error(androidCode: code, message: message, url: url))
+                self.delegate?.webView(self, didFailLoadWithError: _WebViewPlacement.urlError(androidCode: code, message: message, url: url))
             }
         }
-        made.goBackInApp = { _AppHost.current?.platformBack() ?? false }
+        made.goBackInApp = { _WebViewPlacement.goBackInApp() }
         _sync()
         return made
     }
@@ -116,35 +110,12 @@ import UIKitPlatform
         return _OptionalRequirement.probe({ delegate.webView(self, shouldStartLoadWith: URLRequest(url: u), navigationType: navigation) }) ?? true
     }
 
-    /// Android's `WebViewClient.ERROR_*` codes as URL loading errors.
-    static func _error(androidCode: Int, message: String, url: String?) -> NSError {
-        let code: Int
-        switch androidCode {
-        case -2: code = NSURLErrorCannotFindHost
-        case -6: code = NSURLErrorCannotConnectToHost
-        case -8: code = NSURLErrorTimedOut
-        case -11: code = NSURLErrorSecureConnectionFailed
-        case -12: code = NSURLErrorBadURL
-        case -10: code = NSURLErrorUnsupportedURL
-        case -14: code = NSURLErrorFileDoesNotExist
-        case -4, -5: code = NSURLErrorUserAuthenticationRequired
-        case -15: code = NSURLErrorResourceUnavailable
-        case -7: code = NSURLErrorCannotLoadFromNetwork
-        default: code = NSURLErrorUnknown
-        }
-        var info: [String: Any] = [NSLocalizedDescriptionKey: message]
-        if let url { info[NSURLErrorFailingURLStringErrorKey] = url }
-        return NSError(domain: NSURLErrorDomain, code: code, userInfo: info)
-    }
-
     /// Reports that there's no web view on this platform, as a failed load.
     private func _unavailable(_ url: String?) {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                var info: [String: Any] = [NSLocalizedDescriptionKey: "Web views need AndroidKit's WebViewBridge (hasCode=\"true\")"]
-                if let url { info[NSURLErrorFailingURLStringErrorKey] = url }
-                self.delegate?.webView(self, didFailLoadWithError: NSError(domain: NSURLErrorDomain, code: NSURLErrorUnsupportedURL, userInfo: info))
+                self.delegate?.webView(self, didFailLoadWithError: _WebViewPlacement.unavailableError(url: url))
             }
         }
     }
@@ -153,13 +124,7 @@ import UIKitPlatform
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil {
-            if _handle != nil { _startTracking() }
-        } else {
-            _timer?.cancel()
-            _timer = nil
-            _sync()
-        }
+        _placement.viewDidMoveToWindow()
     }
 
     open override func layoutSubviews() {
@@ -168,50 +133,12 @@ import UIKitPlatform
         _sync()
     }
 
-    private func _startTracking() {
-        guard _timer == nil else { return }
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now(), repeating: .milliseconds(50))
-        timer.setEventHandler { [weak self] in MainActor.assumeIsolated { self?._sync() } }
-        timer.resume()
-        _timer = timer
-    }
-
     /// Whether the view can be seen: in a window, not hidden or transparent up the tree, and not under a
     /// presented view controller.
-    var _isShown: Bool {
-        guard let window, !isHidden, alpha > 0.01 else { return false }
-        var v: UIView? = superview
-        while let view = v {
-            if view.isHidden || view.alpha <= 0.01 { return false }
-            v = view.superview
-        }
-        var top = window.rootViewController
-        while let presented = top?.presentedViewController, !presented.isBeingDismissed { top = presented }
-        if let top, top !== window.rootViewController, let topView = top.viewIfLoaded, !isDescendant(of: topView) { return false }
-        return true
-    }
+    var _isShown: Bool { _placement.isShown }
 
     /// Moves the Android web view to the view's frame in the window's pixels.
-    func _sync() {
-        guard let handle = _handle else { return }
-        let shown = _isShown
-        if shown {
-            let scale = window?.screen.scale ?? UIScreen.main.scale
-            let r = convert(bounds, to: nil)
-            let frame = (Int((r.minX * scale).rounded()), Int((r.minY * scale).rounded()),
-                         Int((r.width * scale).rounded()), Int((r.height * scale).rounded()))
-            if _lastFrame.map({ $0 != frame }) ?? true {
-                _lastFrame = frame
-                handle.setFrame(x: frame.0, y: frame.1, width: frame.2, height: frame.3)
-            }
-        }
-        if _lastVisible != shown {
-            _lastVisible = shown
-            handle.setVisible(shown)
-        }
-        if window != nil { _startTracking() }
-    }
+    func _sync() { _placement.sync() }
 
     // MARK: Loading
 

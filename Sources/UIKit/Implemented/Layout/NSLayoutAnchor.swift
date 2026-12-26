@@ -45,7 +45,7 @@ final class _LayoutAnchorRef {
 
 /// A view's or layout guide's attribute, from which constraints are made. Constraints made by anchors
 /// start inactive, as on iOS.
-@MainActor open class NSLayoutAnchor<AnchorType>: NSObject where AnchorType: AnyObject {
+@preconcurrency @MainActor open class NSLayoutAnchor<AnchorType>: NSObject where AnchorType: AnyObject {
     let _ref: _LayoutAnchorRef
 
     init(_ref: _LayoutAnchorRef) {
@@ -99,7 +99,7 @@ final class _LayoutAnchorRef {
 /// iOS's standard spacing between sibling views and between a view and its superview's edge.
 let _systemSpacing: CGFloat = 8
 
-@MainActor open class NSLayoutXAxisAnchor: NSLayoutAnchor<NSLayoutXAxisAnchor> {
+@preconcurrency @MainActor open class NSLayoutXAxisAnchor: NSLayoutAnchor<NSLayoutXAxisAnchor> {
     /// A dimension: the distance from this anchor to `otherAnchor`.
     @discardableResult open func anchorWithOffset(to otherAnchor: NSLayoutXAxisAnchor) -> NSLayoutDimension {
         NSLayoutDimension(_ref: _LayoutAnchorRef(from: _ref, to: otherAnchor._ref))
@@ -119,7 +119,7 @@ let _systemSpacing: CGFloat = 8
     // MARK: @generated stubs end
 }
 
-@MainActor open class NSLayoutYAxisAnchor: NSLayoutAnchor<NSLayoutYAxisAnchor> {
+@preconcurrency @MainActor open class NSLayoutYAxisAnchor: NSLayoutAnchor<NSLayoutYAxisAnchor> {
     /// A dimension: the distance from this anchor to `otherAnchor`.
     @discardableResult open func anchorWithOffset(to otherAnchor: NSLayoutYAxisAnchor) -> NSLayoutDimension {
         NSLayoutDimension(_ref: _LayoutAnchorRef(from: _ref, to: otherAnchor._ref))
@@ -140,7 +140,7 @@ let _systemSpacing: CGFloat = 8
     // MARK: @generated stubs end
 }
 
-@MainActor open class NSLayoutDimension: NSLayoutAnchor<NSLayoutDimension> {
+@preconcurrency @MainActor open class NSLayoutDimension: NSLayoutAnchor<NSLayoutDimension> {
     @discardableResult open func constraint(equalToConstant c: CGFloat) -> NSLayoutConstraint {
         _constraint(.equal, nil, constant: c)
     }

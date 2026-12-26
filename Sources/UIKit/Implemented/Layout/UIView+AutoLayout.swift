@@ -15,6 +15,18 @@ import DeveloperToolsSupport
 
 import UIKitPlatform
 
+/// A constraint the layout state refers to without keeping it.
+@MainActor final class _WeakConstraint {
+    weak var constraint: NSLayoutConstraint?
+    init(_ c: NSLayoutConstraint) { constraint = c }
+}
+
+/// A view the layout state refers to without keeping it.
+@MainActor final class _WeakView {
+    weak var view: UIView?
+    init(_ v: UIView) { view = v }
+}
+
 /// Auto Layout state a view gets once it takes part (constraints, anchors, guides, priorities). Views
 /// that never use Auto Layout don't have one.
 @MainActor final class _ViewLayoutState {
@@ -42,6 +54,11 @@ import UIKitPlatform
     var engineDirty = false
     /// Scroll views' offsets that constraints depend on changed since then.
     var engineScrolled = false
+    /// Constraints whose constant alone changed since then (the engine changes just those).
+    var changedConstants: [_WeakConstraint] = []
+    /// Views whose own engine constraints alone changed since then (their content size, or the frame their
+    /// autoresizing mask turns into constraints): the engine remakes just those.
+    var changedItems: [_WeakView] = []
     /// Some view in the tree needs `updateConstraints()`.
     var subtreeNeedsUpdateConstraints = false
     var solving = false
@@ -152,6 +169,37 @@ extension UIView {
         root.setNeedsLayout()
     }
 
+    /// Only the constant of an installed constraint changed: unless something else did too, the engine replaces
+    /// just that constraint, without going through the whole tree (scroll-driven headers change one each frame).
+    func _alConstantDidChange(_ constraint: NSLayoutConstraint) {
+        guard _AutoLayout.inUse else { return }
+        let root = _alRoot
+        let state = root._alState
+        if !state.engineDirty {
+            if state.changedConstants.count < 64 { state.changedConstants.append(_WeakConstraint(constraint)) }
+            else { state.engineDirty = true }
+        }
+        root.setNeedsLayout()
+    }
+
+    /// Only what the engine makes from this view itself changed (its content size or priorities, or the frame it
+    /// translates into constraints): unless something else did too, the engine remakes just those constraints,
+    /// without going through the whole tree, as iOS's engine changes just them. Hosting views that update their
+    /// content (and their size) often would otherwise solve the whole window each time.
+    func _alItemDidChange() {
+        guard _AutoLayout.inUse else { return }
+        let root = _alRoot
+        let state = root._alState
+        if !state.engineDirty {
+            if state.changedItems.count < 256 {
+                if !state.changedItems.contains(where: { $0.view === self }) { state.changedItems.append(_WeakView(self)) }
+            } else {
+                state.engineDirty = true
+            }
+        }
+        root.setNeedsLayout()
+    }
+
     /// Only a scroll view's offset changed, which fewer constraints depend on.
     func _alDidScroll() {
         guard _AutoLayout.inUse else { return }
@@ -172,16 +220,25 @@ extension UIView {
     func _alPrepareLayout() {
         guard _AutoLayout.inUse else { return }
         let root = _alRoot
-        guard let state = root._alStorage, state.engineDirty || state.engineScrolled || state.subtreeNeedsUpdateConstraints, !state.solving else { return }
+        guard let state = root._alStorage,
+              state.engineDirty || state.engineScrolled || !state.changedConstants.isEmpty || !state.changedItems.isEmpty
+                || state.subtreeNeedsUpdateConstraints,
+              !state.solving else { return }
         state.solving = true
         defer { state.solving = false }
         if state.subtreeNeedsUpdateConstraints { _AutoLayout.updateConstraints(in: root) }
-        let onlyScrolled = state.engineScrolled && !state.engineDirty
+        let constants = state.engineDirty ? [] : state.changedConstants.compactMap(\.constraint)
+        let items = state.engineDirty ? [] : state.changedItems.compactMap(\.view)
+        // Unless the tree's constraints changed, only what was noted changes: `updateConstraints()` that remade
+        // nothing (a stack view asked to, say) doesn't send the whole tree through the solver again.
+        let onlyScrolled = !state.engineDirty
         state.engineDirty = false
         state.engineScrolled = false
+        state.changedConstants = []
+        state.changedItems = []
         let engine = state.engine ?? _LayoutEngine(root: root)
         state.engine = engine
-        engine.update(onlyScrolled: onlyScrolled)
+        engine.update(onlyScrolled: onlyScrolled, changedConstants: constants, changedItems: items)
     }
 
     /// `layoutSubviews()`'s default: subviews that don't translate their autoresizing mask take the
@@ -194,9 +251,11 @@ extension UIView {
         }
     }
 
-    /// Sets the frame through bounds and center, so it holds under a transform, as Auto Layout does.
+    /// Sets the frame through bounds and center, so it holds under a transform, as Auto Layout does. As on iOS,
+    /// the bounds are set even when their size stays the same (views that override `bounds` to round their
+    /// corners or update a shadow rely on that), the center only when it moves.
     func _alSetFrame(_ f: CGRect) {
-        if bounds.size != f.size { bounds = CGRect(origin: bounds.origin, size: f.size) }
+        bounds = CGRect(origin: bounds.origin, size: f.size)
         let anchor = layer.anchorPoint
         let c = CGPoint(x: f.minX + f.width * anchor.x, y: f.minY + f.height * anchor.y)
         if center != c { center = c }
@@ -206,7 +265,7 @@ extension UIView {
     func _alFrameDidChange() {
         guard let state = _alStorage, state.isEngineItem, translatesAutoresizingMaskIntoConstraints || superview == nil,
               let input = state.inputFrame else { return }
-        if input.frame != _alUntransformedFrame || input.superviewSize != (superview?.bounds.size ?? .zero) { _alSetNeedsSolve() }
+        if input.frame != _alUntransformedFrame || input.superviewSize != (superview?.bounds.size ?? .zero) { _alItemDidChange() }
     }
 
     /// The frame without the transform, from the center and bounds: what Auto Layout reads and sets.
@@ -224,7 +283,7 @@ extension UIView {
         guard _AutoLayout.inUse, let state = _alStorage, state.isEngineItem else { return }
         // Setting a label's text to what it was (each layout pass, say) needn't solve again.
         if let used = state.usedContentSize, _LayoutEngine.measure(self, labelWidth: state.usedLabelWidth) == used { return }
-        _alSetNeedsSolve()
+        _alItemDidChange()
         if let stack = superview as? UIStackView, stack.distribution == .fillProportionally { stack._arrangedSubviewChanged(self) }
     }
 
@@ -368,7 +427,7 @@ extension UIView {
         case (false, .horizontal): state.compression.horizontal = priority
         case (false, .vertical): state.compression.vertical = priority
         }
-        if state.isEngineItem { _alSetNeedsSolve() }
+        if state.isEngineItem { _alItemDidChange() }
     }
 
     /// `systemLayoutSizeFitting`: solves the view's own subtree in a separate engine, with the target

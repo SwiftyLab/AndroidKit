@@ -10,6 +10,22 @@ public struct ColorResource: Hashable, @unchecked Sendable {
         self.name = name
         self.bundle = bundle
     }
+
+    /// The same name in the same bundle.
+    public static func == (a: ColorResource, b: ColorResource) -> Bool {
+        a.name == b.name && a.bundle == b.bundle
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(bundle)
+    }
+
+    public var hashValue: Int {
+        var hasher = Hasher()
+        hash(into: &hasher)
+        return hasher.finalize()
+    }
 }
 
 public struct ImageResource: Hashable, @unchecked Sendable {
@@ -19,5 +35,21 @@ public struct ImageResource: Hashable, @unchecked Sendable {
     public init(name: String, bundle: Bundle) {
         self.name = name
         self.bundle = bundle
+    }
+
+    /// The same name in the same bundle.
+    public static func == (a: ImageResource, b: ImageResource) -> Bool {
+        a.name == b.name && a.bundle == b.bundle
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(bundle)
+    }
+
+    public var hashValue: Int {
+        var hasher = Hasher()
+        hash(into: &hasher)
+        return hasher.finalize()
     }
 }

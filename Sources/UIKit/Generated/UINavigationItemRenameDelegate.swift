@@ -16,10 +16,10 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UINavigationItemRenameDelegate: AnyObject {
-    @MainActor func navigationItem(_: UINavigationItem, didEndRenamingWith title: String)
-    @MainActor func navigationItem(_: UINavigationItem, shouldEndRenamingWith title: String) -> Bool
-    @MainActor func navigationItem(_: UINavigationItem, willBeginRenamingWith suggestedTitle: String, selectedRange: Swift.Range<String.Index>) -> (String, Swift.Range<String.Index>)
-    @MainActor func navigationItemShouldBeginRenaming(_: UINavigationItem) -> Bool
+@preconcurrency @MainActor public protocol UINavigationItemRenameDelegate: AnyObject {
+    @preconcurrency @MainActor func navigationItem(_: UINavigationItem, didEndRenamingWith title: String)
+    @preconcurrency @MainActor func navigationItem(_: UINavigationItem, shouldEndRenamingWith title: String) -> Bool
+    @preconcurrency @MainActor func navigationItem(_: UINavigationItem, willBeginRenamingWith suggestedTitle: String, selectedRange: Swift.Range<String.Index>) -> (String, Swift.Range<String.Index>)
+    @preconcurrency @MainActor func navigationItemShouldBeginRenaming(_: UINavigationItem) -> Bool
 }
 

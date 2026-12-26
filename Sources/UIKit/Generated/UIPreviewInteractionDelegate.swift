@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIPreviewInteractionDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIPreviewInteractionDelegate: NSObjectProtocol {
     func previewInteraction(_ previewInteraction: UIPreviewInteraction, didUpdateCommitTransition transitionProgress: CGFloat, ended: Bool)
     func previewInteraction(_ previewInteraction: UIPreviewInteraction, didUpdatePreviewTransition transitionProgress: CGFloat, ended: Bool)
     func previewInteractionDidCancel(_ previewInteraction: UIPreviewInteraction)

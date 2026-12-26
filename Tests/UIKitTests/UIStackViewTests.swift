@@ -57,6 +57,34 @@ extension SharedStateTests {
         #expect(v[2].frame == CGRect(x: 130, y: 0, width: 20, height: 100))
     }
 
+    @Test func aViewWithNothingSizingItNeverGoesBelowZero() {
+        // A stack sized by its content, with an empty container (nothing sizing it) between two views: hugging
+        // shrinks the stack to its content, and the empty container stays at zero rather than going negative.
+        let root = autoLayoutRoot(300, 600)
+        let top = IntrinsicView(50, 100), empty = UIView(), bottom = IntrinsicView(50, 120)
+        for axis in [NSLayoutConstraint.Axis.vertical, .horizontal] {
+            let stack = UIStackView(arrangedSubviews: [top, empty, bottom])
+            stack.axis = axis
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+                stack.topAnchor.constraint(equalTo: root.topAnchor),
+            ])
+            root.layoutIfNeeded()
+            if axis == .vertical {
+                #expect(empty.frame.height == 0)
+                #expect(bottom.frame.minY == 100)
+                #expect(stack.frame.height == 220)
+            } else {
+                #expect(empty.frame.width == 0)
+                #expect(bottom.frame.minX == 50)
+                #expect(stack.frame.width == 100)
+            }
+            stack.removeFromSuperview()
+        }
+    }
+
     @Test func fillHonorsHuggingPriorities() {
         let (root, stack, v) = stack([(50, 20), (60, 20), (70, 20)])
         stack.spacing = 10

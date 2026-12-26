@@ -76,6 +76,10 @@ import DeveloperToolsSupport
         var relation: _Cassowary.Relation
         var strength: Double
         var describe: () -> String
+        /// For the app's constraints: the constant the expression subtracts (signed as below), and -1 when a
+        /// right-to-left layout flips it.
+        var constant: Double? = nil
+        var constantSign: Double? = nil
 
         var signature: Signature {
             Signature(ids: expression.terms.map { ObjectIdentifier($0.0) }, coefficients: expression.terms.map(\.1),
@@ -102,10 +106,17 @@ import DeveloperToolsSupport
     private var participants: [AnyObject] = []
     private var participantIDs = Set<ObjectIdentifier>()
     private var published: [ObjectIdentifier: WeakBox] = [:]
+    /// Margins of views that preserve their superview's, from the frames being solved (see `updateMargins`).
+    private var marginOverrides: [ObjectIdentifier: UIEdgeInsets] = [:]
+    /// The views whose margins this pass read.
+    private var marginReaders: [ObjectIdentifier: WeakBox] = [:]
     /// Widths that multi-line labels were last solved at; their heights depend on them.
     private var labelWidths: [ObjectIdentifier: CGFloat] = [:]
     /// Content sizes used in this pass (labels' baselines read them).
     private var contentSizes: [ObjectIdentifier: CGSize] = [:]
+    /// The views whose baselines the app's constraints read in the last pass: their content size is in those
+    /// constraints too.
+    private var baselineReaders = Set<ObjectIdentifier>()
     private var retiredItems = 0
     /// The views (scroll views) whose bounds origin the constraints of the last pass depend on.
     private var crossedViews: [ObjectIdentifier: WeakBox] = [:]
@@ -115,6 +126,9 @@ import DeveloperToolsSupport
     /// the whole tree: the app's that cross a scroll view (with their containers), and the frame guides.
     private var scrollConstraints: [(constraint: WeakBox, container: WeakBox)] = []
     private var scrollFrameGuides: [WeakBox] = []
+    /// The scroll content guides the app's constraints size, on each axis: their content size comes from those
+    /// constraints alone, without the pull toward the size set in code.
+    private var sizedContent: [ObjectIdentifier: (horizontal: Bool, vertical: Bool)] = [:]
 
     init(root: UIView, fitting: Fitting? = nil) {
         self.root = root
@@ -124,10 +138,11 @@ import DeveloperToolsSupport
     // MARK: Solving
 
     /// Brings the solver up to date with the tree's constraints and publishes the frames. With `onlyScrolled`,
-    /// nothing but scroll views' offsets changed since the last time.
-    func update(onlyScrolled: Bool = false) {
+    /// nothing but scroll views' offsets, the constants of `changedConstants`, and the constraints the engine makes
+    /// from `changedItems` themselves (content size, autoresizing frame), changed since the last time.
+    func update(onlyScrolled: Bool = false, changedConstants: [NSLayoutConstraint] = [], changedItems: [UIView] = []) {
         guard let root else { return }
-        if !onlyScrolled || !solveScrolled(root) { solve(root) }
+        if !onlyScrolled || !solveScrolled(root, changedConstants: changedConstants, changedItems: changedItems) { solve(root) }
         publish(root)
         releaseParticipants()
     }
@@ -155,16 +170,54 @@ import DeveloperToolsSupport
         Self.fullPasses += 1
         // A long-lived solver keeps the variables of items that left; start afresh now and then.
         if retiredItems > 512 { reset() }
-        // Multi-line labels get their height from their solved width, so solve until the widths settle.
+        // Multi-line labels get their height from their solved width, so solve until the widths settle. Only
+        // the first round goes through the tree: after it, just the labels whose width changed are measured
+        // again, unless margins changed too (or a baseline reads the label's size).
+        marginOverrides = [:]
+        var relabeled: [UIView]? = nil
         for _ in 0..<4 {
-            apply(wanted(root))
+            if let relabeled, let change = remade(relabeled, root: root) {
+                solver.batch { self.change(remove: change.remove, add: change.add) }
+            } else {
+                marginReaders = [:]
+                apply(wanted(root))
+            }
             solver.updateVariables()
-            if !updateLabelWidths(root) { break }
+            let labels = updateLabelWidths(root)
+            let marginsChanged = updateMargins()
+            if labels.isEmpty && !marginsChanged { break }
+            relabeled = marginsChanged ? nil : labels
         }
     }
 
-    /// Solves again with just the constraints that scrolling changes; false if that isn't enough.
-    private func solveScrolled(_ root: UIView) -> Bool {
+    /// The engine's own constraints of `views` made again (their content size, priorities or autoresizing frame
+    /// changed), as the entries to take out and those to put in; nil if more than those changes (a baseline reads
+    /// a view's size). Views that took no part in the last pass have none in the solver.
+    private func remade(_ views: [UIView], root: UIView) -> (remove: [(key: Key, value: Entry)], add: [Wanted])? {
+        var made: [Wanted] = [], dropped: [Key] = []
+        for view in views {
+            let id = ObjectIdentifier(view)
+            guard participantIDs.contains(id), let it = items[id], it.object === view else { continue }
+            guard !baselineReaders.contains(id) else { return nil }
+            let own = implicitConstraints(view, root: root)
+            let keys = Set(own.map(\.key))
+            for k in 0..<8 where entries[.implicit(id, k)] != nil && !keys.contains(.implicit(id, k)) { dropped.append(.implicit(id, k)) }
+            made += own
+        }
+        return changes(made, dropping: dropped)
+    }
+
+    /// The entries to take out and the constraints to put in for `wanted` (those that differ from the solver's).
+    private func changes(_ wanted: [Wanted], dropping dropped: [Key] = []) -> (remove: [(key: Key, value: Entry)], add: [Wanted]) {
+        let add = wanted.filter { entries[$0.key]?.signature != $0.signature }
+        let remove = (add.map(\.key) + dropped).compactMap { k in entries[k].map { (key: k, value: $0) } }
+            .sorted { $0.value.order < $1.value.order }
+        return (remove, add)
+    }
+
+    /// Solves again with just the constraints that scrolling changes, those whose constant changed, and those the
+    /// engine makes from the changed items; false if that isn't enough.
+    private func solveScrolled(_ root: UIView, changedConstants: [NSLayoutConstraint] = [], changedItems: [UIView] = []) -> Bool {
         guard !entries.isEmpty else { return false }
         let objects = published.values.compactMap(\.object)
         guard objects.count == published.count else { return false }
@@ -178,12 +231,33 @@ import DeveloperToolsSupport
                   let w = userConstraint(c, in: view) else { return false }
             moved.append(w)
         }
-        let add = moved.filter { entries[$0.key]?.signature != $0.signature }
-        let remove = add.compactMap { w in entries[w.key].map { (key: w.key, value: $0) } }.sorted { $0.value.order < $1.value.order }
-        solver.batch { change(remove: remove, add: add) }
+        // A changed constant shifts the constraint's expression by the difference; the rest of it stays.
+        for c in changedConstants {
+            let key = Key.user(ObjectIdentifier(c))
+            guard !moved.contains(where: { $0.key == key }) else { continue }
+            guard c.isActive, let e = entries[key], let used = e.wanted.constant else { return false }
+            var constant = Double(c.constant)
+            if let sign = e.wanted.constantSign { constant *= sign }
+            var w = e.wanted
+            w.expression.constant += used - constant
+            w.constant = constant
+            moved.append(w)
+        }
+        guard let own = remade(changedItems, root: root) else { return false }
+        let other = changes(moved)
+        let remove = (other.remove + own.remove).sorted { $0.value.order < $1.value.order }
+        solver.batch { change(remove: remove, add: other.add + own.add) }
         solver.updateVariables()
         participants = objects
-        return !updateLabelWidths(root)
+        // Labels whose width changed are measured again at it, a few rounds at most, as in a whole pass.
+        for _ in 0..<3 {
+            let labels = updateLabelWidths(root)
+            if labels.isEmpty { return true }
+            guard let again = remade(labels, root: root) else { return false }
+            solver.batch { change(remove: again.remove, add: again.add) }
+            solver.updateVariables()
+        }
+        return updateLabelWidths(root).isEmpty
     }
 
     private func reset() {
@@ -193,11 +267,20 @@ import DeveloperToolsSupport
         retiredItems = 0
     }
 
-    /// Strength of a priority: required at 1000; below it, ten times stronger every 150 levels, so each
-    /// level clearly outweighs the ones below.
+    /// Strength of a priority: required at 1000; below it, ten times stronger every 150 levels. The solver
+    /// satisfies strengths in order (see `_Cassowary`), so any higher priority wins over any number of lower ones.
     nonisolated static func strength(_ priority: UILayoutPriority) -> Double {
         let p = Double(priority.rawValue)
         return p >= 1000 ? _Cassowary.required : pow(10, max(0, p) / 150)
+    }
+
+    /// Strength that keeps a size nothing pins down from going negative: priority 2, just above the stack views'
+    /// "fit the content" preferences at 1 and below, so an empty stack inside a stack stays at zero.
+    nonisolated static let ambiguityStrength = strength(UILayoutPriority(2))
+
+    /// Strength of a content-size constraint: just short of required at 1000.
+    nonisolated static func contentStrength(_ priority: UILayoutPriority) -> Double {
+        strength(UILayoutPriority(min(priority.rawValue, 999.999)))
     }
 
     nonisolated static func clean(_ x: Double) -> CGFloat {
@@ -339,6 +422,9 @@ import DeveloperToolsSupport
         return it
     }
 
+    /// While a constraint is read: the scroll view whose edges in it are its content's.
+    private var contentEdges: UIScrollView?
+
     private func participate(_ object: AnyObject) {
         if participantIDs.insert(ObjectIdentifier(object)).inserted { participants.append(object) }
     }
@@ -359,15 +445,36 @@ import DeveloperToolsSupport
         return (object as? UILayoutGuide)?._owningView
     }
 
+    /// The scroll view whose edges a constraint between it and a view inside it means: as on iOS, the edges
+    /// (and edge margins) of a scroll view, to its content, are its content area's; its size and centre are
+    /// still its frame's.
+    private func contentEdgeScrollView(_ c: NSLayoutConstraint, in container: UIView) -> UIScrollView? {
+        guard let scrollView = container as? UIScrollView else { return nil }
+        let leaves = c._first.leaves + (c._second?.leaves ?? [])
+        guard leaves.contains(where: { $0.0 === scrollView && Self.isEdgeAttribute($0.1) }),
+              leaves.contains(where: { leaf in ownerView(leaf.0).map { $0 !== scrollView } ?? false }) else { return nil }
+        return scrollView
+    }
+
+    static func isEdgeAttribute(_ a: NSLayoutConstraint.Attribute) -> Bool {
+        switch a {
+        case .left, .right, .top, .bottom, .leading, .trailing,
+             .leftMargin, .rightMargin, .topMargin, .bottomMargin, .leadingMargin, .trailingMargin: return true
+        default: return false
+        }
+    }
+
     /// The tree's constraints, and the engine's own, in the order they go into the solver.
     private func wanted(_ root: UIView) -> [Wanted] {
         participants = []
         participantIDs = []
         contentSizes = [:]
+        baselineReaders = []
         for box in crossedViews.values { (box.object as? UIView)?._alStorage?.solvedBoundsOrigin = nil }
         crossedViews = [:]
         scrollConstraints = []
         scrollFrameGuides = []
+        sizedContent = [:]
         if fitting != nil { participate(root) }
 
         // The app's constraints (and stack views'), with the view their expression is in.
@@ -413,6 +520,21 @@ import DeveloperToolsSupport
         for v in views.dropFirst() {
             guard let common = UIView._alCommonAncestor(container, v) else { return nil }
             container = common
+        }
+        let contentScrollView = contentEdgeScrollView(c, in: container)
+        if let contentScrollView { participate(contentScrollView.contentLayoutGuide) }
+        for (object, attribute) in leaves {
+            let guide: UILayoutGuide
+            if let g = object as? UILayoutGuide, g._system == .scrollContent { guide = g }
+            else if let contentScrollView, object === contentScrollView, Self.isEdgeAttribute(attribute) { guide = contentScrollView.contentLayoutGuide }
+            else { continue }
+            var sized = sizedContent[ObjectIdentifier(guide)] ?? (false, false)
+            switch attribute {
+            case .right, .trailing, .width, .centerX, .rightMargin, .trailingMargin, .centerXWithinMargins: sized.horizontal = true
+            case .bottom, .height, .centerY, .bottomMargin, .centerYWithinMargins, .lastBaseline: sized.vertical = true
+            default: continue
+            }
+            sizedContent[ObjectIdentifier(guide)] = sized
         }
         for (object, _) in leaves {
             participate(object)
@@ -494,10 +616,12 @@ import DeveloperToolsSupport
 
     private func expression(_ object: AnyObject, _ attribute: NSLayoutConstraint.Attribute, in container: UIView) -> Expression? {
         let object = baselineObject(object, attribute)
-        let r = rect(object, in: container)
+        var r = rect(object, in: container)
+        if let scrollView = contentEdges, object === scrollView, Self.isEdgeAttribute(attribute) {
+            r = rect(scrollView.contentLayoutGuide, in: container)
+        }
         let view = object as? UIView
-        let m = view?.layoutMargins ?? .zero
-        if let view, Self.isMarginAttribute(attribute) { view._alState.usedMargins = m }
+        let m = view.flatMap { Self.isMarginAttribute(attribute) ? margins($0) : nil } ?? .zero
         let rtl = Self.isDirectional(attribute) && isRightToLeft(object)
         let left = r.x, right = r.x + r.width, top = r.y, bottom = r.y + r.height
         switch attribute {
@@ -539,6 +663,7 @@ import DeveloperToolsSupport
     /// A baseline as `top + a × height + b` (labels centre their text vertically; views without text
     /// have their baseline at the bottom, as on iOS).
     private func baseline(_ view: UIView, first: Bool) -> (CGFloat, CGFloat) {
+        baselineReaders.insert(ObjectIdentifier(view))
         if let label = view as? UILabel, let font = label.font, !(label.text ?? "").isEmpty {
             let height = contentSizes[ObjectIdentifier(label)]?.height ?? label.intrinsicContentSize.height
             return first ? (0.5, font.ascender - height / 2) : (0.5, height / 2 + font.descender)
@@ -550,6 +675,8 @@ import DeveloperToolsSupport
     }
 
     private func userConstraint(_ c: NSLayoutConstraint, in container: UIView) -> Wanted? {
+        contentEdges = contentEdgeScrollView(c, in: container)
+        defer { contentEdges = nil }
         guard let lhs = expression(c._first, in: container) else { return nil }
         var rhs = Expression()
         if let second = c._second {
@@ -557,7 +684,8 @@ import DeveloperToolsSupport
             rhs = e * Double(c.multiplier)
         }
         var constant = Double(c.constant)
-        if Self.isDirectional(c.firstAttribute), let first = c.firstItem, isRightToLeft(first) { constant = -constant }
+        var sign = 1.0
+        if Self.isDirectional(c.firstAttribute), let first = c.firstItem, isRightToLeft(first) { constant = -constant; sign = -1 }
         let relation: _Cassowary.Relation
         switch c.relation {
         case .equal: relation = .equal
@@ -565,7 +693,8 @@ import DeveloperToolsSupport
         case .greaterThanOrEqual: relation = .greaterThanOrEqual
         }
         return Wanted(key: .user(ObjectIdentifier(c)), expression: (lhs - rhs + -constant).reduced, relation: relation,
-                      strength: Self.strength(c.priority), describe: { [weak c] in c?.description ?? "<NSLayoutConstraint>" })
+                      strength: Self.strength(c.priority), describe: { [weak c] in c?.description ?? "<NSLayoutConstraint>" },
+                      constant: constant, constantSign: sign)
     }
 
     // MARK: Implicit constraints
@@ -703,13 +832,22 @@ import DeveloperToolsSupport
         let name = { [weak view] in view.map { _LayoutDescription.item($0) } ?? "view" }
         var result: [Wanted] = []
         for (axis, value, variable, keys) in [(NSLayoutConstraint.Axis.horizontal, size.width, it.width, (4, 5)),
-                                              (.vertical, size.height, it.height, (6, 7))] where value >= 0 {
+                                              (.vertical, size.height, it.height, (6, 7))] {
             let label = axis == .horizontal ? "width" : "height"
+            guard value >= 0 else {
+                // A size nothing pins down, such as an empty stack view's, stays at zero rather than going negative
+                // to fit the rest: iOS's engine settles such a size at zero too.
+                result.append(equal(.implicit(id, keys.1), Expression(variable), Expression(0), Self.ambiguityStrength, .greaterThanOrEqual) {
+                    "\(name()).\(label) >= 0 (unconstrained size)" })
+                continue
+            }
             let hug = view.contentHuggingPriority(for: axis), resist = view.contentCompressionResistancePriority(for: axis)
             let v = Double(value)
-            result.append(equal(.implicit(id, keys.0), Expression(variable), Expression(v), Self.strength(hug), .lessThanOrEqual) {
+            // Required hugging or compression resistance gives way to the app's required constraints, as on iOS
+            // (a button that resists compression at 1000 still narrows to the width its edges are pinned to).
+            result.append(equal(.implicit(id, keys.0), Expression(variable), Expression(v), Self.contentStrength(hug), .lessThanOrEqual) {
                 "NSContentSizeLayoutConstraint \(name()).\(label) <= \(v) (hugging \(hug.rawValue))" })
-            result.append(equal(.implicit(id, keys.1), Expression(variable), Expression(v), Self.strength(resist), .greaterThanOrEqual) {
+            result.append(equal(.implicit(id, keys.1), Expression(variable), Expression(v), Self.contentStrength(resist), .greaterThanOrEqual) {
                 "NSContentSizeLayoutConstraint \(name()).\(label) >= \(v) (compression resistance \(resist.rawValue))" })
         }
         return result
@@ -743,7 +881,7 @@ import DeveloperToolsSupport
         // Note the insets this pass reads, so only a change to them solves again.
         switch system {
         case .safeArea, .keyboard: owner._alState.usedSafeArea = owner.safeAreaInsets
-        case .margins, .readableContent: owner._alState.usedMargins = owner.layoutMargins
+        case .margins, .readableContent: _ = margins(owner)
         case .scrollContent, .scrollFrame: break
         }
         let name = guide.identifier
@@ -763,14 +901,18 @@ import DeveloperToolsSupport
             let size = (owner as? UIScrollView)?.contentSize ?? .zero
             let w = Double(size.width), h = Double(size.height)
             let weak = Self.strength(UILayoutPriority(1))
-            return [
+            // An axis the app's constraints size takes its size from them alone: pulled toward the size set in
+            // code, a view in the content with nothing sizing it could shrink below zero to keep it.
+            let sized = sizedContent[id] ?? (false, false)
+            var result = [
                 equal(.implicit(id, 0), Expression(g.minX), Expression(0)) { "'\(name)'.minX == 0" },
                 equal(.implicit(id, 1), Expression(g.minY), Expression(0)) { "'\(name)'.minY == 0" },
-                equal(.implicit(id, 2), Expression(g.width), Expression(w), weak) { "'\(name)'.width == \(w) @1" },
-                equal(.implicit(id, 3), Expression(g.height), Expression(h), weak) { "'\(name)'.height == \(h) @1" },
                 equal(.implicit(id, 4), Expression(g.width), Expression(0), _Cassowary.required, .greaterThanOrEqual) { "'\(name)'.width >= 0" },
                 equal(.implicit(id, 5), Expression(g.height), Expression(0), _Cassowary.required, .greaterThanOrEqual) { "'\(name)'.height >= 0" },
             ]
+            if !sized.horizontal { result.append(equal(.implicit(id, 2), Expression(g.width), Expression(w), weak) { "'\(name)'.width == \(w) @1" }) }
+            if !sized.vertical { result.append(equal(.implicit(id, 3), Expression(g.height), Expression(h), weak) { "'\(name)'.height == \(h) @1" }) }
+            return result
         }
         if system == .scrollFrame {
             // The scroll view's frame, in its content's coordinates: where its bounds are.
@@ -782,7 +924,7 @@ import DeveloperToolsSupport
                 equal(.implicit(id, 3), Expression(g.height), Expression(o.height)) { "'\(name)'.height == owner.height" },
             ]
         }
-        let insets = system == .safeArea ? owner.safeAreaInsets : owner.layoutMargins
+        let insets = system == .safeArea ? owner.safeAreaInsets : margins(owner)
         let l = Double(insets.left), r = Double(insets.right), t = Double(insets.top), b = Double(insets.bottom)
         let innerWidth = Expression(o.width) + -(l + r)
         var result = [
@@ -806,11 +948,49 @@ import DeveloperToolsSupport
         return result
     }
 
+    // MARK: Layout margins
+
+    /// The margins the engine reads for a view: as they will be once the solved frames apply, for views whose
+    /// margins depend on where they are (`preservesSuperviewLayoutMargins`).
+    private func margins(_ view: UIView) -> UIEdgeInsets {
+        let id = ObjectIdentifier(view)
+        let m = marginOverrides[id] ?? view.layoutMargins
+        view._alState.usedMargins = m
+        marginReaders[id] = WeakBox(view)
+        return m
+    }
+
+    /// Margins the solved frames give views that preserve their superview's margins; true if any differ from
+    /// those this pass read (solve again with them).
+    private func updateMargins() -> Bool {
+        var changed = false
+        for box in marginReaders.values {
+            guard let view = box.object as? UIView, Self.marginsFollowFrames(view) else { continue }
+            let solved = view._effectiveLayoutMargins(frameOf: { v in
+                let id = ObjectIdentifier(v)
+                guard self.participantIDs.contains(id), let it = self.items[id], it.object === v else { return v.frame }
+                return v.frame(forAlignmentRect: it.rect)
+            })
+            let id = ObjectIdentifier(view)
+            let used = marginOverrides[id] ?? view._alState.usedMargins ?? view.layoutMargins
+            guard abs(solved.left - used.left) > 0.001 || abs(solved.right - used.right) > 0.001
+                    || abs(solved.top - used.top) > 0.001 || abs(solved.bottom - used.bottom) > 0.001 else { continue }
+            marginOverrides[id] = solved
+            changed = true
+        }
+        return changed
+    }
+
+    /// Whether a view's margins depend on its frame: it preserves its superview's.
+    static func marginsFollowFrames(_ view: UIView) -> Bool {
+        view.preservesSuperviewLayoutMargins && view.superview != nil
+    }
+
     // MARK: Multi-line labels
 
-    /// Records the widths multi-line labels were solved at; true if any changed (solve again).
-    private func updateLabelWidths(_ root: UIView) -> Bool {
-        var changed = false
+    /// Records the widths multi-line labels were solved at; the labels whose width changed (solve again).
+    private func updateLabelWidths(_ root: UIView) -> [UIView] {
+        var changed: [UIView] = []
         for object in participants {
             guard let label = object as? UIView, _LayoutEngine.wrapsToWidth(label),
                   !label.translatesAutoresizingMaskIntoConstraints || (fitting != nil && label === root),
@@ -819,7 +999,7 @@ import DeveloperToolsSupport
             let id = ObjectIdentifier(label)
             if let old = labelWidths[id], abs(old - width) < 0.5 { continue }
             labelWidths[id] = width
-            changed = true
+            changed.append(label)
         }
         return changed
     }

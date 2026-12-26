@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UILargeContentViewerItem: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UILargeContentViewerItem: NSObjectProtocol {
     var largeContentImage: UIImage? { get }
     var largeContentImageInsets: UIEdgeInsets { get }
     var largeContentTitle: String? { get }

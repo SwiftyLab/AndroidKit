@@ -25,7 +25,7 @@ import DeveloperToolsSupport
 /// Material's: a connected button group, where each segment is a button with a small gap to the next. The selected one is
 /// a capsule in another color, the pressed one has smaller inner corners and a state layer, and nothing slides. A momentary
 /// control's segments only look pressed.
-@MainActor open class UISegmentedControl: UIControl, UISpringLoadedInteractionSupporting {
+@preconcurrency @MainActor open class UISegmentedControl: UIControl, UISpringLoadedInteractionSupporting {
     private static let _indicatorInset: CGFloat = 2
     private static let _dividerHeight: CGFloat = 16
 
@@ -426,7 +426,7 @@ import DeveloperToolsSupport
                 divider.backgroundColor = UIColor.separator.resolvedColor(with: traits)
                 // Dividers next to the indicator or a pressed segment fade out.
                 let near = [i, i + 1].contains { _shownIndex == $0 || (_highlightedIndex == $0 && _pressedInside && !_draggingSelection) }
-                divider.alpha = near || _style.buttons != nil ? 0 : 1
+                divider.alpha = near || _style.buttons != nil || _style.showsDividers == false ? 0 : 1
             }
         }
         setNeedsLayout()

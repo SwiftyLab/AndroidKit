@@ -14,7 +14,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor open class UITouch: NSObject {
+@preconcurrency @MainActor open class UITouch: NSObject {
     open internal(set) var phase: UITouch.Phase = .began
     open internal(set) var timestamp: TimeInterval = 0
     open internal(set) var tapCount = 1
@@ -89,11 +89,14 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIEvent: NSObject {
+@preconcurrency @MainActor open class UIEvent: NSObject {
     open internal(set) var timestamp: TimeInterval = 0
     open var type: UIEvent.EventType { .touches }
     open var subtype: UIEvent.EventSubtype { .none }
     var _touches: [UITouch] = []
+
+    /// The event a window is delivering, while it does: the event controls send with their actions.
+    static var _delivering: UIEvent?
 
     public override init() { super.init() }
 
@@ -153,15 +156,21 @@ import DeveloperToolsSupport
                 touch.type = p.tool == .stylus ? .pencil : p.tool == .mouse ? .indirectPointer : .direct
                 touch._tilt = CGFloat(p.tilt)
                 touch._orientation = CGFloat(p.orientation)
-                guard let window = windows.reversed().first(where: { !$0.isHidden && $0.isUserInteractionEnabled && $0.frame.contains(point) }) else {
-                    continue
+                // As on iOS, the frontmost window whose hit test finds a view gets the touch: a window that
+                // answers nil (an overlay that passes touches through) lets the windows behind it have it.
+                let candidates = windows.reversed().filter { !$0.isHidden && $0.isUserInteractionEnabled && $0.frame.contains(point) }
+                var hit: (window: UIWindow, view: UIView)?
+                for candidate in candidates {
+                    let local = CGPoint(x: point.x - candidate.frame.minX, y: point.y - candidate.frame.minY)
+                    if let view = candidate.hitTest(local, with: event) { hit = (candidate, view); break }
                 }
+                guard let window = hit?.window ?? candidates.first else { continue }
                 touch.window = window
                 let local = CGPoint(x: point.x - window.frame.minX, y: point.y - window.frame.minY)
                 touch._location = local
                 touch._previousLocation = local
                 touch._startLocation = local
-                touch.view = window.hitTest(local, with: event)
+                touch.view = hit?.view
                 if let last = lastTap, time - last.time < 0.35, hypot(last.location.x - local.x, last.location.y - local.y) < 44 {
                     touch.tapCount = last.count + 1
                 }
@@ -208,6 +217,9 @@ import DeveloperToolsSupport
     func deliver(_ event: UIEvent, in window: UIWindow) {
         let mine = event._touches.filter { $0.window === window }
         guard !mine.isEmpty else { return }
+        let outer = UIEvent._delivering
+        UIEvent._delivering = event
+        defer { UIEvent._delivering = outer }
 
         // New touches pick up the recognizers of their view and its ancestors.
         for t in mine where t.phase == .began {

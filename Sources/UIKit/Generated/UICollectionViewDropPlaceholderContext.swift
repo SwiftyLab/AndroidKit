@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UICollectionViewDropPlaceholderContext: UIDragAnimating {
+@preconcurrency @MainActor public protocol UICollectionViewDropPlaceholderContext: UIDragAnimating {
     func commitInsertion(dataSourceUpdates: (IndexPath) -> Void) -> Bool
     func deletePlaceholder() -> Bool
     var dragItem: UIDragItem { get }

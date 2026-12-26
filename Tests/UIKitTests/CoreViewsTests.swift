@@ -641,6 +641,113 @@ extension SharedStateTests {
         _TouchRouter.shared.handle([touch], windows: [w], scale: 1) { _ in }
     }
 
+    @Test func anOverrideThatCallsSuperDrawStillDraws() throws {
+        final class Filled: UIView {
+            var color = UIColor.red
+            override func draw(_ rect: CGRect) {
+                super.draw(rect)
+                color.setFill()
+                UIBezierPath(rect: rect).fill()
+            }
+        }
+        final class Plain: UIView {}
+        let w = window()
+        // The first view of the class draws only transparent pixels: the class still counts as drawing.
+        let clear = Filled(frame: CGRect(x: 0, y: 30, width: 20, height: 20))
+        clear.color = .clear
+        let filled = Filled(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
+        let again = Filled(frame: CGRect(x: 30, y: 0, width: 20, height: 20))
+        let plain = Plain(frame: CGRect(x: 60, y: 0, width: 20, height: 20))
+        [clear, filled, again, plain].forEach { w.addSubview($0); $0.layer.displayIfNeeded() }
+        // As on iOS, calling UIView's draw(_:) first doesn't stop the override's own drawing.
+        #expect(filled.layer.contents != nil && again.layer.contents != nil)
+        #expect(plain.layer.contents == nil)
+        let image = try #require(filled.layer.contents as? CGImage)
+        #expect(pixel(image, image.width / 2, image.height / 2).0 > 200)
+    }
+
+    @Test func aClassThatHasDrawnKeepsDrawingWhenOneOfItsViewsDrawsNothing() {
+        // An override that calls UIView's draw(_:) and draws only sometimes (an image it may not have yet): once a
+        // view of the class has drawn, one that draws nothing doesn't stop the class's views from drawing.
+        final class Sometimes: UIView {
+            var fills = true
+            override func draw(_ rect: CGRect) {
+                super.draw(rect)
+                guard fills else { return }
+                UIColor.red.setFill()
+                UIBezierPath(rect: rect).fill()
+            }
+        }
+        let w = window()
+        let first = Sometimes(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
+        let empty = Sometimes(frame: CGRect(x: 30, y: 0, width: 20, height: 20))
+        empty.fills = false
+        let later = Sometimes(frame: CGRect(x: 60, y: 0, width: 20, height: 20))
+        for v in [first, empty, later] {
+            w.addSubview(v)
+            v.layer.displayIfNeeded()
+        }
+        #expect(first.layer.contents != nil)
+        #expect(later.layer.contents != nil)
+        empty.fills = true
+        empty.setNeedsDisplay()
+        empty.layer.displayIfNeeded()
+        #expect(empty.layer.contents != nil)
+    }
+
+    @Test func aViewThatChangesItselfWhileDrawingDrawsOnce() {
+        // A label that swaps its text in drawText(in:) and back, as views that draw their text twice do: on iOS
+        // the setNeedsDisplay that causes is ignored, so the display pass ends.
+        final class TwiceDrawn: UILabel {
+            var draws = 0
+            override func drawText(in rect: CGRect) {
+                draws += 1
+                let original = text
+                text = "other"
+                super.drawText(in: rect)
+                text = original
+            }
+        }
+        let w = window()
+        let label = TwiceDrawn(frame: CGRect(x: 0, y: 0, width: 80, height: 20))
+        label.text = "text"
+        w.addSubview(label)
+        CATransaction.flush()
+        #expect(label.draws == 1)
+        #expect(!label.layer.needsDisplay())
+        // Asked again after the pass, it draws again.
+        label.text = "new"
+        CATransaction.flush()
+        #expect(label.draws == 2)
+    }
+
+    @Test func aWindowThatPassesTouchesThroughLetsTheOneBehindHaveThem() {
+        final class PassThroughWindow: UIWindow {
+            let button = UIView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+            override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+                button.frame.contains(point) ? super.hitTest(point, with: event) : nil
+            }
+        }
+        let back = window()
+        let content = UIView(frame: back.bounds)
+        back.addSubview(content)
+        let overlay = PassThroughWindow(frame: back.frame)
+        overlay.isHidden = false
+        overlay.addSubview(overlay.button)
+        func target(_ x: Float, _ y: Float, _ id: Int) -> UIView? {
+            var seen: UIView?
+            let began = PlatformTouch(id: id, phase: .began, x: x, y: y, timestamp: 1)
+            _TouchRouter.shared.handle([began], windows: [back, overlay], scale: 1) { seen = $0.allTouches?.first?.view }
+            var ended = began
+            ended.phase = .ended
+            _TouchRouter.shared.handle([ended], windows: [back, overlay], scale: 1) { _ in }
+            return seen
+        }
+        // As on iOS: the overlay's own button gets its touches, and everything else reaches the window behind.
+        #expect(target(10, 10, 90_101) === overlay.button)
+        #expect(target(200, 400, 90_102) === content)
+    }
+
     // MARK: Scroll edge effects
 
     @Test func edgeElementContainersFadeContentScrolledUnderThem() {
@@ -801,7 +908,7 @@ extension SharedStateTests {
         #expect(nib.instantiate(withOwner: nil).isEmpty)
         #expect(Bundle.main.loadNibNamed("Cell", owner: nil) == nil)
         #expect(platform.logs.count == 2)
-        let transition = UISymbolContentTransition(SymbolTransitionStub())
+        let transition = UISymbolContentTransition(.replace)
         #expect(transition.options == .default)
     }
 
@@ -848,5 +955,3 @@ extension SharedStateTests {
     }
 }
 }
-
-private struct SymbolTransitionStub: ContentTransitionSymbolEffect, SymbolEffect {}

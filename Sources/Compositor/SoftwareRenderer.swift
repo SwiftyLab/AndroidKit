@@ -122,7 +122,7 @@ public struct SoftwareRenderer {
         let hasClip = clip != nil
         let clipHalf = clip.map { SIMD2(($0.rect.z - $0.rect.x) / 2, ($0.rect.w - $0.rect.y) / 2) } ?? .zero
         let clipCenter = clip.map { SIMD2($0.rect.x, $0.rect.y) + clipHalf } ?? .zero
-        let clipRadii = SIMD4(repeating: clip?.radius ?? 0)
+        let clipRadii = clip?.radii ?? .zero
         let clipInner = clipIsNoOp ? SIMD4(-.infinity, -.infinity, .infinity, .infinity) : clipInnerRect!
         let axisAligned = inv.b == 0 && inv.c == 0 && inv.a != 0 && inv.d != 0
 
@@ -145,7 +145,9 @@ public struct SoftwareRenderer {
         let cornerRadius = min(maxRadius, min(half.x, half.y))
         let inset = cornerRadius + (sigma > 0 ? sigma * 6 : item.borderWidth + 1 / max(scale, 1e-6))
         let inner = SIMD4(center.x - half.x + inset, center.y - half.y + inset, center.x + half.x - inset, center.y + half.y - inset)
-        let spans = usesSpans && axisAligned
+        // A shadow with its shape knocked out isn't constant inside: no spans.
+        let knockout = sigma > 0 ? item.knockout : nil
+        let spans = usesSpans && axisAligned && knockout == nil
         let interiorSpans = spans && inner.x <= inner.z && inner.y <= inner.w
         // Inside a border ring nothing is drawn; elsewhere a solid color is one premultiplied value.
         let interiorEmpty = sigma == 0 && item.borderWidth > 0
@@ -219,6 +221,10 @@ public struct SoftwareRenderer {
                 var coverage: Float
                 if let shadowProfile {
                     coverage = shadowProfile.coverage(d)
+                    if let knockout {
+                        let k = SDF.roundedRect(local - center - knockout, half: half, radii: item.radii)
+                        coverage *= 1 - min(max(0.5 - k * scale, 0), 1)
+                    }
                 } else {
                     coverage = min(max(0.5 - d * scale, 0), 1)
                     if item.borderWidth > 0 {
@@ -338,7 +344,7 @@ extension SoftwareRenderer {
         guard let clip else { return 1 }
         let half = SIMD2((clip.rect.z - clip.rect.x) / 2, (clip.rect.w - clip.rect.y) / 2)
         let center = SIMD2(clip.rect.x, clip.rect.y) + half
-        let cd = SDF.roundedRect(SIMD2(dx, dy) - center, half: half, radii: SIMD4(repeating: clip.radius))
+        let cd = SDF.roundedRect(SIMD2(dx, dy) - center, half: half, radii: clip.radii)
         return min(max(0.5 - cd, 0), 1)
     }
 
@@ -493,6 +499,10 @@ extension SoftwareRenderer {
                     var cov: Float
                     if sigma > 0 {
                         cov = SDF.blurredCoverage(d, sigma: sigma)
+                        if let knockout = item.knockout {
+                            let k = SDF.roundedRect(p - center - knockout, half: half, radii: item.radii)
+                            cov *= 1 - min(max(0.5 - k * scale, 0), 1)
+                        }
                     } else {
                         cov = min(max(0.5 - d * scale, 0), 1)
                         if item.borderWidth > 0 { cov -= min(max(0.5 - (d + item.borderWidth) * scale, 0), 1) }

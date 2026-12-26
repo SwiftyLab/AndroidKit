@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIToolTipInteractionDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIToolTipInteractionDelegate: NSObjectProtocol {
     func toolTipInteraction(_ interaction: UIToolTipInteraction, configurationAt point: CGPoint) -> UIToolTipConfiguration?
 }
 
