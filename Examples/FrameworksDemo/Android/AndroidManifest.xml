@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FrameworksDemo's manifest: what AndroidKit's frameworks other than UIKit need from an app's manifest. See
+     HelloUIKit's for the activity's attributes. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.soumyamahunt.frameworksdemo"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <!-- WebKit, SafariServices, MapKit's tiles and AVFoundation's network items. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Network's NWPathMonitor. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- CoreLocation (and MapKit's user location). -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- UserNotifications (asked for at run time on Android 13 and later). Without SCHEDULE_EXACT_ALARM or
+         USE_EXACT_ALARM, time-interval and calendar triggers are inexact alarms on Android 12 and later. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Photos' library access. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- SFSafariViewController opens https URLs in the browser's Custom Tab when one takes them. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+    </queries>
+    <application
+        android:label="FrameworksDemo"
+        android:hasCode="true"
+        android:extractNativeLibs="false"
+        android:theme="@style/Theme.UIKit">
+        <activity
+            android:name="com.soumyamahunt.androidkit.UIKitActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|density|uiMode|navigation|fontScale|fontWeightAdjustment|assetsPaths"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data android:name="android.app.lib_name" android:value="main" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- frameworksdemo://run/<check> runs one check, so adb can drive the app (see the README). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="frameworksdemo" />
+            </intent-filter>
+        </activity>
+        <!-- Hands the app's files to other apps as content:// URLs. -->
+        <provider
+            android:name="com.soumyamahunt.androidkit.UIKitFileProvider"
+            android:authorities="com.soumyamahunt.frameworksdemo.uikit.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <!-- Fires UserNotifications' scheduled requests and handles their actions. -->
+        <receiver
+            android:name="com.soumyamahunt.androidkit.UIKitNotificationReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

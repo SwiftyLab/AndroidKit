@@ -1,0 +1,3 @@
+/* The System demo shows these, from Bundle.main, in the device's language. */
+"bundle.greeting" = "Hello from the app's bundle";
+"bundle.language" = "English";
