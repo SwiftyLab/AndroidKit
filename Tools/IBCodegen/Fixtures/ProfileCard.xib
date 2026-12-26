@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="22000" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES">
+    <device id="retina6_1" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22000"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+    </dependencies>
+    <objects>
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="IBFixtureCardOwner" customModule="UIKitTests" customModuleProvider="target">
+            <connections>
+                <outlet property="cardView" destination="crd-aa-001" id="out-aa-001"/>
+                <outlet property="nameField" destination="fld-aa-001" id="out-aa-002"/>
+                <outletCollection property="badges" destination="bdg-aa-001" collectionClass="NSMutableArray" id="out-aa-003"/>
+                <outletCollection property="badges" destination="bdg-aa-002" collectionClass="NSMutableArray" id="out-aa-004"/>
+            </connections>
+        </placeholder>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+        <view contentMode="scaleToFill" id="crd-aa-001" customClass="IBFixtureCardView" customModule="UIKitTests" customModuleProvider="target">
+            <rect key="frame" x="0.0" y="0.0" width="320" height="240"/>
+            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+            <subviews>
+                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" alignment="leading" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="stk-aa-001">
+                    <rect key="frame" x="16" y="16" width="288" height="120"/>
+                    <subviews>
+                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Title" textAlignment="natural" lineBreakMode="tailTruncation" numberOfLines="2" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="ttl-aa-001">
+                            <rect key="frame" x="0.0" y="0.0" width="40" height="21"/>
+                            <fontDescription key="fontDescription" type="boldSystem" pointSize="17"/>
+                            <color key="textColor" name="accentText"/>
+                            <nil key="highlightedColor"/>
+                            <accessibility key="accessibilityConfiguration" identifier="card.title">
+                                <accessibilityTraits key="traits" staticText="YES" header="YES"/>
+                            </accessibility>
+                        </label>
+                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Subtitle" lineBreakMode="wordWrap" numberOfLines="0" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="sub-aa-001">
+                            <rect key="frame" x="0.0" y="29" width="60" height="18"/>
+                            <fontDescription key="fontDescription" style="UICTFontTextStyleFootnote"/>
+                            <color key="textColor" systemColor="secondaryLabelColor"/>
+                            <nil key="highlightedColor"/>
+                        </label>
+                        <stackView opaque="NO" contentMode="scaleToFill" spacing="4" translatesAutoresizingMaskIntoConstraints="NO" id="stk-aa-002">
+                            <rect key="frame" x="0.0" y="55" width="100" height="20"/>
+                            <subviews>
+                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="One" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" translatesAutoresizingMaskIntoConstraints="NO" id="bdg-aa-001">
+                                    <rect key="frame" x="0.0" y="0.0" width="30" height="20"/>
+                                    <fontDescription key="fontDescription" type="system" weight="medium" pointSize="12"/>
+                                    <color key="textColor" white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+                                    <nil key="highlightedColor"/>
+                                </label>
+                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Two" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" translatesAutoresizingMaskIntoConstraints="NO" id="bdg-aa-002">
+                                    <rect key="frame" x="34" y="0.0" width="30" height="20"/>
+                                    <fontDescription key="fontDescription" name="Helvetica-Bold" family="Helvetica" pointSize="12"/>
+                                    <color key="textColor" red="0.2" green="0.4" blue="0.6" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                                    <nil key="highlightedColor"/>
+                                </label>
+                            </subviews>
+                        </stackView>
+                        <textField opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" borderStyle="roundedRect" placeholder="Your name" textAlignment="natural" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="fld-aa-001">
+                            <rect key="frame" x="0.0" y="83" width="200" height="34"/>
+                            <fontDescription key="fontDescription" type="system" pointSize="14"/>
+                            <textInputTraits key="textInputTraits" autocorrectionType="no" keyboardType="emailAddress" returnKeyType="done" textContentType="email"/>
+                            <connections>
+                                <action selector="nameChanged:" destination="-1" eventType="editingChanged" id="act-aa-001"/>
+                            </connections>
+                        </textField>
+                    </subviews>
+                </stackView>
+                <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="star.fill" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="img-aa-001">
+                    <rect key="frame" x="272" y="150" width="32" height="32"/>
+                    <constraints>
+                        <constraint firstAttribute="width" constant="32" id="cst-aa-001"/>
+                        <constraint firstAttribute="width" secondItem="img-aa-001" secondAttribute="height" multiplier="1:1" id="cst-aa-002"/>
+                    </constraints>
+                    <color key="tintColor" systemColor="systemOrangeColor"/>
+                </imageView>
+                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="btn-aa-001">
+                    <rect key="frame" x="16" y="150" width="80" height="34"/>
+                    <fontDescription key="fontDescription" type="system" pointSize="15"/>
+                    <state key="normal" title="Follow">
+                        <color key="titleColor" systemColor="linkColor"/>
+                    </state>
+                    <state key="selected" title="Following"/>
+                    <connections>
+                        <action selector="followTapped:" destination="-1" eventType="touchUpInside" id="act-aa-002"/>
+                        <action selector="shareFromResponderChain:" destination="-2" eventType="touchUpInside" id="act-aa-003"/>
+                    </connections>
+                </button>
+                <switch opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="750" verticalHuggingPriority="750" contentHorizontalAlignment="center" contentVerticalAlignment="center" on="YES" translatesAutoresizingMaskIntoConstraints="NO" id="swt-aa-001">
+                    <rect key="frame" x="120" y="150" width="51" height="31"/>
+                    <color key="onTintColor" red="0.0" green="0.6" blue="0.3" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                    <connections>
+                        <action selector="toggled:forEvent:" destination="-1" eventType="valueChanged" id="act-aa-004"/>
+                    </connections>
+                </switch>
+                <segmentedControl opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="top" segmentControlStyle="plain" selectedSegmentIndex="1" translatesAutoresizingMaskIntoConstraints="NO" id="seg-aa-001">
+                    <rect key="frame" x="16" y="196" width="160" height="32"/>
+                    <segments>
+                        <segment title="Day"/>
+                        <segment title="Week"/>
+                        <segment title="Month"/>
+                    </segments>
+                </segmentedControl>
+                <activityIndicatorView hidden="YES" opaque="NO" contentMode="scaleToFill" hidesWhenStopped="YES" animating="YES" style="medium" translatesAutoresizingMaskIntoConstraints="NO" id="spn-aa-001">
+                    <rect key="frame" x="200" y="200" width="20" height="20"/>
+                </activityIndicatorView>
+            </subviews>
+            <viewLayoutGuide key="safeArea" id="saf-aa-001"/>
+            <color key="backgroundColor" name="cardBackground"/>
+            <gestureRecognizers/>
+            <constraints>
+                <constraint firstItem="stk-aa-001" firstAttribute="leading" secondItem="saf-aa-001" secondAttribute="leading" constant="16" id="cst-aa-003"/>
+                <constraint firstItem="stk-aa-001" firstAttribute="top" secondItem="saf-aa-001" secondAttribute="top" constant="16" id="cst-aa-004"/>
+                <constraint firstItem="saf-aa-001" firstAttribute="trailing" secondItem="stk-aa-001" secondAttribute="trailing" constant="16" id="cst-aa-005"/>
+                <constraint firstItem="img-aa-001" firstAttribute="top" secondItem="stk-aa-001" secondAttribute="bottom" constant="14" id="cst-aa-006"/>
+                <constraint firstItem="saf-aa-001" firstAttribute="trailing" secondItem="img-aa-001" secondAttribute="trailing" constant="16" id="cst-aa-007"/>
+                <constraint firstItem="btn-aa-001" firstAttribute="leading" secondItem="crd-aa-001" secondAttribute="leading" constant="16" id="cst-aa-008"/>
+                <constraint firstItem="btn-aa-001" firstAttribute="centerY" secondItem="img-aa-001" secondAttribute="centerY" id="cst-aa-009"/>
+                <constraint firstItem="seg-aa-001" firstAttribute="top" relation="greaterThanOrEqual" secondItem="btn-aa-001" secondAttribute="bottom" constant="8" priority="750" identifier="segmentsBelowButton" id="cst-aa-010"/>
+                <constraint firstItem="seg-aa-001" firstAttribute="leading" secondItem="btn-aa-001" secondAttribute="leading" id="cst-aa-011"/>
+                <constraint firstItem="stk-aa-001" firstAttribute="bottom" secondItem="crd-aa-001" secondAttribute="bottom" constant="-40" placeholder="YES" id="cst-aa-012"/>
+            </constraints>
+            <userDefinedRuntimeAttributes>
+                <userDefinedRuntimeAttribute type="number" keyPath="layer.cornerRadius">
+                    <real key="value" value="12"/>
+                </userDefinedRuntimeAttribute>
+                <userDefinedRuntimeAttribute type="color" keyPath="layer.borderColor">
+                    <color key="value" systemColor="separatorColor"/>
+                </userDefinedRuntimeAttribute>
+                <userDefinedRuntimeAttribute type="string" keyPath="styleName" value="elevated"/>
+                <userDefinedRuntimeAttribute type="boolean" keyPath="showsShadow" value="YES"/>
+            </userDefinedRuntimeAttributes>
+            <connections>
+                <outlet property="titleLabel" destination="ttl-aa-001" id="out-aa-005"/>
+                <outlet property="subtitleLabel" destination="sub-aa-001" id="out-aa-006"/>
+                <outlet property="iconWidth" destination="cst-aa-001" id="out-aa-007"/>
+                <outletCollection property="gestureRecognizers" destination="tap-aa-001" appends="YES" id="out-aa-008"/>
+            </connections>
+            <point key="canvasLocation" x="100" y="100"/>
+        </view>
+        <tapGestureRecognizer numberOfTapsRequired="2" id="tap-aa-001">
+            <connections>
+                <action selector="cardDoubleTapped" destination="-1" id="act-aa-005"/>
+            </connections>
+        </tapGestureRecognizer>
+    </objects>
+    <resources>
+        <image name="star.fill" catalog="system" width="128" height="116"/>
+        <namedColor name="accentText">
+            <color red="0.1" green="0.2" blue="0.3" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="cardBackground">
+            <color white="0.96" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </namedColor>
+        <systemColor name="secondaryLabelColor">
+            <color red="0.24" green="0.24" blue="0.26" alpha="0.6" colorSpace="custom" customColorSpace="sRGB"/>
+        </systemColor>
+    </resources>
+</document>

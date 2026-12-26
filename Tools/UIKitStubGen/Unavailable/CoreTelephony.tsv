@@ -1,0 +1,3 @@
+# CoreTelephony API tied to Apple services with no Android counterpart.
+CTCellularPlanStatus	cellular plan status tokens are an Apple carrier service
+CTQuickSwitchManager	Quick Switch moves a phone number between Apple devices

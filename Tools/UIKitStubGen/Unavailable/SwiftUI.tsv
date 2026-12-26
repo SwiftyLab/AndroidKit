@@ -1,0 +1,41 @@
+# SwiftUI API that can't work on Android: the generated stubs for these get
+# @available(Android, unavailable, message: "Not available on Android: <reason>").
+# Format: <iOS symbol path>\t<reason>. A type's path covers its members.
+
+# --- Scenes, app, environment, presentation and navigation ---
+EnvironmentValues/preferredPencilDoubleTapAction	Apple Pencil double tap and squeeze have no Android counterpart
+EnvironmentValues/preferredPencilSqueezeAction	Apple Pencil double tap and squeeze have no Android counterpart
+View/onPencilDoubleTap(perform:)	Apple Pencil double tap and squeeze have no Android counterpart
+View/onPencilSqueeze(perform:)	Apple Pencil double tap and squeeze have no Android counterpart
+View/handGestureShortcut(_:isEnabled:)	Apple Watch hand gestures have no Android counterpart
+View/assistiveAccessNavigationIcon(_:)	Android has no Assistive Access mode
+View/assistiveAccessNavigationIcon(systemImage:)	Android has no Assistive Access mode
+ControlWidget	Control Center controls have no Android counterpart
+ControlWidgetConfiguration	Control Center controls have no Android counterpart
+ControlWidgetConfigurationBuilder	Control Center controls have no Android counterpart
+ControlWidgetTemplate	Control Center controls have no Android counterpart
+ControlWidgetTemplateBuilder	Control Center controls have no Android counterpart
+EmptyControlWidgetConfiguration	Control Center controls have no Android counterpart
+EmptyControlWidgetTemplate	Control Center controls have no Android counterpart
+
+# --- Controls, text, containers and lists ---
+AssistiveAccess	Assistive Access mode is an iOS system feature
+CameraCaptureAccessory	camera capture hardware button is iOS hardware
+ExternalNonInteractiveAccessory	external accessory displays are iOS only
+PencilPreferredAction	Apple Pencil preferences do not exist
+
+# --- Graphics, gestures and effects ---
+Shader	Metal shading language shaders can't run on Android's renderer
+ShaderLibrary	Metal shader libraries can't be loaded on Android
+ShaderFunction	Metal shader functions can't run on Android's renderer
+GraphicsContext/Filter/colorShader(_:)	takes a Metal shader, which can't run on Android
+GraphicsContext/Filter/distortionShader(_:maxSampleOffset:)	takes a Metal shader, which can't run on Android
+GraphicsContext/Filter/layerShader(_:maxSampleOffset:)	takes a Metal shader, which can't run on Android
+GraphicsContext/Shading/shader(_:bounds:)	takes a Metal shader, which can't run on Android
+VisualEffect/colorEffect(_:isEnabled:)	takes a Metal shader, which can't run on Android
+VisualEffect/distortionEffect(_:maxSampleOffset:isEnabled:)	takes a Metal shader, which can't run on Android
+VisualEffect/layerEffect(_:maxSampleOffset:isEnabled:)	takes a Metal shader, which can't run on Android
+PencilDoubleTapGestureValue	Apple Pencil double-tap has no Android counterpart
+PencilSqueezeGestureValue	Apple Pencil squeeze has no Android counterpart
+PencilSqueezeGesturePhase	Apple Pencil squeeze has no Android counterpart
+PencilHoverPose	reported only with Apple Pencil double-tap and squeeze, which have no Android counterpart

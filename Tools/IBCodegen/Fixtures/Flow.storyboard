@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22000" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="nav-ee-001">
+    <device id="retina6_1" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22000"/>
+    </dependencies>
+    <scenes>
+        <!--Navigation Controller-->
+        <scene sceneID="scn-ee-001">
+            <objects>
+                <navigationController id="nav-ee-001" sceneMemberID="viewController">
+                    <navigationBar key="navigationBar" contentMode="scaleToFill" id="bar-ee-001">
+                        <rect key="frame" x="0.0" y="48" width="390" height="44"/>
+                        <autoresizingMask key="autoresizingMask"/>
+                    </navigationBar>
+                    <connections>
+                        <segue destination="lst-ee-001" kind="relationship" relationship="rootViewController" id="rel-ee-001"/>
+                    </connections>
+                </navigationController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="frs-ee-001" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="-700" y="0.0"/>
+        </scene>
+        <!--List-->
+        <scene sceneID="scn-ee-002">
+            <objects>
+                <viewController storyboardIdentifier="list" title="Items" id="lst-ee-001" customClass="IBFixtureListViewController" customModule="UIKitTests" customModuleProvider="target" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="lvw-ee-001">
+                        <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <tableView clipsSubviews="YES" contentMode="scaleToFill" alwaysBounceVertical="YES" dataMode="prototypes" style="insetGrouped" separatorStyle="none" rowHeight="-1" estimatedRowHeight="56" sectionHeaderHeight="18" sectionFooterHeight="18" translatesAutoresizingMaskIntoConstraints="NO" id="tbl-ee-001">
+                                <rect key="frame" x="0.0" y="92" width="390" height="680"/>
+                                <color key="backgroundColor" systemColor="systemGroupedBackgroundColor"/>
+                                <prototypes>
+                                    <tableViewCell clipsSubviews="YES" contentMode="scaleToFill" preservesSuperviewLayoutMargins="YES" selectionStyle="default" indentationWidth="10" reuseIdentifier="Row" id="row-ee-001" customClass="IBFixtureRowCell" customModule="UIKitTests" customModuleProvider="target">
+                                        <rect key="frame" x="20" y="55" width="350" height="44"/>
+                                        <autoresizingMask key="autoresizingMask"/>
+                                        <tableViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" preservesSuperviewLayoutMargins="YES" insetsLayoutMarginsFromSafeArea="NO" tableViewCell="row-ee-001" id="rcv-ee-001">
+                                            <rect key="frame" x="0.0" y="0.0" width="350" height="44"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <subviews>
+                                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Row" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" translatesAutoresizingMaskIntoConstraints="NO" id="rlb-ee-001">
+                                                    <rect key="frame" x="20" y="12" width="200" height="20"/>
+                                                    <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                                    <nil key="textColor"/>
+                                                    <nil key="highlightedColor"/>
+                                                </label>
+                                                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="infoLight" translatesAutoresizingMaskIntoConstraints="NO" id="rbt-ee-001">
+                                                    <rect key="frame" x="300" y="11" width="22" height="22"/>
+                                                    <connections>
+                                                        <action selector="rowInfoTapped:" destination="lst-ee-001" eventType="touchUpInside" id="act-ee-001"/>
+                                                    </connections>
+                                                </button>
+                                            </subviews>
+                                            <constraints>
+                                                <constraint firstItem="rlb-ee-001" firstAttribute="leading" secondItem="rcv-ee-001" secondAttribute="leadingMargin" id="cst-ee-001"/>
+                                                <constraint firstItem="rlb-ee-001" firstAttribute="centerY" secondItem="rcv-ee-001" secondAttribute="centerY" id="cst-ee-002"/>
+                                                <constraint firstAttribute="trailingMargin" secondItem="rbt-ee-001" secondAttribute="trailing" id="cst-ee-003"/>
+                                                <constraint firstItem="rbt-ee-001" firstAttribute="centerY" secondItem="rcv-ee-001" secondAttribute="centerY" id="cst-ee-004"/>
+                                            </constraints>
+                                        </tableViewCellContentView>
+                                        <connections>
+                                            <outlet property="titleLabel" destination="rlb-ee-001" id="out-ee-001"/>
+                                        </connections>
+                                    </tableViewCell>
+                                </prototypes>
+                                <connections>
+                                    <outlet property="dataSource" destination="lst-ee-001" id="out-ee-002"/>
+                                    <outlet property="delegate" destination="lst-ee-001" id="out-ee-003"/>
+                                </connections>
+                            </tableView>
+                            <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="dbt-ee-001">
+                                <rect key="frame" x="20" y="780" width="350" height="44"/>
+                                <state key="normal" title="Show detail"/>
+                                <connections>
+                                    <segue destination="det-ee-001" kind="show" identifier="showDetail" destinationCreationSelector="makeDetail:" id="seg-ee-001"/>
+                                </connections>
+                            </button>
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="saf-ee-001"/>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+                        <constraints>
+                            <constraint firstItem="tbl-ee-001" firstAttribute="top" secondItem="saf-ee-001" secondAttribute="top" id="cst-ee-005"/>
+                            <constraint firstItem="tbl-ee-001" firstAttribute="leading" secondItem="saf-ee-001" secondAttribute="leading" id="cst-ee-006"/>
+                            <constraint firstItem="saf-ee-001" firstAttribute="trailing" secondItem="tbl-ee-001" secondAttribute="trailing" id="cst-ee-007"/>
+                            <constraint firstItem="dbt-ee-001" firstAttribute="top" secondItem="tbl-ee-001" secondAttribute="bottom" constant="8" id="cst-ee-008"/>
+                            <constraint firstItem="dbt-ee-001" firstAttribute="leading" secondItem="saf-ee-001" secondAttribute="leading" constant="20" id="cst-ee-009"/>
+                            <constraint firstItem="saf-ee-001" firstAttribute="trailing" secondItem="dbt-ee-001" secondAttribute="trailing" constant="20" id="cst-ee-010"/>
+                            <constraint firstItem="saf-ee-001" firstAttribute="bottom" secondItem="dbt-ee-001" secondAttribute="bottom" constant="20" id="cst-ee-011"/>
+                        </constraints>
+                    </view>
+                    <navigationItem key="navigationItem" title="Items" largeTitleDisplayMode="never" id="nvi-ee-001">
+                        <barButtonItem key="rightBarButtonItem" systemItem="add" id="add-ee-001">
+                            <connections>
+                                <action selector="addTapped:" destination="lst-ee-001" id="act-ee-002"/>
+                            </connections>
+                        </barButtonItem>
+                    </navigationItem>
+                    <connections>
+                        <outlet property="tableView" destination="tbl-ee-001" id="out-ee-004"/>
+                        <outlet property="addButton" destination="add-ee-001" id="out-ee-005"/>
+                        <segue destination="mdl-ee-001" kind="presentation" identifier="present" modalPresentationStyle="formSheet" id="seg-ee-002"/>
+                        <segue destination="ref-ee-001" kind="show" identifier="settings" id="seg-ee-003"/>
+                    </connections>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="frs-ee-002" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="0.0" y="0.0"/>
+        </scene>
+        <!--Detail-->
+        <scene sceneID="scn-ee-003">
+            <objects>
+                <viewController storyboardIdentifier="detail" id="det-ee-001" customClass="IBFixtureDetailViewController" customModule="UIKitTests" customModuleProvider="target" sceneMemberID="viewController">
+                    <layoutGuides>
+                        <viewControllerLayoutGuide type="top" id="tlg-ee-001"/>
+                        <viewControllerLayoutGuide type="bottom" id="blg-ee-001"/>
+                    </layoutGuides>
+                    <view key="view" contentMode="scaleToFill" id="dvw-ee-001">
+                        <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <containerView opaque="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="box-ee-001">
+                                <rect key="frame" x="0.0" y="48" width="390" height="200"/>
+                                <constraints>
+                                    <constraint firstAttribute="height" constant="200" id="cst-ee-012"/>
+                                </constraints>
+                                <connections>
+                                    <segue destination="sum-ee-001" kind="embed" identifier="embedSummary" id="seg-ee-004"/>
+                                </connections>
+                            </containerView>
+                        </subviews>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+                        <constraints>
+                            <constraint firstItem="box-ee-001" firstAttribute="top" secondItem="tlg-ee-001" secondAttribute="bottom" id="cst-ee-013"/>
+                            <constraint firstAttribute="trailing" secondItem="box-ee-001" secondAttribute="trailing" id="cst-ee-014"/>
+                            <constraint firstItem="box-ee-001" firstAttribute="leading" secondItem="dvw-ee-001" secondAttribute="leading" id="cst-ee-015"/>
+                            <constraint firstItem="blg-ee-001" firstAttribute="top" relation="greaterThanOrEqual" secondItem="box-ee-001" secondAttribute="bottom" id="cst-ee-016"/>
+                        </constraints>
+                    </view>
+                    <tabBarItem key="tabBarItem" title="Detail" image="doc.text" catalog="system" id="tbi-ee-001"/>
+                    <connections>
+                        <outlet property="container" destination="box-ee-001" id="out-ee-006"/>
+                    </connections>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="frs-ee-003" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="700" y="0.0"/>
+        </scene>
+        <!--Summary-->
+        <scene sceneID="scn-ee-004">
+            <objects>
+                <viewController id="sum-ee-001" customClass="IBFixtureSummaryViewController" customModule="UIKitTests" customModuleProvider="target" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="svw-ee-001">
+                        <rect key="frame" x="0.0" y="0.0" width="390" height="200"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <color key="backgroundColor" systemColor="secondarySystemBackgroundColor"/>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="frs-ee-004" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="700" y="500"/>
+        </scene>
+        <!--Modal-->
+        <scene sceneID="scn-ee-005">
+            <objects>
+                <viewController storyboardIdentifier="modal" id="mdl-ee-001" customClass="IBFixtureModalViewController" customModule="UIKitTests" customModuleProvider="target" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="mvw-ee-001">
+                        <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" translatesAutoresizingMaskIntoConstraints="NO" id="mbt-ee-001">
+                                <rect key="frame" x="20" y="60" width="80" height="34"/>
+                                <state key="normal" title="Done"/>
+                                <connections>
+                                    <segue destination="ext-ee-001" kind="unwind" identifier="done" unwindAction="unwindToList:" id="seg-ee-005"/>
+                                </connections>
+                            </button>
+                        </subviews>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+                        <constraints>
+                            <constraint firstItem="mbt-ee-001" firstAttribute="leading" secondItem="mvw-ee-001" secondAttribute="leading" constant="20" id="cst-ee-017"/>
+                            <constraint firstItem="mbt-ee-001" firstAttribute="top" secondItem="mvw-ee-001" secondAttribute="top" constant="60" id="cst-ee-018"/>
+                        </constraints>
+                    </view>
+                    <connections>
+                        <outlet property="doneButton" destination="mbt-ee-001" id="out-ee-007"/>
+                    </connections>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="frs-ee-005" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
+                <exit id="ext-ee-001" userLabel="Exit" sceneMemberID="exit"/>
+            </objects>
+            <point key="canvasLocation" x="0.0" y="900"/>
+        </scene>
+        <!--Settings reference-->
+        <scene sceneID="scn-ee-006">
+            <objects>
+                <viewControllerPlaceholder storyboardName="Other" referencedIdentifier="settings" id="ref-ee-001" sceneMemberID="viewController"/>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="frs-ee-006" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="0.0" y="-500"/>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="doc.text" catalog="system" width="115" height="128"/>
+        <systemColor name="systemBackgroundColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+    </resources>
+</document>

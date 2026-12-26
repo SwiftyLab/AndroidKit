@@ -1,0 +1,20 @@
+# AppIntents API that has nothing to work with on Android. One <iOS path>\t<reason> per line; a type covers its members.
+# Onscreen entities are for Siri.
+AppEntityUIElement	onscreen entities are read by Siri, which Android doesn't have
+AppEntityUIElementsContext	onscreen entities are read by Siri, which Android doesn't have
+# Focus filters, the Smart Stack and system shortcuts belong to iOS itself.
+SetFocusFilterIntent	Android has no Focus filters
+SetFocusFilterIntentError	Android has no Focus filters
+FocusFilterAppContext	Android has no Focus filters
+FocusFilterSuggestionContext	Android has no Focus filters
+RelevantIntentManager	Android has no Smart Stack to suggest intents in
+RelevantIntent	Android has no Smart Stack to suggest intents in
+RelevantEntities	Android has no Smart Stack to suggest entities in
+RunSystemShortcutIntent	iOS system shortcuts don't exist on Android
+SystemShortcut	iOS system shortcuts don't exist on Android
+PushToTalkTransmissionIntent	the PushToTalk framework has no Android counterpart
+CameraCaptureIntent	Android has no lock-screen camera capture extensions
+StartWorkoutIntent	system workout controls have no Android counterpart
+PauseWorkoutIntent	system workout controls have no Android counterpart
+ResumeWorkoutIntent	system workout controls have no Android counterpart
+AppIntentsExtension	Android has no app extension process to host intents in

@@ -14,6 +14,26 @@ struct Emitter {
 
     struct Stats { var types = 0; var stubs = 0; var implemented = 0; var real = 0 }
 
+    /// Tools/UIKitStubGen/Unavailable/UIKit.tsv: generated declarations it lists are marked unavailable on Android.
+    var unavailable = UnavailableList()
+    var unavailableCount = 0
+    /// Members left trapping because they satisfy a protocol requirement or override, which can't be unavailable.
+    var unavailableNotApplied: [String] = []
+
+    /// The attribute line (with `indent`) for a symbol UIKit.tsv lists, unless a generated type it's in carries it.
+    private mutating func unavailableAttribute(_ s: Symbol, indent: String, isType: Bool = false) -> String {
+        guard !unavailable.isEmpty, let reason = unavailable.reason(for: s.pathComponents) else { return "" }
+        for n in 1..<max(s.pathComponents.count, 1) {
+            let prefix = Array(s.pathComponents[..<n])
+            let dotted = prefix.joined(separator: ".")
+            if unavailable.ownReason(for: prefix) != nil, model.types[dotted]?.symbol != nil, implemented.types[dotted] == nil {
+                return ""
+            }
+        }
+        unavailableCount += 1
+        return indent + UnavailableList.attribute(reason) + "\n"
+    }
+
     static let setAlgebraMembers: Set<String> = [
         "init()", "init(_:)", "init(arrayLiteral:)", "contains(_:)", "union(_:)", "intersection(_:)",
         "symmetricDifference(_:)", "insert(_:)", "remove(_:)", "update(with:)", "formUnion(_:)",
@@ -159,9 +179,12 @@ struct Emitter {
             return
         }
         let decl = Declaration(symbol)
+        let attr = unavailableAttribute(symbol, indent: indent, isType: true)
+        out += attr
         switch node.kind {
         case "swift.typealias":
-            let text = decl.withModifiers("public").replacingOccurrences(of: "@MainActor ", with: "")
+            let text = decl.withModifiers("public").replacingOccurrences(of: "@preconcurrency @MainActor ", with: "")
+                .replacingOccurrences(of: "@MainActor ", with: "")
             if text.hasSuffix("= \(node.name)") { return }
             out += indent + text + "\n\n"
         case "swift.protocol":
@@ -347,8 +370,27 @@ struct Emitter {
 
     // MARK: - Members
 
-    /// One member's source: its declaration with a trapping (or, where we can, real) body.
+    /// One member's source, with the unavailable attribute when UIKit.tsv lists it.
     mutating func member(_ m: Symbol, in node: TypeNode?, indent: String) -> String {
+        let text = memberSource(m, in: node, indent: indent)
+        guard !text.isEmpty, !unavailable.isEmpty, unavailable.reason(for: m.pathComponents) != nil else { return text }
+        if text.contains(" override ") || node.map({ isRequirementWitness(m, of: $0) }) == true {
+            unavailableNotApplied.append(m.path)
+            return text
+        }
+        return unavailableAttribute(m, indent: indent) + text
+    }
+
+    /// Whether `m` satisfies a requirement of one of the type's UIKit protocols.
+    private func isRequirementWitness(_ m: Symbol, of node: TypeNode) -> Bool {
+        if node.isProtocol { return node.requirements[m.usr] != nil }
+        return allProtocols(node.conformances).contains { p in
+            p.members.contains { p.requirements[$0.usr] != nil && $0.name == m.name }
+        }
+    }
+
+    /// One member's source: its declaration with a trapping (or, where we can, real) body.
+    mutating func memberSource(_ m: Symbol, in node: TypeNode?, indent: String) -> String {
         let decl = Declaration(m)
         let label = (node.map { $0.dottedPath + "." } ?? "") + m.name
         let trap = "_unimplemented(\(label.swiftStringLiteral))"

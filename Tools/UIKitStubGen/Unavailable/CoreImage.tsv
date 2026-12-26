@@ -1,0 +1,25 @@
+# Core Image API that can't work on Android: Metal textures, devices and command buffers (Android has no Metal).
+# Core Image renders on the CPU into bitmaps and CGImages instead.
+CIContext/init(mtlCommandQueue:)	Android has no Metal; Core Image renders on the CPU here
+CIContext/init(mtlCommandQueue:options:)	Android has no Metal; Core Image renders on the CPU here
+CIContext/init(mtlDevice:)	Android has no Metal; Core Image renders on the CPU here
+CIContext/init(mtlDevice:options:)	Android has no Metal; Core Image renders on the CPU here
+CIContext/render(_:to:commandBuffer:bounds:colorSpace:)	Android has no Metal; Core Image renders on the CPU here
+CIImage/init(mtlTexture:options:)	Android has no Metal; Core Image renders on the CPU here
+CIImage/metalTexture	Android has no Metal; Core Image renders on the CPU here
+CIImageProcessorInput/metalTexture	Android has no Metal; Core Image renders on the CPU here
+CIImageProcessorOutput/metalTexture	Android has no Metal; Core Image renders on the CPU here
+CIImageProcessorOutput/metalCommandBuffer	Android has no Metal; Core Image renders on the CPU here
+CIRenderDestination/init(mtlTexture:commandBuffer:)	Android has no Metal; Core Image renders on the CPU here
+CIRenderDestination/init(width:height:pixelFormat:commandBuffer:mtlTextureProvider:)	Android has no Metal; Core Image renders on the CPU here
+NSObject/provideImage(to:commandBuffer:originx:originy:width:height:userInfo:)	Android has no Metal; Core Image renders on the CPU here
+# Metal's types, which the Metal API above names: empty unavailable shells, so that API says why.
+MTLDevice	Android has no Metal; Core Image renders on the CPU here
+MTLCommandQueue	Android has no Metal; Core Image renders on the CPU here
+MTLCommandBuffer	Android has no Metal; Core Image renders on the CPU here
+MTLTexture	Android has no Metal; Core Image renders on the CPU here
+MTLPixelFormat	Android has no Metal; Core Image renders on the CPU here
+# IOSurface, which the surface API takes: Apple's kernel-shared GPU memory. Android's counterpart is AHardwareBuffer,
+# which has a different API; Core Image renders into memory and CGImages here.
+IOSurface	IOSurface is Apple's shared GPU memory; Android has no IOSurfaces (its AHardwareBuffer is a different API)
+IOSurfaceRef	IOSurface is Apple's shared GPU memory; Android has no IOSurfaces (its AHardwareBuffer is a different API)

@@ -1,0 +1,8 @@
+# GLKit API that can't work on Android: the ModelIO meshes, as Android has no ModelIO. GLKView, GLKViewController and
+# the texture loader are real (on OpenGL ES 3.0 over EGL), and the effects are shaders (GLKEffects.swift).
+GLKMesh	needs ModelIO, which Android doesn't have
+GLKMeshBuffer	needs ModelIO, which Android doesn't have
+GLKMeshBufferAllocator	needs ModelIO, which Android doesn't have
+GLKSubmesh	needs ModelIO, which Android doesn't have
+kGLKModelErrorDomain	needs ModelIO, which Android doesn't have
+kGLKModelErrorKey	needs ModelIO, which Android doesn't have

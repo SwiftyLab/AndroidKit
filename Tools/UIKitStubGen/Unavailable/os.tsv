@@ -1,0 +1,5 @@
+# os API Android has no counterpart for: <iOS path>\t<reason>
+WorkGroup	there are no thread workgroups (they are Mach ports)
+WorkGroupParallel	there are no thread workgroups (they are Mach ports)
+# XPC's object type, which os_trace_payload_object_t takes.
+xpc_object_t	there is no XPC

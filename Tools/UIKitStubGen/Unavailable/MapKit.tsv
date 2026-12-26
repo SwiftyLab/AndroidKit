@@ -1,0 +1,9 @@
+# MapKit API that can't work on Android: generated stubs for these paths get
+# @available(Android, unavailable). A type's path covers its members.
+MKLookAroundViewController	No street-level imagery service on Android
+MKLookAroundViewControllerDelegate	No street-level imagery service on Android
+MKLookAroundSceneRequest	No street-level imagery service on Android
+MKLookAroundScene	No street-level imagery service on Android
+MKLookAroundSnapshotter	No street-level imagery service on Android
+MKLookAroundBadgePosition	No street-level imagery service on Android
+MKMapItemRequest	Needs Apple Maps place identifiers and map features

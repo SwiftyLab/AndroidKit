@@ -1,0 +1,11 @@
+# EventKit API that can't do anything on Android. <iOS path><TAB><reason>; a type's path covers its members.
+EKReminder	Android has no reminders store
+EKEventStore/fetchReminders(matching:completion:)	Android has no reminders store
+EKEventStore/predicateForCompletedReminders(withCompletionDateStarting:ending:calendars:)	Android has no reminders store
+EKEventStore/predicateForIncompleteReminders(withDueDateStarting:ending:calendars:)	Android has no reminders store
+EKEventStore/predicateForReminders(in:)	Android has no reminders store
+EKEventStore/requestFullAccessToReminders()	Android has no reminders store
+EKEventStore/requestFullAccessToReminders(completion:)	Android has no reminders store
+EKEventStore/defaultCalendarForNewReminders()	Android has no reminders store
+EKEventStore/cancelFetchRequest(_:)	Android has no reminders store
+EKVirtualConferenceProvider	virtual conference providers are an iOS app extension point

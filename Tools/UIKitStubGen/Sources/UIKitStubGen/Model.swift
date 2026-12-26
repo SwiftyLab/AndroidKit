@@ -64,23 +64,39 @@ struct Model {
 enum ModelBuilder {
     static let ownTypeKinds: Set<String> = ["swift.class", "swift.struct", "swift.enum", "swift.protocol", "swift.typealias"]
 
-    static func build(graphs: [SymbolGraph], config: Config) -> Model {
+    /// `owns` decides which symbols the module declares itself (UIKit's by USR; a framework's are all those that
+    /// aren't a protocol extension's member repeated on each conforming type). `uikit` adds UIKit's adjustments.
+    static func build(graphs: [SymbolGraph], config: Config, owns: ((Symbol) -> Bool)? = nil, uikit: Bool = true) -> Model {
+        let owns = owns ?? { $0.isOwnDeclaration }
         var model = Model()
         var symbolsByUSR: [String: Symbol] = [:]
         var all: [Symbol] = []
         var relationships: [Relationship] = []
+        // An Objective-C method with a completion handler and its Swift `async` form share a USR. The frameworks
+        // keep both (UIKit's stubs never had the async forms); an async form shows only as a protocol requirement's.
+        var asyncForms: [Symbol] = []
+        var seenAsync = Set<String>()
         for g in graphs {
             relationships += g.relationships
-            for s in g.symbols where symbolsByUSR[s.usr] == nil {
-                symbolsByUSR[s.usr] = s
-                all.append(s)
+            for s in g.symbols {
+                if symbolsByUSR[s.usr] == nil {
+                    symbolsByUSR[s.usr] = s
+                    all.append(s)
+                } else if !uikit, s.usr.hasPrefix("c:"), s.path != symbolsByUSR[s.usr]!.path,
+                          // Only methods: an async property can't sit beside a method of its name in Swift source.
+                          [s.kindID, symbolsByUSR[s.usr]!.kindID].allSatisfy({ $0.hasSuffix("method") }),
+                          s.declaration.contains(" async") != symbolsByUSR[s.usr]!.declaration.contains(" async"),
+                          seenAsync.insert(s.usr + s.path).inserted {
+                    asyncForms.append(s)
+                }
             }
         }
+        all += asyncForms
 
         // 1. Decide which symbols to keep.
         func keep(_ s: Symbol) -> String? {
             if s.kindID == "swift.macro" { return "macro" }
-            if !s.isOwnDeclaration { return "inherited" }
+            if !owns(s) { return "inherited" }
             if s.isUnavailable { return "unavailable" }
             if s.pathComponents.contains(where: { $0.hasPrefix("_") }) { return "underscored" }
             if config.droppedPaths.contains(s.path) { return "dropped by config" }
@@ -94,7 +110,7 @@ enum ModelBuilder {
         for s in all {
             if let reason = keep(s) {
                 if reason != "inherited" { model.dropped.append((s.path, reason)) }
-                if ownTypeKinds.contains(s.kindID) && s.isOwnDeclaration { droppedTypes.insert(s.path) }
+                if ownTypeKinds.contains(s.kindID) && owns(s) { droppedTypes.insert(s.path) }
             } else {
                 kept.append(s)
             }
@@ -132,6 +148,8 @@ enum ModelBuilder {
             }
             let parentPath = s.pathComponents.dropLast().joined(separator: ".")
             let parent = model.types[parentPath] ?? externalNode(parentPath, in: &model)
+            // A protocol keeps one form of each requirement: conformers implement either.
+            if parent.isProtocol, s.usr.hasPrefix("c:"), parent.members.contains(where: { $0.usr == s.usr }) { continue }
             parent.members.append(s)
         }
 
@@ -163,7 +181,7 @@ enum ModelBuilder {
 
         // UIKit adds accessibility and nib members to NSObject in an ObjC category, which subclasses override.
         // Swift can't override members of extensions, so they go in the classes apps subclass instead.
-        if let ns = model.types["NSObject"], ns.symbol == nil {
+        if uikit, let ns = model.types["NSObject"], ns.symbol == nil {
             for target in ["UIResponder", "UIAccessibilityElement"] {
                 guard let node = model.types[target] else { continue }
                 // UIAccessibilityElement subclasses UIResponder in the SDK, so it inherits them from there.

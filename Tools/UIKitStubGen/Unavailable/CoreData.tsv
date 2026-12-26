@@ -1,0 +1,29 @@
+# Core Data API that needs iCloud. Each line: <iOS path>	<reason>.
+# CloudKit mirroring: the container still works as a local store, but nothing syncs.
+NSPersistentCloudKitContainer/Event	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainer/EventType	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainer/EventChangedMessage	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainer/canDeleteRecord(forManagedObjectWith:)	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainer/canModifyManagedObjects(in:)	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainer/canUpdateRecord(forManagedObjectWith:)	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainer/eventChangedNotification	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainer/eventNotificationUserInfoKey	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainer/initializeCloudKitSchema(options:)	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainerEventRequest	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainerEventResult	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainerOptions	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentCloudKitContainerSchemaInitializationOptions	CloudKit sync needs iCloud, which Android doesn't have
+NSPersistentStoreDescription/cloudKitContainerOptions	CloudKit sync needs iCloud, which Android doesn't have
+# iCloud ubiquitous content stores (deprecated on iOS).
+NSNotification/Name/NSPersistentStoreDidImportUbiquitousContentChanges	iCloud ubiquitous stores need iCloud, which Android doesn't have
+NSPersistentStoreCoordinator/removeUbiquitousContentAndPersistentStore(at:options:)	iCloud ubiquitous stores need iCloud, which Android doesn't have
+NSPersistentStoreRebuildFromUbiquitousContentOption	iCloud ubiquitous stores need iCloud, which Android doesn't have
+NSPersistentStoreRemoveUbiquitousMetadataOption	iCloud ubiquitous stores need iCloud, which Android doesn't have
+NSPersistentStoreUbiquitousContainerIdentifierKey	iCloud ubiquitous stores need iCloud, which Android doesn't have
+NSPersistentStoreUbiquitousContentNameKey	iCloud ubiquitous stores need iCloud, which Android doesn't have
+NSPersistentStoreUbiquitousContentURLKey	iCloud ubiquitous stores need iCloud, which Android doesn't have
+NSPersistentStoreUbiquitousPeerTokenOption	iCloud ubiquitous stores need iCloud, which Android doesn't have
+NSPersistentStoreUbiquitousTransitionType	iCloud ubiquitous stores need iCloud, which Android doesn't have
+NSPersistentStoreUbiquitousTransitionTypeKey	iCloud ubiquitous stores need iCloud, which Android doesn't have
+# Expressions: Android's Foundation has no fetch request expression type.
+NSFetchRequestExpressionType	Android's Foundation has no fetch request expressions

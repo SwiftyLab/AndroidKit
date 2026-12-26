@@ -1,0 +1,5 @@
+# UIKit API that Android can't do at all, for the stub generator to mark
+# @available(Android, unavailable, message: "Not available on Android: <reason>").
+# One entry per line: <iOS symbol path><TAB><reason>. A type's path covers its members.
+# Hand-written members carry the attribute themselves (UndoManager.prepare(withInvocationTarget:) in
+# UIKitFoundationShims); every UIKit member the generator still writes can be done on Android, so none is listed.

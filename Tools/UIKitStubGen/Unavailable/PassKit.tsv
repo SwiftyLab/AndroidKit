@@ -1,0 +1,66 @@
+# PassKit API that Android can't do: no Android counterpart exists for these Apple Wallet features.
+# <iOS path>	<reason>
+JPKIPassContents	the Japanese Individual Number Card is read from Apple Wallet's secure element
+PKJapanIndividualNumberCardMetadata	the Japanese Individual Number Card is provisioned into Apple Wallet
+PKVehicleConnectionSession	car keys are Apple Wallet's
+PKVehicleConnectionDelegate	car keys are Apple Wallet's
+PKVehicleConnectionErrorCode	car keys are Apple Wallet's
+PKVehicleConnectionSessionConnectionState	car keys are Apple Wallet's
+PKAddCarKeyPassConfiguration	car keys are Apple Wallet's
+PKRadioTechnology	car keys are Apple Wallet's
+PKIssuerProvisioningExtensionHandler	Wallet's issuer provisioning extension point has no Android counterpart
+PKIssuerProvisioningExtensionAuthorizationProviding	Wallet's issuer provisioning extension point has no Android counterpart
+PKIssuerProvisioningExtensionAuthorizationResult	Wallet's issuer provisioning extension point has no Android counterpart
+PKIssuerProvisioningExtensionPassEntry	Wallet's issuer provisioning extension point has no Android counterpart
+PKIssuerProvisioningExtensionPaymentPassEntry	Wallet's issuer provisioning extension point has no Android counterpart
+PKIssuerProvisioningExtensionStatus	Wallet's issuer provisioning extension point has no Android counterpart
+PKPaymentInformationEventExtension	Apple Pay's barcode payment extension point has no Android counterpart
+PKPaymentInformationRequestHandling	Apple Pay's barcode payment extension point has no Android counterpart
+PKBarcodeEventConfigurationRequest	Apple Pay's barcode payment extension point has no Android counterpart
+PKBarcodeEventConfigurationDataType	Apple Pay's barcode payment extension point has no Android counterpart
+PKBarcodeEventMetadataRequest	Apple Pay's barcode payment extension point has no Android counterpart
+PKBarcodeEventMetadataResponse	Apple Pay's barcode payment extension point has no Android counterpart
+PKBarcodeEventSignatureRequest	Apple Pay's barcode payment extension point has no Android counterpart
+PKBarcodeEventSignatureResponse	Apple Pay's barcode payment extension point has no Android counterpart
+PKInformationRequestCompletionBlock	Apple Pay's barcode payment extension point has no Android counterpart
+PKSignatureRequestCompletionBlock	Apple Pay's barcode payment extension point has no Android counterpart
+PKPayLater	Apple Pay Later has no Android counterpart
+PKPayLaterView	Apple Pay Later has no Android counterpart
+PKPayLaterViewDelegate	Apple Pay Later has no Android counterpart
+PKPayLaterAction	Apple Pay Later has no Android counterpart
+PKPayLaterDisplayStyle	Apple Pay Later has no Android counterpart
+PKAddPaymentPassViewController	in-app provisioning into Apple Wallet; Android issuers use their wallet's own push provisioning SDK
+PKAddPaymentPassViewControllerDelegate	in-app provisioning into Apple Wallet; Android issuers use their wallet's own push provisioning SDK
+PKAddPaymentPassRequest	in-app provisioning into Apple Wallet; Android issuers use their wallet's own push provisioning SDK
+PKAddPaymentPassRequestConfiguration	in-app provisioning into Apple Wallet; Android issuers use their wallet's own push provisioning SDK
+PKAddPaymentPassError	in-app provisioning into Apple Wallet; Android issuers use their wallet's own push provisioning SDK
+PKAddPaymentPassStyle	in-app provisioning into Apple Wallet; Android issuers use their wallet's own push provisioning SDK
+PKEncryptionScheme	in-app provisioning into Apple Wallet; Android issuers use their wallet's own push provisioning SDK
+PKAddSecureElementPassViewController	provisioning into Apple Wallet's secure element
+PKAddSecureElementPassViewControllerDelegate	provisioning into Apple Wallet's secure element
+PKAddSecureElementPassConfiguration	provisioning into Apple Wallet's secure element
+PKAddSecureElementPassError	provisioning into Apple Wallet's secure element
+PKAddSecureElementPassErrorDomain	provisioning into Apple Wallet's secure element
+PKAddShareablePassConfiguration	sharing secure element passes is Apple Wallet's
+PKAddShareablePassConfigurationPrimaryAction	sharing secure element passes is Apple Wallet's
+PKShareablePassMetadata	sharing secure element passes is Apple Wallet's
+PKAddPassMetadataPreview	sharing and provisioning secure element passes is Apple Wallet's
+PKShareSecureElementPassViewController	sharing secure element passes is Apple Wallet's
+PKShareSecureElementPassViewControllerDelegate	sharing secure element passes is Apple Wallet's
+PKShareSecureElementPassResult	sharing secure element passes is Apple Wallet's
+PKShareSecureElementPassError	sharing secure element passes is Apple Wallet's
+PKShareSecureElementPassErrorDomain	sharing secure element passes is Apple Wallet's
+PKAddIdentityDocumentConfiguration	provisioning identity documents into Apple Wallet
+PKAddIdentityDocumentMetadata	provisioning identity documents into Apple Wallet
+PKAddIdentityDocumentType	provisioning identity documents into Apple Wallet
+PKStoredValuePassProperties	reads a transit or stored-value card's state from Apple Wallet's secure element
+PKStoredValuePassBalance	reads a transit or stored-value card's state from Apple Wallet's secure element
+PKTransitPassProperties	reads a transit or stored-value card's state from Apple Wallet's secure element
+PKSuicaPassProperties	reads a transit or stored-value card's state from Apple Wallet's secure element
+PKPayment/billingAddress	AddressBook's ABRecord doesn't exist on Android; use billingContact
+PKPayment/shippingAddress	AddressBook's ABRecord doesn't exist on Android; use shippingContact
+PKPaymentRequest/billingAddress	AddressBook's ABRecord doesn't exist on Android; use billingContact
+PKPaymentRequest/shippingAddress	AddressBook's ABRecord doesn't exist on Android; use shippingContact
+PKPaymentAuthorizationViewControllerDelegate/paymentAuthorizationViewController(_:didSelectShippingAddress:completion:)	AddressBook's ABRecord doesn't exist on Android; use didSelectShippingContact
+# AddressBook's record type, which the address API above names.
+ABRecord	AddressBook's ABRecord doesn't exist on Android; use the CNContact API

@@ -1,0 +1,7 @@
+# ContactsUI API that Android cannot support: <iOS path>\t<reason>
+# Limited contacts access (sharing chosen contacts with the app) is iOS-only: Android grants READ_CONTACTS for all
+# contacts or none, so there is nothing for these to add to.
+ContactAccessButton	no limited contacts access to add contacts to
+View/contactAccessButtonCaption(_:)	no limited contacts access to add contacts to
+View/contactAccessButtonStyle(_:)	no limited contacts access to add contacts to
+View/contactAccessPicker(isPresented:completionHandler:)	no limited contacts access to add contacts to

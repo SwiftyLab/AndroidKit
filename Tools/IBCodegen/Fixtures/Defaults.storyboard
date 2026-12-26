@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22000" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES">
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22000"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="scn-gg-001">
+            <objects>
+                <viewController storyboardIdentifier="defaults" id="vc-gg-001" customClass="IBFixtureDefaultsViewController" customModule="UIKitTests" customModuleProvider="target" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="vw-gg-001">
+                        <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="stk-gg-001">
+                                <rect key="frame" x="0.0" y="100" width="390" height="34"/>
+                                <subviews>
+                                    <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Inset" textAlignment="natural" lineBreakMode="tailTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="lbl-gg-001">
+                                        <rect key="frame" x="16" y="7" width="358" height="20"/>
+                                        <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                        <nil key="textColor"/>
+                                        <nil key="highlightedColor"/>
+                                    </label>
+                                </subviews>
+                                <edgeInsets key="layoutMargins" top="7" left="16" bottom="7" right="16"/>
+                            </stackView>
+                            <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="stk-gg-002">
+                                <rect key="frame" x="0.0" y="200" width="390" height="26"/>
+                                <subviews>
+                                    <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Leading" textAlignment="natural" lineBreakMode="tailTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="lbl-gg-002">
+                                        <rect key="frame" x="12" y="3" width="366" height="20"/>
+                                        <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                        <nil key="textColor"/>
+                                        <nil key="highlightedColor"/>
+                                    </label>
+                                </subviews>
+                                <directionalEdgeInsets key="directionalLayoutMargins" top="3" leading="12" bottom="3" trailing="12"/>
+                            </stackView>
+                            <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="8" layoutMarginsRelativeArrangement="YES" translatesAutoresizingMaskIntoConstraints="NO" id="stk-gg-003">
+                                <rect key="frame" x="0.0" y="300" width="390" height="20"/>
+                                <subviews>
+                                    <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Edge" textAlignment="natural" lineBreakMode="tailTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="lbl-gg-003">
+                                        <rect key="frame" x="0.0" y="0.0" width="390" height="20"/>
+                                        <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                        <nil key="textColor"/>
+                                        <nil key="highlightedColor"/>
+                                    </label>
+                                </subviews>
+                            </stackView>
+                            <textField opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" borderStyle="roundedRect" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="tf-gg-001">
+                                <rect key="frame" x="20" y="400" width="200" height="34"/>
+                                <fontDescription key="fontDescription" type="system" pointSize="14"/>
+                            </textField>
+                            <textField opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" borderStyle="roundedRect" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="tf-gg-002">
+                                <rect key="frame" x="20" y="450" width="200" height="34"/>
+                                <fontDescription key="fontDescription" type="system" pointSize="14"/>
+                                <textInputTraits key="textInputTraits" autocapitalizationType="words"/>
+                            </textField>
+                            <textView clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleToFill" text="Text" translatesAutoresizingMaskIntoConstraints="NO" id="tv-gg-001">
+                                <rect key="frame" x="20" y="500" width="200" height="50"/>
+                                <fontDescription key="fontDescription" type="system" pointSize="14"/>
+                                <textInputTraits key="textInputTraits"/>
+                            </textView>
+                            <searchBar contentMode="redraw" translatesAutoresizingMaskIntoConstraints="NO" id="sb-gg-001">
+                                <rect key="frame" x="0.0" y="560" width="390" height="56"/>
+                            </searchBar>
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="saf-gg-001"/>
+                        <constraints>
+                            <constraint firstItem="stk-gg-001" firstAttribute="leading" secondItem="vw-gg-001" secondAttribute="leading" id="cst-gg-001"/>
+                            <constraint firstAttribute="trailing" secondItem="stk-gg-001" secondAttribute="trailing" id="cst-gg-002"/>
+                            <constraint firstItem="stk-gg-001" firstAttribute="top" secondItem="vw-gg-001" secondAttribute="top" constant="100" id="cst-gg-003"/>
+                            <constraint firstItem="stk-gg-002" firstAttribute="leading" secondItem="vw-gg-001" secondAttribute="leading" id="cst-gg-004"/>
+                            <constraint firstAttribute="trailing" secondItem="stk-gg-002" secondAttribute="trailing" id="cst-gg-005"/>
+                            <constraint firstItem="stk-gg-002" firstAttribute="top" secondItem="vw-gg-001" secondAttribute="top" constant="200" id="cst-gg-006"/>
+                            <constraint firstItem="stk-gg-003" firstAttribute="leading" secondItem="vw-gg-001" secondAttribute="leading" id="cst-gg-007"/>
+                            <constraint firstAttribute="trailing" secondItem="stk-gg-003" secondAttribute="trailing" id="cst-gg-008"/>
+                            <constraint firstItem="stk-gg-003" firstAttribute="top" secondItem="vw-gg-001" secondAttribute="top" constant="300" id="cst-gg-009"/>
+                        </constraints>
+                    </view>
+                    <connections>
+                        <outlet property="helper" destination="obj-gg-001" id="out-gg-001"/>
+                        <outlet property="insetStack" destination="stk-gg-001" id="out-gg-002"/>
+                        <outlet property="leadingStack" destination="stk-gg-002" id="out-gg-003"/>
+                        <outlet property="edgeStack" destination="stk-gg-003" id="out-gg-004"/>
+                        <outlet property="plainField" destination="tf-gg-001" id="out-gg-005"/>
+                        <outlet property="wordsField" destination="tf-gg-002" id="out-gg-006"/>
+                        <outlet property="notesView" destination="tv-gg-001" id="out-gg-007"/>
+                        <outlet property="searchBar" destination="sb-gg-001" id="out-gg-008"/>
+                    </connections>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="frs-gg-001" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
+                <customObject id="obj-gg-001" customClass="IBFixtureHelper" customModule="UIKitTests" customModuleProvider="target"/>
+                <customObject id="obj-gg-002" customClass="IBFixtureHelper" customModule="UIKitTests" customModuleProvider="target"/>
+            </objects>
+            <point key="canvasLocation" x="0.0" y="0.0"/>
+        </scene>
+    </scenes>
+</document>

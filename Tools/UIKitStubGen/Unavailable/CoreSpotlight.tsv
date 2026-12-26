@@ -1,0 +1,4 @@
+# Core Spotlight API for the system-wide Spotlight, which Android has no counterpart of: extensions the system runs
+# to import files' metadata or to maintain the index from outside the app.
+CSImportExtension	the system Spotlight importer runs it, and Android has no system search that does
+CSIndexExtensionRequestHandler	the system Spotlight runs it to maintain the index, and Android has no system search that does
