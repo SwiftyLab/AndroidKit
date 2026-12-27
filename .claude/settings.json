@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(python3 Scripts/check-docs.py:*)",
+      "Bash(make help)",
+      "Bash(make test:*)",
+      "Bash(make build:*)",
+      "Bash(make build-android:*)",
+      "Bash(make example-android:*)",
+      "Bash(make test-tools:*)",
+      "Bash(make check-jni:*)",
+      "Bash(make coverage:*)",
+      "Bash(swift test --package-path Tools/ObjCMigrate:*)",
+      "Bash(swift test --package-path Tools/IBCodegen:*)",
+      "Bash(swift test --package-path Tools/UIKitStubGen:*)",
+      "Bash(swift build --package-path Tools/ObjCMigrate:*)",
+      "Bash(swift build --package-path Tools/IBCodegen:*)"
+    ]
+  }
+}

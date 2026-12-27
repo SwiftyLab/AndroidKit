@@ -20,3 +20,6 @@ Docker/cache/
 # Core dumps from crashed host or container runs.
 /core
 /core.[0-9]*
+
+# Per-machine agent settings.
+.claude/settings.local.json

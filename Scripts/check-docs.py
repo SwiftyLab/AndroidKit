@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks that the Markdown docs' references to the repo still hold.
 
-Usage: Scripts/check-docs.py [FILE.md ...]   (default: README.md, CONTRIBUTING.md and every .md under docs/ and Tools/)
+Usage: Scripts/check-docs.py [FILE.md ...]   (default: README.md, CONTRIBUTING.md, AGENTS.md, CLAUDE.md and every .md under docs/ and Tools/)
 
 It reports, with the line they're on:
 - relative links whose file or folder doesn't exist, and `#anchors` that match no heading
@@ -116,7 +116,7 @@ def check_details(markdown_path, lines):
 
 
 def default_files():
-    files = ["README.md", "CONTRIBUTING.md"]
+    files = ["README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md"]
     for top in ("docs", "Tools"):
         for directory, subdirectories, names in os.walk(os.path.join(ROOT, top)):
             subdirectories[:] = sorted(d for d in subdirectories if d not in SKIPPED_DIRS)
