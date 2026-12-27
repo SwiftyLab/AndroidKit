@@ -1,6 +1,7 @@
 // Reading HTML into attributed strings, as WebKit adds to NSAttributedString. iOS lays the page out in a web view
 // first; here it goes through UIKit's HTML reader (`NSAttributedString(data:options:documentAttributes:)` with the
-// HTML document type), which reads the page's text and its basic formatting without a web engine (see the README).
+// HTML document type), which reads the page's text and its basic formatting without a web engine (see
+// docs/frameworks/webkit.md).
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking

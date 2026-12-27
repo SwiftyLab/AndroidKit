@@ -14,8 +14,8 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-// API for services Android doesn't have: they behave as iOS does on a device without the feature (see README's
-// Limits). Values are kept, interactions never begin, and controllers report failure to their delegates.
+// API for services Android doesn't have: they behave as iOS does on a device without the feature (see
+// docs/uikit/limits.md). Values are kept, interactions never begin, and controllers report failure to their delegates.
 
 // MARK: - Ad attribution
 

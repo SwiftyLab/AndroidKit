@@ -1,5 +1,5 @@
 // Option keys and pixel formats beyond the ones the renderer itself reads. Keys are accepted wherever iOS takes
-// them; the ones about HDR, depth, mattes and hardware have no effect here (see the README).
+// them; the ones about HDR, depth, mattes and hardware have no effect here (see docs/frameworks/coreimage.md).
 import Foundation
 
 extension CIFormat {
@@ -94,7 +94,8 @@ public struct CIDynamicRangeOption: RawRepresentable, Hashable, Sendable {
     public static let constrainedHigh = CIDynamicRangeOption(rawValue: "constrainedHigh")
 }
 
-/// Option keys for RAW camera images. They're names only: there's no RAW decoder here (see the README).
+/// Option keys for RAW camera images. They're names only: there's no RAW decoder here (see
+/// docs/frameworks/coreimage.md).
 public struct CIRAWFilterOption: RawRepresentable, Hashable, Sendable {
     public var rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }

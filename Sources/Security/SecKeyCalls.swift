@@ -3,7 +3,7 @@ import _CryptoExtras
 import Foundation
 
 /// A key operation's algorithm: the scheme, the padding or format, and the hash. `SecKeyIsAlgorithmSupported` says
-/// which ones work with a key here (see the README for the list).
+/// which ones work with a key here (see docs/frameworks/security.md for the list).
 public struct SecKeyAlgorithm: RawRepresentable, Hashable, Sendable {
     public let rawValue: CFString
     public init(rawValue: CFString) { self.rawValue = rawValue }

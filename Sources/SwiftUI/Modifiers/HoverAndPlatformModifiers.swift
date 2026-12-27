@@ -1,6 +1,6 @@
 // Hover effects, and modifiers for input and layouts Android doesn't have (split arrangements, accessibility drag
 // points and the like), accepted so code that uses them builds and runs; and the find navigator, section actions
-// and tab bar accessory. Each says what it does here; the README lists the differences.
+// and tab bar accessory. Each says what it does here; docs/frameworks/swiftui.md lists the differences.
 import UIKit
 
 // MARK: Hover effects

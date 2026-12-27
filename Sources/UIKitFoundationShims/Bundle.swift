@@ -7,9 +7,9 @@ import Foundation
 /// resources, otherwise `Bundle.main`.
 ///
 /// Differs from iOS: without a SwiftPM resource bundle it's always `Bundle.main`, where the app's resources go
-/// on Android (an app is one library, so every module's resources share it; see the README's "Bundle and
-/// resources"). iOS would find a framework's own bundle there, and stop the build in a SwiftPM target that has no
-/// resources.
+/// on Android (an app is one library, so every module's resources share it; see
+/// docs/frameworks/README.md, "Bundle and resources"). iOS would find a framework's own bundle there, and stop the
+/// build in a SwiftPM target that has no resources.
 @freestanding(expression)
 public macro bundle() -> Bundle = #externalMacro(module: "UIKitFoundationShimsMacros", type: "BundleMacro")
 

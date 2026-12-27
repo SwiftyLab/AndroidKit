@@ -6,8 +6,9 @@ import SwiftSyntaxMacros
 /// `#bundle`, as iOS expands it in a SwiftPM target: `Bundle.module` when the target has resources
 /// (SwiftPM defines SWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE then). Otherwise it's `Bundle.main`, where iOS
 /// looks the bundle up from the module's image and stops the build when SwiftPM says there's no resource bundle:
-/// on Android an app is one library and its resources are packed into `Bundle.main` (see the README's "Bundle
-/// and resources"), so `Bundle.main` is the module's bundle, as `Bundle(for:)` gives it.
+/// on Android an app is one library and its resources are packed into `Bundle.main` (see
+/// docs/frameworks/README.md, "Bundle and resources"), so `Bundle.main` is the module's bundle, as `Bundle(for:)` gives
+/// it.
 public struct BundleMacro: ExpressionMacro {
     public static func expansion(
         of node: some FreestandingMacroExpansionSyntax,

@@ -1,6 +1,7 @@
 // The widget declarations that need SwiftUI: `Widget`, `WidgetConfiguration`, `StaticConfiguration` and the
 // widget modifiers on views. On iOS they're SwiftUI's own types, which WidgetKit builds on. WidgetKit's target
-// depends on AndroidKit's SwiftUI (see the README), which doesn't declare them, so they're declared here.
+// depends on AndroidKit's SwiftUI (see docs/frameworks/app-extensions.md), which doesn't declare them, so they're
+// declared here.
 
 #if canImport(SwiftUI)
 import SwiftUI

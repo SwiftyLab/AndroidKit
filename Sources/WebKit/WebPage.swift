@@ -8,7 +8,8 @@ import UIKitPlatform
 // sequences of navigation events, with value types for what the delegates are told.
 
 /// A web page: it loads, runs scripts and reports its state, which SwiftUI views that read it observe. SwiftUI's
-/// `WebView` shows it. On Android it drives a `WKWebView`, so what the README says of web views holds for it too.
+/// `WebView` shows it. On Android it drives a `WKWebView`, so what docs/frameworks/webkit.md says of web views holds
+/// for it too.
 @preconcurrency @MainActor public final class WebPage: Observable, @unchecked Sendable {
     /// The web view the page drives, made with the page's configuration.
     let _webView: WKWebView

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the host. Writes the theme UIKit reads at launch from THEME, a theme's name, or THEME_FILE, a JSON file
-# (the README's Themes section has the format). With neither it writes nothing.
+# (docs/uikit/themes-and-controls.md, "Themes", has the format). With neither it writes nothing.
 # Usage: theme-asset.sh [out.json]   Without an output it only checks THEME and THEME_FILE.
 set -euo pipefail
 out=${1:-/dev/null}

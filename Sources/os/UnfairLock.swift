@@ -1,7 +1,7 @@
 // `os_unfair_lock` and the C library, as `import os` gives them on Apple's platforms. Packages that support both
 // Apple's platforms and Linux often pick their lock with `#if canImport(os)`; with AndroidKit's `os` module in the
 // build that check is true on Android too, so this module has to provide what they then use. (swift-java's
-// SwiftJavaJNICore is one: see the README's swift-java section.)
+// SwiftJavaJNICore is one: see docs/frameworks/README.md, "swift-java".)
 
 #if canImport(Android)
 @_exported import Android

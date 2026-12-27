@@ -1,6 +1,6 @@
 // CommonCrypto's C interface, as apps call it on iOS: `import CommonCrypto` in Swift, or
 // `#include <CommonCrypto/CommonCrypto.h>` in C. The functions are implemented in Swift on swift-crypto
-// (Sources/CommonCryptoSupport); see the README's CommonCrypto section for what's covered.
+// (Sources/CommonCryptoSupport); see docs/frameworks/c-libraries.md, "CommonCrypto", for what's covered.
 #ifndef ANDROIDKIT_COMMONCRYPTO_H
 #define ANDROIDKIT_COMMONCRYPTO_H
 

@@ -155,7 +155,8 @@ public struct UNAuthorizationOptions: OptionSet, Hashable, Sendable {
     public static let alert = UNAuthorizationOptions(rawValue: 1 << 2)
     public static let carPlay = UNAuthorizationOptions(rawValue: 1 << 3)
     public static let criticalAlert = UNAuthorizationOptions(rawValue: 1 << 4)
-    /// The app opens its own notification settings from the system's (see `openSettingsFor` in the README).
+    /// The app opens its own notification settings from the system's (see `openSettingsFor` in
+    /// docs/frameworks/usernotifications.md).
     public static let providesAppNotificationSettings = UNAuthorizationOptions(rawValue: 1 << 5)
     /// Asks like the others: Android has no quiet, provisional permission.
     public static let provisional = UNAuthorizationOptions(rawValue: 1 << 6)

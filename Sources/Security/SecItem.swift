@@ -6,8 +6,8 @@ import Foundation
 //     var result: CFTypeRef?
 //     let status = SecItemCopyMatching(query as CFDictionary, &result)
 //
-// `[CFString: AnyObject]` dictionaries work the same way. Generic and internet passwords are stored; see the README
-// for how items are kept on Android and what differs from iOS.
+// `[CFString: AnyObject]` dictionaries work the same way. Generic and internet passwords are stored; see
+// docs/frameworks/security.md for how items are kept on Android and what differs from iOS.
 
 /// Adds an item. `attributes` needs `kSecClass`, and usually `kSecValueData` and the attributes that identify the
 /// item. Returns `errSecDuplicateItem` if an item with the same identity is already stored. When `result` isn't nil,

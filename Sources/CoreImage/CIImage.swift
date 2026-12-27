@@ -226,10 +226,10 @@ open class CIImage: NSObject, @unchecked Sendable {
     /// The inverse of `convertingWorkingSpaceToLab()`.
     open func convertingLabToWorkingSpace() -> CIImage { CIImage(recipe: .lab(recipe, toLab: false)) }
 
-    /// The image itself: colors are always taken as sRGB here (see the README).
+    /// The image itself: colors are always taken as sRGB here (see docs/frameworks/coreimage.md).
     open func matchedToWorkingSpace(from colorSpace: CGColorSpace) -> CIImage? { self }
 
-    /// The image itself: colors are always taken as sRGB here (see the README).
+    /// The image itself: colors are always taken as sRGB here (see docs/frameworks/coreimage.md).
     open func matchedFromWorkingSpace(to colorSpace: CGColorSpace) -> CIImage? { self }
 
     /// Kept for the API: nothing is cached between renders.

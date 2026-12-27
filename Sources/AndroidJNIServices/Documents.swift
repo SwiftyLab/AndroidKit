@@ -7,7 +7,7 @@ import UIKitPlatform
 /// The system pickers, MediaStore, file viewing and sharing, printing, local notifications and web views,
 /// through AndroidKit's Java helpers (Android/java: DocumentsBridge, NotificationBridge, WebViewBridge,
 /// UIKitFileProvider, UIKitNotificationReceiver). The helpers are in the APK unless it's built with
-/// `hasCode="false"`; the provider and receiver also need declaring in the manifest (see the README).
+/// `hasCode="false"`; the provider and receiver also need declaring in the manifest (see docs/uikit/services.md).
 /// Without the classes, `forActivity` returns nil and UIKit treats these features as unavailable.
 public final class JNIDocuments: DocumentServices, LocalNotificationService, WebViewService {
     private let context: ActivityContext

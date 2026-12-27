@@ -172,7 +172,7 @@ import DeveloperToolsSupport
     lazy var _dragDrop = _ListDragDropState()
     /// Space opened between rows for a drop, by the index path it opens before.
     var _dropGaps: [IndexPath: CGFloat] = [:]
-    /// Stored: section headers always span the table's width here (see README's Limits).
+    /// Stored: section headers always span the table's width here (see docs/uikit/limits.md).
     open var contentHuggingElements: UITableViewContentHuggingElements = []
     open var isSpringLoaded = false
     open var selfSizingInvalidation: UITableView.SelfSizingInvalidation = .enabled

@@ -14,8 +14,8 @@ extension MXMetricManagerSubscriber {
 
 /// Where apps subscribe to the daily metrics and the diagnostics of earlier processes.
 ///
-/// The payloads are those `MetricManager` delivers (see the README's MetricKit section), in this older shape:
-/// subscribers (kept weakly) get each new batch on a background thread, and `pastPayloads` and
+/// The payloads are those `MetricManager` delivers (see docs/frameworks/system-frameworks.md, "MetricKit"), in this
+/// older shape: subscribers (kept weakly) get each new batch on a background thread, and `pastPayloads` and
 /// `pastDiagnosticPayloads` hold those delivered in this process.
 open class MXMetricManager: NSObject, @unchecked Sendable {
     private static let sharedManager = MXMetricManager(center: .shared)

@@ -1,7 +1,7 @@
 // The accessibility attributes of `AttributedString` (`accessibilitySpeechSpellsOutCharacters`,
 // `accessibilityHeadingLevel`, …), with their names as `NSAttributedString` keys and in Markdown
 // (`^[text](accessibilitySpeechSpellsOutCharacters: true)`). They're kept with the text; TalkBack reads text as plain
-// strings, so it doesn't follow them (see the README).
+// strings, so it doesn't follow them (see docs/frameworks/system-frameworks.md).
 import Foundation
 
 extension NSAttributedString.Key {

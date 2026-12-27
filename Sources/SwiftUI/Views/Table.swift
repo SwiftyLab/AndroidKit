@@ -791,7 +791,8 @@ extension TableColumn where RowValue: Identifiable, Sort == KeyPathComparator<Ro
         self.init(label: Text(title), comparator: KeyPathComparator(value, comparator: comparator), content: content)
     }
 
-    /// A column that sorts by a string of the row's value, with `comparator` (see the README for the default).
+    /// A column that sorts by a string of the row's value, with `comparator` (see docs/frameworks/swiftui.md for the
+    /// default).
     nonisolated public init(_ titleKey: LocalizedStringKey, value: KeyPath<RowValue, String>, comparator: String.StandardComparator = .lexical,
                             @ContentBuilder content: @escaping (RowValue) -> Content) {
         self.init(label: Text(titleKey), comparator: KeyPathComparator(value, comparator: comparator), content: content)

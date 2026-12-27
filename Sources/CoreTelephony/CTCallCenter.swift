@@ -29,7 +29,7 @@ open class CTCall: NSObject, @unchecked Sendable {
 
 /// The cellular calls going on, and their events. On Android they come from `TelephonyManager`'s call state
 /// (idle, ringing, off the hook), which the app may read with `READ_PHONE_STATE`; calls are made up from its
-/// changes (see the README).
+/// changes (see docs/frameworks/system-frameworks.md).
 open class CTCallCenter: NSObject, @unchecked Sendable {
     private let lock = NSLock()
     private var calls: [CTCall] = []

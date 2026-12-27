@@ -5,7 +5,7 @@ import UIKitPlatform
 
 // UIAccessibility's status properties, notifications to assistive technologies and Guided Access, from the
 // platform's `AccessibilityService` and `AccessibilityStatusService` (JNI on Android). Settings Android has no
-// counterpart for report what iOS reports with the setting off; see README's Limits.
+// counterpart for report what iOS reports with the setting off; see docs/uikit/limits.md.
 
 extension UIAccessibility {
     // MARK: Status

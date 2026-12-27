@@ -5,7 +5,7 @@ import Foundation
 /// Certificates to evaluate, the policies to check them against, and the outcome. Evaluation is AndroidKit's own,
 /// in Swift: it builds a chain from the leaf through the given intermediates to an anchor (the custom anchors, or
 /// the system's CA certificates), checks every signature with swift-crypto, the validity dates, the CA constraints
-/// and, for TLS, the host name and purpose. See the README for what it doesn't check.
+/// and, for TLS, the host name and purpose. See docs/frameworks/security.md for what it doesn't check.
 public final class SecTrust: Hashable, @unchecked Sendable {
     private let lock = NSLock()
     fileprivate var certificates: [SecCertificate]

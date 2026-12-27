@@ -1,6 +1,6 @@
 // Map configurations (the look a map or snapshot asks for), the map view's camera limits, map features and the
 // selection accessory. The raster tiles are images, so configurations set the map's properties without changing
-// what the tiles show, and the map has no selectable features (see the README's MapKit limits).
+// what the tiles show, and the map has no selectable features (see docs/frameworks/mapkit.md's limits).
 
 import Foundation
 import CoreLocation
@@ -254,7 +254,8 @@ open class MKMapFeatureAnnotation: NSObject, MKAnnotation, @unchecked Sendable {
 
 // MARK: Selection accessory
 
-/// What a map shows beside a selected annotation. The map keeps showing its own callout (see the README).
+/// What a map shows beside a selected annotation. The map keeps showing its own callout (see
+/// docs/frameworks/mapkit.md).
 open class MKSelectionAccessory: NSObject, @unchecked Sendable {
     /// How a map item's details are shown.
     open class MapItemDetailPresentationStyle: NSObject, @unchecked Sendable {

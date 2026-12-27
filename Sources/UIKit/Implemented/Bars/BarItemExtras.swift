@@ -261,7 +261,7 @@ extension UIScreen.OverscanCompensation {
 // MARK: - Bar minimization (iOS 26)
 
 /// How a bar minimizes as content scrolls. Kept: navigation bars collapse only their large title here, and
-/// tab bars don't minimize (see README's Limits).
+/// tab bars don't minimize (see docs/uikit/limits.md).
 public struct UIBarMinimization: Hashable, Sendable, Equatable {
     public init() {}
     public var minimizationBehavior: UIBarMinimizationBehavior = .automatic

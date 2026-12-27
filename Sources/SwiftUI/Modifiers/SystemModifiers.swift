@@ -1,7 +1,7 @@
 // Modifiers for system features: haptic feedback, hover, help text, and the settings that views pass down to
 // the controls inside them (badge prominence, button sizing, toolbar title alignment, text options). The settings
 // are kept in the environment, where views and the app read them, even where AndroidKit's controls don't draw
-// them differently; the README says which.
+// them differently; docs/frameworks/swiftui.md says which.
 import Foundation
 import UIKit
 

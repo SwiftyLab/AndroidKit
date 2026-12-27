@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks that the Markdown docs' references to the repo still hold.
 
-Usage: Scripts/check-docs.py [FILE.md ...]   (default: README.md CONTRIBUTING.md)
+Usage: Scripts/check-docs.py [FILE.md ...]   (default: README.md, CONTRIBUTING.md and every .md under docs/ and Tools/)
 
 It reports, with the line they're on:
 - relative links whose file or folder doesn't exist, and `#anchors` that match no heading
@@ -9,7 +9,9 @@ It reports, with the line they're on:
 - repo paths in backticks (`Sources/...`, `Tests/...`, `Scripts/...`, ...) that don't exist;
 - file names in backticks (`Foo.swift`, `Bar.java`, ...) that no file in the repo (or the Makefile) has;
 - `make <target>` with a target the Makefile doesn't define;
-- `.product(name: "X", ...)` with a product Package.swift doesn't declare.
+- `.product(name: "X", ...)` with a product Package.swift doesn't declare;
+- `<details>` blocks that are unbalanced or nested, or whose Markdown GitHub wouldn't render (no blank line after
+  `<summary>...</summary>` or before `</details>`).
 
 Paths with placeholders (`<...>`, `*`, `...`, `$`) are skipped, and a path on a line that links a folder may
 be relative to that folder. It exits with 1 if it found anything.
@@ -85,6 +87,42 @@ def has_placeholder(text):
     return any(marker in text for marker in ("<", "*", "...", "…", "$", "{"))
 
 
+def check_details(markdown_path, lines):
+    problems = []
+    depth, in_code = 0, False
+    for number, line in enumerate(lines, 1):
+        where = f"{os.path.relpath(markdown_path, ROOT)}:{number}"
+        if line.startswith("```"):
+            in_code = not in_code
+        if in_code:
+            continue
+        stripped = line.strip()
+        if stripped.startswith("<details"):
+            depth += 1
+            if depth > 1:
+                problems.append(f"{where}: <details> nested inside another")
+        if stripped.endswith("</summary>") and number < len(lines) and lines[number].strip():
+            problems.append(f"{where}: no blank line after </summary>")
+        if stripped == "</details>":
+            if depth == 0:
+                problems.append(f"{where}: </details> without <details>")
+            depth = max(depth - 1, 0)
+            if number > 1 and lines[number - 2].strip():
+                problems.append(f"{where}: no blank line before </details>")
+    if depth:
+        problems.append(f"{os.path.relpath(markdown_path, ROOT)}: {depth} <details> not closed")
+    return problems
+
+
+def default_files():
+    files = ["README.md", "CONTRIBUTING.md"]
+    for top in ("docs", "Tools"):
+        for directory, subdirectories, names in os.walk(os.path.join(ROOT, top)):
+            subdirectories[:] = sorted(d for d in subdirectories if d not in SKIPPED_DIRS)
+            files += [os.path.relpath(os.path.join(directory, n), ROOT) for n in sorted(names) if n.endswith(".md")]
+    return files
+
+
 def check(markdown_path, names, targets, product_names, anchor_cache):
     problems = []
     base_directory = os.path.dirname(markdown_path)
@@ -97,6 +135,7 @@ def check(markdown_path, names, targets, product_names, anchor_cache):
     in_code = False
     with open(markdown_path, encoding="utf-8") as markdown:
         lines = markdown.readlines()
+    problems += check_details(markdown_path, lines)
     for number, line in enumerate(lines, 1):
         if line.startswith("```"):
             in_code = not in_code
@@ -141,7 +180,7 @@ def check(markdown_path, names, targets, product_names, anchor_cache):
 
 
 def main(arguments):
-    files = arguments or ["README.md", "CONTRIBUTING.md"]
+    files = arguments or default_files()
     names = repo_file_names()
     targets = make_targets()
     product_names = products()

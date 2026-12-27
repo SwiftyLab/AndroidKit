@@ -154,8 +154,8 @@ open class MKMapItemAnnotation: NSObject, MKAnnotation, @unchecked Sendable {
     open var subtitle: String? { mapItem.address?.shortAddress }
 }
 
-/// An annotation that stands for several close together. The map doesn't cluster annotations on its own (see the
-/// README), but apps can show one.
+/// An annotation that stands for several close together. The map doesn't cluster annotations on its own (see
+/// docs/frameworks/mapkit.md), but apps can show one.
 open class MKClusterAnnotation: NSObject, MKAnnotation, @unchecked Sendable {
     open private(set) var memberAnnotations: [any MKAnnotation]
     open var title: String?

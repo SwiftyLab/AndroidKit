@@ -4,8 +4,8 @@ import os
 /// Delivers the app's metric and diagnostic reports as asynchronous sequences, and measures launch tasks.
 ///
 /// On Android the reports come from what the app can measure of itself and from the exit records Android keeps
-/// (see the README's MetricKit section): a metric report once a day, the first right away, and a diagnostic
-/// report for each crash or ANR of an earlier process.
+/// (see docs/frameworks/system-frameworks.md, "MetricKit"): a metric report once a day, the first right away, and a
+/// diagnostic report for each crash or ANR of an earlier process.
 public final class MetricManager: Sendable {
     private let domains: Set<StateReportingDomain>
     let center: MetricReportingCenter

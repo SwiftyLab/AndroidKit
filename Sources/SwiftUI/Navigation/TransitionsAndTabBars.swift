@@ -1,6 +1,6 @@
 // Navigation transitions, glass and symbol transitions, and the tab bar's placement and behavior values, with
 // their modifiers. AndroidKit pushes and presents with its standard transitions and keeps the tab bar at the
-// bottom, so these choose nothing on screen yet; the README says so.
+// bottom, so these choose nothing on screen yet; docs/frameworks/swiftui.md says so.
 import Symbols
 
 // MARK: Navigation transitions

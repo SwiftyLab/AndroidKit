@@ -21,7 +21,7 @@ import DeveloperToolsSupport
 ///
 /// `isBaselineRelativeArrangement` is stored but ignored: spacing in vertical stacks is always measured
 /// between frames, not baselines. Baseline alignment uses the approximate baselines described in
-/// README's Auto Layout section.
+/// docs/uikit/layout-and-gestures.md, "Auto Layout".
 @preconcurrency @MainActor open class UIStackView: UIView {
     private var _arranged: [UIView] = []
     private var _customSpacing: [ObjectIdentifier: CGFloat] = [:]

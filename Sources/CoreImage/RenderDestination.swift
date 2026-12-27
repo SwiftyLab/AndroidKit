@@ -268,7 +268,7 @@ extension CIContext {
         try data.write(to: url)
     }
 
-    /// Throws: Android has no HEIF encoder that AndroidKit uses (see the README).
+    /// Throws: Android has no HEIF encoder that AndroidKit uses (see docs/frameworks/coreimage.md).
     public func writeHEIFRepresentation(of image: CIImage, to url: URL, format: CIFormat, colorSpace: CGColorSpace,
                                         options: [CIImageRepresentationOption: Any] = [:]) throws {
         throw Self.encodingError

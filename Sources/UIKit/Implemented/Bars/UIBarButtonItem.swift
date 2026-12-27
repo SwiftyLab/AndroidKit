@@ -485,7 +485,7 @@ import DeveloperToolsSupport
     /// A badge drawn at the item's top trailing corner: a count, a short string, or a dot.
     @preconcurrency @MainActor public var badge: UIBarButtonItem.Badge? { didSet { if badge != oldValue { _badgeDidChange() } } }
 
-    /// Symbol effects don't animate on Android (see README's Limits): adding or removing one changes nothing.
+    /// Symbol effects don't animate on Android (see docs/uikit/limits.md): adding or removing one changes nothing.
     @preconcurrency @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
     @preconcurrency @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}
     @preconcurrency @MainActor public func addSymbolEffect(_ effect: some IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true) {}

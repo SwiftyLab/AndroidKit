@@ -9,7 +9,7 @@ import UIKitFoundationShims
 // `makeNotification(_:)`. The open-source Foundation on Android has the typed API but not that bridge, so
 // UIKit adds the half it needs: `_MessageBridge` observes each classic name and posts the typed message
 // built from it, so UIKit's own posts (and an app's classic posts) reach typed observers. A message an app
-// posts in the typed form reaches typed observers only (see README's Limits).
+// posts in the typed form reaches typed observers only (see docs/uikit/limits.md).
 //
 // The bridge starts the first time an app names a message through its identifier (`.keyboardWillShow`), not
 // at launch: Android's Foundation hands typed messages to catch-all classic observers

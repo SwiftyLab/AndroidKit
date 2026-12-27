@@ -177,7 +177,7 @@ final class _WeakFocusEnvironment {
 }
 
 /// The halo drawn around the focused item: a ring in its tint color following a rectangle, a rounded
-/// rectangle or a path (drawn along the path's bounds with the view's corner radius; see README's Limits).
+/// rectangle or a path (drawn along the path's bounds with the view's corner radius; see docs/uikit/limits.md).
 open class UIFocusHaloEffect: UIFocusEffect {
     enum _Shape { case rect(CGRect), roundedRect(CGRect, CGFloat, CALayerCornerCurve), path(UIBezierPath) }
     var _shape: _Shape?

@@ -27,8 +27,8 @@ public let kSecClassIdentity: NSString = secValue("idnt")
 
 // MARK: Attributes
 
-/// When the item may be read: one of the `kSecAttrAccessible` values. Stored and matched; see the README for what
-/// each level means on Android.
+/// When the item may be read: one of the `kSecAttrAccessible` values. Stored and matched; see
+/// docs/frameworks/security.md for what each level means on Android.
 public let kSecAttrAccessible: CFString = "pdmn"
 /// The access group an item belongs to. Stored and returned, but not matched and not part of an item's identity:
 /// an Android app's items are its own, so every group is the same group.

@@ -10,7 +10,7 @@ _See also: [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md)_
 You can contribute by fixing bugs, filling in missing behavior or porting more iOS APIs. For larger changes:
 
 1. Discuss the change in our [GitHub issues](https://github.com/SwiftyLab/AndroidKit/issues) first.
-2. Read [How it works](README.md#how-it-works) in the README.
+2. Read [How it works](docs/how-it-works.md) in the docs.
 3. Submit your pull request with tests.
 
 Write commit messages as [Conventional Commits](https://www.conventionalcommits.org), e.g. `feat: ...` or `fix: ...`.
@@ -18,7 +18,7 @@ Write commit messages as [Conventional Commits](https://www.conventionalcommits.
 ### Setting up
 
 The package builds for Linux and Android only, in a Docker container. Follow
-[Toolchain setup](README.md#toolchain-setup-macos) once, then use the Makefile; `make` lists every task.
+[Toolchain setup](docs/getting-started.md#toolchain-setup-macos) once, then use the Makefile; `make` lists every task.
 
 | Check | Command |
 | --- | --- |
@@ -31,7 +31,7 @@ The package builds for Linux and Android only, in a Docker container. Follow
 | Gradle packaging, if you change it, `Android/gradle` or `Bundle.main` | `make apk PACKAGING=gradle` (after `make gradle-builder`), then `make run PACKAGING=gradle` |
 | Stub generator tests (macOS) | `swift test --package-path Tools/UIKitStubGen` |
 | Interface Builder codegen tests (macOS or Linux; they also check that `make ib-fixtures` is up to date) | `swift test --package-path Tools/IBCodegen` |
-| Links, paths, file names, `make` targets and products the README and this file mention, if you change either | `Scripts/check-docs.py` (on the Mac, with python3) |
+| Links, paths, file names, `make` targets and products the README, this file and the docs mention, if you change any | `Scripts/check-docs.py` (on the Mac, with python3) |
 | Objective-C migration tool tests (macOS or Linux), if you change it, `OutletStripper` or the ObjectiveC macros | `swift test --package-path Tools/ObjCMigrate` |
 
 For pull requests targeting `main`, GitHub Actions runs the Linux tests, the Android build (with HelloUIKit's), and
@@ -52,8 +52,11 @@ cover. If a change affects what's drawn, input or anything that goes through Jav
   UIKit (makes windows, views or view controllers, or changes the platform) takes `_SharedStateLock` around each
   test with a `.sharedState` trait, as those two parents and MapKitTests do.
 - Don't copy Apple's code, documentation or artwork, including SF Symbols.
-- When behavior differs from iOS, say so in the README: for UIKit in [Limits](README.md#limits), for the other
-  frameworks in their module's limits under [Other frameworks](README.md#other-frameworks).
+- When behavior differs from iOS, say so in the docs: for UIKit in [Limits](docs/uikit/limits.md), for the other
+  frameworks in the limits on their module's page under [Other frameworks](docs/frameworks/README.md).
+- Keep the README short: details go in `docs/`. Each doc keeps a short summary visible and puts long details, tables
+  and lists in `<details>` blocks (a blank line after `<summary>` and before `</details>`, and no nesting); a
+  module's limits go in a collapsed "Limits (N items)" block.
 - Frameworks other than UIKit are modules of their own, each with its own product. Those that don't need UIKit
   (`OSLog`, `CryptoKit`, `Combine`, `ObjectiveC`, `CommonCrypto`, `zlib`, `Security`, `CoreLocation`,
   `UserNotifications`, `Contacts`, `EventKit`, `CoreImage`, `CoreMedia`, the system frameworks) don't depend on it;
@@ -65,10 +68,10 @@ cover. If a change affects what's drawn, input or anything that goes through Jav
 - A framework module re-exports what its iOS counterpart does (Foundation, with FoundationNetworking and
   UIKitFoundationShims, and UIKit for the frameworks whose iOS module brings it; check the SDK's Swift interfaces and
   module maps), and gets a file in `Tests/ReexportTests` that imports only it (see
-  [Imports and re-exports](README.md#imports-and-re-exports)).
+  [Imports and re-exports](docs/frameworks/README.md#imports-and-re-exports)).
 - AndroidKit itself depends on no Android library from Maven: what it needs from Java goes in `Android/java` and
   is called through JNI. Apps add their own libraries with `DEPENDENCIES` (see
-  [Packaging with Gradle](README.md#packaging-with-gradle)). Don't put a library in an example app unless it shows
+  [Packaging with Gradle](docs/uikit/packaging.md#packaging-with-gradle)). Don't put a library in an example app unless it shows
   something the packaging needs.
 - A module named like one of Apple's (`os`, `CryptoKit`, …) is seen by every dependency's `#if canImport(...)`,
   since SwiftPM builds all modules into one folder. Before adding one, search the dependencies' checkouts

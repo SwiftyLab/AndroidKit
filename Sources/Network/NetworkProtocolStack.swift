@@ -260,7 +260,7 @@ public struct TLS: StreamProtocol, OneToOneProtocol, NetworkProtocolOptions, Net
     }
 
     private let tcp: TCP
-    // Kept, not applied: the platform's TLS runs with its defaults (see the README's Network limits).
+    // Kept, not applied: the platform's TLS runs with its defaults (see docs/frameworks/network.md's limits).
     private(set) var alpn: [String] = []
     private(set) var earlyData = false
     private(set) var tickets = false

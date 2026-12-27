@@ -1,7 +1,8 @@
 // AndroidKit's Gradle packaging: one application module that packages the app's Swift libraries (lib/arm64-v8a),
 // AndroidKit's Java bridges and the app's own Java, the resources and assets, and the Maven and AAR libraries the app
-// declares (DEPENDENCIES). Scripts/package-gradle.sh runs it in the Gradle container; see the README's Packaging
-// section. Nothing is shrunk or obfuscated, so the bridges' native method names stay as they are.
+// declares (DEPENDENCIES). Scripts/package-gradle.sh runs it in the Gradle container; see
+// docs/uikit/packaging.md, "Packaging with Gradle". Nothing is shrunk or obfuscated, so the bridges' native method
+// names stay as they are.
 plugins {
     id("com.android.application")
 }

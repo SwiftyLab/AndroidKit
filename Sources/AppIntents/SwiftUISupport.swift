@@ -2,9 +2,9 @@
 //
 // The disfavored forms below take a view of any type, and a plain closure where iOS takes a `@ViewBuilder` one; a
 // closure that returns one view, as most do, compiles unchanged. They're kept for code shared with targets that
-// don't import SwiftUI. AppIntents' target depends on AndroidKit's SwiftUI (see the README), so the `View` and
-// `@ViewBuilder` forms after them are built too and win over these, and closures with several statements or `if`s
-// work.
+// don't import SwiftUI. AppIntents' target depends on AndroidKit's SwiftUI (see docs/frameworks/app-extensions.md), so
+// the `View` and `@ViewBuilder` forms after them are built too and win over these, and closures with several statements
+// or `if`s work.
 
 extension IntentResult {
     @_disfavoredOverload

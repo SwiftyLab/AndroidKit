@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 // HelloUIKit: plain UIKit code, built for Android against AndroidKit. `make apk` packages it.
 // HELLOUIKIT_SWIFT_JAVA=1 (`make apk SWIFT_JAVA=1`) also builds the System demo's swift-java section, which calls
-// Android's Java API through swift-java's generated-style wrappers (see the README's swift-java section).
+// Android's Java API through swift-java's generated-style wrappers (see docs/frameworks/README.md, "swift-java").
 import PackageDescription
 
 let swiftJava = Context.environment["HELLOUIKIT_SWIFT_JAVA"] == "1"

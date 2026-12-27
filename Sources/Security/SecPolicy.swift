@@ -47,8 +47,8 @@ public func SecPolicyCreateSSL(_ server: Bool, _ hostname: CFString?) -> SecPoli
     SecPolicy(.ssl(server: server, hostname: hostname))
 }
 
-/// A revocation policy with `kSecRevocation` flags. Revocation isn't checked here (see the README): with
-/// `kSecRevocationRequirePositiveResponse`, evaluations that include this policy fail.
+/// A revocation policy with `kSecRevocation` flags. Revocation isn't checked here (see docs/frameworks/security.md):
+/// with `kSecRevocationRequirePositiveResponse`, evaluations that include this policy fail.
 public func SecPolicyCreateRevocation(_ revocationFlags: CFOptionFlags) -> SecPolicy? {
     SecPolicy(.revocation(revocationFlags))
 }

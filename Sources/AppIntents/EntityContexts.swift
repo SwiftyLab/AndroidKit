@@ -1,5 +1,5 @@
 // The situations an entity is relevant in, as `RelevantEntities` takes them. They're plain values: Android has no
-// Smart Stack that reads them (see README).
+// Smart Stack that reads them (see docs/frameworks/app-extensions.md).
 
 /// A situation in which entities are relevant.
 public struct AppEntityContext: Hashable, Sendable {

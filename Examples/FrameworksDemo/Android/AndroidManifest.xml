@@ -46,7 +46,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- frameworksdemo://run/<check> runs one check, so adb can drive the app (see the README). -->
+            <!-- frameworksdemo://run/<check> runs one check, so adb can drive the app (see docs/examples.md). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

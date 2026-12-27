@@ -84,7 +84,7 @@ open class MKTileOverlay: NSObject, MKOverlay, MKTileSource, @unchecked Sendable
 
     /// Android addition: OpenStreetMap's standard tiles, with the attribution their license requires. Its servers
     /// are run by volunteers for light use: an app with real traffic must use its own or a commercial tile service
-    /// (see the README).
+    /// (see docs/frameworks/mapkit.md).
     public static let openStreetMap: MKTileOverlay = {
         let overlay = MKTileOverlay(urlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
         overlay.attribution = "© OpenStreetMap contributors"

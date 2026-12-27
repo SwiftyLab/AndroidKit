@@ -35,7 +35,8 @@ One entry per line, a tab between the path and the reason:
 ## What to list
 
 Only API Android can't do at all. API that Android could support but nobody has written yet stays a trapping stub;
-API that works in part is implemented, with its limits in the README.
+API that works in part is implemented, with its limits in the docs ([UIKit's](../../../docs/uikit/limits.md), and
+the other frameworks' on [their pages](../../../docs/frameworks/README.md)).
 
 The file only affects generated declarations. Hand-written API carries the attribute on its declaration instead.
 Swift doesn't allow the attribute on a member that satisfies a protocol requirement, or on an override: those stay

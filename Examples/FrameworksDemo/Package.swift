@@ -1,6 +1,6 @@
 // swift-tools-version: 6.0
 // FrameworksDemo: a smoke test of AndroidKit's frameworks other than UIKit, as plain iOS code, for an emulator or
-// device. `make run EXAMPLE=FrameworksDemo` builds, packages and launches it (see the README's Examples section).
+// device. `make run EXAMPLE=FrameworksDemo` builds, packages and launches it (see docs/examples.md).
 import PackageDescription
 
 let package = Package(

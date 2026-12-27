@@ -1,6 +1,6 @@
 // swift-tools-version: 6.0
 // AndroidKit: iOS APIs for Swift on Android, starting with UIKit. Builds for Android (and Linux, for tests) only; on a
-// Mac, run everything through the Makefile, which uses the Android build container (see README).
+// Mac, run everything through the Makefile, which uses the Android build container (see docs/getting-started.md).
 import CompilerPluginSupport
 import PackageDescription
 
@@ -62,7 +62,7 @@ let package = Package(
         // Declarative UI on top of UIKit and QuartzCore.
         .library(name: "SwiftUI", targets: ["SwiftUI"]),
         // App extension and system integration frameworks Android has no counterpart for: they compile, and do
-        // nothing (see README, "App extensions and Siri").
+        // nothing (see docs/frameworks/app-extensions.md).
         .library(name: "AppIntents", targets: ["AppIntents"]),
         .library(name: "Intents", targets: ["Intents"]),
         .library(name: "WidgetKit", targets: ["WidgetKit"]),

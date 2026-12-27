@@ -121,7 +121,7 @@ enum _TK2 {
     }
 
     /// The distance between two locations. `NSTextContentStorage` (and its subclasses) answer it; other
-    /// content managers' own `offset(from:to:)` can't be reached through the protocol (see README's Limits),
+    /// content managers' own `offset(from:to:)` can't be reached through the protocol (see docs/uikit/limits.md),
     /// so their locations count only if they are the storage's kind.
     static func offset(_ manager: NSTextContentManager?, from: any NSTextLocation, to: any NSTextLocation) -> Int {
         if let storage = manager as? NSTextContentStorage { return storage.offset(from: from, to: to) }

@@ -1,5 +1,6 @@
 // Barcode descriptors: the raw, error-corrected contents of a 2D barcode and the parameters of its symbol. They're
-// plain values here; the barcode generator filters and detectors that iOS pairs them with aren't (see the README).
+// plain values here; the barcode generator filters and detectors that iOS pairs them with aren't (see
+// docs/frameworks/coreimage.md).
 import Foundation
 
 /// The base of the barcode descriptors.

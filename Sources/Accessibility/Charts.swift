@@ -1,7 +1,7 @@
 // Chart descriptors: a chart's axes, series and data points, given to assistive technologies through `AXChart`'s
 // `accessibilityChartDescriptor`. On iOS VoiceOver plays them as an Audio Graph. TalkBack has no audio graphs and
-// UIKit doesn't read the descriptor (see the README), so on Android they hold the chart's data for the app's own
-// use, such as `summary` for an accessibility label.
+// UIKit doesn't read the descriptor (see docs/frameworks/system-frameworks.md), so on Android they hold the chart's
+// data for the app's own use, such as `summary` for an accessibility label.
 import Foundation
 import CoreGraphics
 
