@@ -254,7 +254,10 @@ fileprivate extension CGPoint {
     public func _step(_ dt: TimeInterval) { _step(dt, substeps: nil) }
 
     func _step(_ dt: TimeInterval, substeps: Int?) {
-        let steps = substeps ?? max(1, Int((dt * 120).rounded(.up)))
+        // A frame's dt comes from subtracting timestamps, so a 1/60 s frame can be a hair longer (2.0000000001
+        // substeps): round up only past a small tolerance, or that frame would take 3 shorter substeps and the
+        // simulation would drift from iOS's.
+        let steps = substeps ?? max(1, Int((dt * 120 - 1e-6).rounded(.up)))
         let h = substeps != nil ? 1.0 / 120 : dt / Double(steps)
         for _ in 0..<steps { _substep(CGFloat(h)) }
         _elapsed += dt

@@ -439,6 +439,33 @@ extension SharedStateTests {
         animator.removeAllBehaviors()
     }
 
+    @Test func aFrameAHairOverASixtiethStillTakesTwoSubsteps() {
+        // Frame times come from subtracting timestamps, so a 1/60 s frame is often 1/60 plus rounding noise. It
+        // must step like an exact 1/60 s frame (two 1/120 s substeps), not three shorter ones.
+        func velocity(after dt: TimeInterval) -> CGFloat {
+            let item = Item(size: 50, at: .zero)
+            let animator = UIDynamicAnimator()
+            let props = UIDynamicItemBehavior(items: [item])
+            props.density = 0.1
+            props.resistance = 12.8
+            let field = UIFieldBehavior.springField()
+            field.position = CGPoint(x: 100, y: 100)
+            field.strength = 2.56
+            field.addItem(item)
+            animator.addBehavior(props)
+            animator.addBehavior(field)
+            animator._step(dt)
+            defer { animator.removeAllBehaviors() }
+            return props.linearVelocity(for: item).x
+        }
+        let exact = velocity(after: 1.0 / 60)
+        let start: CFTimeInterval = 54_321.123
+        let noisy = (start + 1.0 / 60) - start
+        #expect(noisy > 1.0 / 60)
+        #expect(abs(velocity(after: noisy) - exact) < 1e-6)
+        #expect(abs(velocity(after: 1.0 / 60 * (1 + 1e-9)) - exact) < 1e-6)
+    }
+
     @Test func fieldForceLawsMatchIOS() {
         // iOS's defaults.
         #expect(UIFieldBehavior.springField().falloff == -1)

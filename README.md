@@ -563,7 +563,8 @@ light rim and a soft shadow drawn only outside the shape (the compositor knocks 
 it never shows through the translucent material); the effect takes the view's corners whether or not it masks to bounds, as on iOS.
 `UIButton.Configuration.glass()` and `.clearGlass()` draw the same glass behind label-colored content.
 [UIDynamics.swift](Sources/UIKit/Implemented/Animation/UIDynamics.swift) is a small rigid-body solver
-for `UIDynamicAnimator` and its behaviors, stepped from a display link in 1/120 s substeps (one on the first frame), with
+for `UIDynamicAnimator` and its behaviors, stepped from a display link in 1/120 s substeps (one on the first frame, two in a 1/60 s frame whatever the
+timestamps' rounding), with
 `resistance` damping as iOS does it. `UIFieldBehavior`'s fields follow the force laws, default falloffs and minimum
 radius measured on iOS (a spring field pulls with a force of `strength` × distance), except noise and turbulence,
 which are smooth pseudo-random fields of their own. The HelloUIKit example has
