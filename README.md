@@ -749,6 +749,9 @@ Gesture recognizers see touches before views, as on iOS (`_TouchRouter` in
 simultaneous recognition, `cancelsTouchesInView` and `delaysTouchesBegan`. As on iOS, a one-finger
 single-tap recognizer on an ancestor doesn't begin when the tap lands on an enabled `UIButton`: the button's
 action gets it (`gestureRecognizerShouldBegin` in [UIControl.swift](Sources/UIKit/Implemented/Controls/UIControl.swift)).
+The same recognizer doesn't begin when the tap lands on an enabled `UITextField` or an editable `UITextView`, which
+begins editing instead, though, as on iOS, their `gestureRecognizerShouldBegin` still returns true
+([UIGestureRecognizer.swift](Sources/UIKit/Implemented/Events/UIGestureRecognizer.swift)).
 [UIScrollView](Sources/UIKit/Implemented/Views/UIScrollView.swift) scrolls with its public
 `panGestureRecognizer`, zooms with a `UIPinchGestureRecognizer`, and moves its content by changing
 `bounds.origin`. A `CADisplayLink` drives the deceleration (iOS's exponential `decelerationRate`),

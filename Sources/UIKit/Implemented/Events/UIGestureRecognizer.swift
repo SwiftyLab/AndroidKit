@@ -130,12 +130,28 @@ extension UIGestureRecognizer.State {
         for t in _touches {
             var v = t.view
             while let current = v, current !== view {
+                if _isSingleTap, Self._editsOnTap(current) { return false }
                 if !ask(current) { return false }
                 v = current.superview
             }
         }
         if let view, !ask(view) { return false }
         return true
+    }
+
+    private var _isSingleTap: Bool {
+        guard let tap = self as? UITapGestureRecognizer else { return false }
+        return tap.numberOfTapsRequired == 1 && tap.numberOfTouchesRequired == 1
+    }
+
+    /// As on iOS, an enabled text field or an editable text view takes a one-finger single tap from a tap
+    /// recognizer on one of its ancestors: its own text interaction recognizes the tap first, so it begins
+    /// editing and the ancestor's action doesn't run. (Measured in the simulator: the ancestor's recognizer
+    /// fails, though the field's `gestureRecognizerShouldBegin(_:)` returns true, so that stays as it is.)
+    private static func _editsOnTap(_ view: UIView) -> Bool {
+        if let field = view as? UITextField { return field.isEnabled }
+        if let text = view as? UITextView { return text.isEditable }
+        return false
     }
 
     private func _sendActions() {
