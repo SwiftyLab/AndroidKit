@@ -61,7 +61,7 @@ Where each module, tool, test target and script lives. Expand a group to see its
 | [Tools/UIKitStubGen](../Tools/UIKitStubGen) | The generator for the API surface of UIKit and the other frameworks. It's a separate package that runs on the Mac. `Unavailable/` lists the API each module marks unavailable on Android. |
 | [Tools/BundlePacker](../Tools/BundlePacker) | Packs an app's iOS resources into the APK's assets for `Bundle.main` (see [Bundle and resources](frameworks/README.md#bundle-and-resources)). A separate package; `package-gradle.sh` runs it in the container. |
 | [Tools/IBCodegen](../Tools/IBCodegen) | `ibcodegen`, which compiles `.xib` and `.storyboard` files to Swift and rewrites `@IBOutlet` for Android (see [Interface Builder files](uikit/interface-builder.md)). It's a separate package, with its own tests and the fixtures in `Fixtures/`. |
-| [Tools/ObjCMigrate](../Tools/ObjCMigrate) | `objc-migrate`, which rewrites an app's Swift for Android without Objective-C interop, on swift-syntax (see [Migrating Objective-C code](frameworks/objectivec.md#migrating-objective-c-code)). It's a separate package with its own tests, and uses IBCodegen's outlet rewrite. |
+| [Tools/ObjCMigrate](../Tools/ObjCMigrate) | `objc-migrate`, which rewrites an app's Swift for Android without Objective-C interop, on swift-syntax (see [Migrating Objective-C code](frameworks/objectivec.md#migrating-objective-c-code)). It's a separate package with its own tests, and uses IBCodegen's outlet rewrite. `skills/` holds the agent skill that ports a whole app (see [Porting an app with an agent](porting-an-app.md)). |
 
 </details>
 

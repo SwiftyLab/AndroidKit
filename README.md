@@ -82,6 +82,8 @@ their options.
 
 - [Getting started](docs/getting-started.md): requirements and installation, every product, the `make` tasks and the
   toolchain setup on macOS.
+- [Porting an app with an agent](docs/porting-an-app.md): an agent skill that ports an iOS app to Android with
+  AndroidKit, step by step, while it keeps building for iOS.
 - [Example apps](docs/examples.md): HelloUIKit's demos and FrameworksDemo's checks.
 - [Project layout](docs/project-layout.md): where each module, tool, test target and script lives.
 - [How it works](docs/how-it-works.md): how UIKit runs on Android, with a page per topic:

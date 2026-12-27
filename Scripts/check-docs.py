@@ -14,7 +14,8 @@ It reports, with the line they're on:
   `<summary>...</summary>` or before `</details>`).
 
 Paths with placeholders (`<...>`, `*`, `...`, `$`) are skipped, and a path on a line that links a folder may
-be relative to that folder. It exits with 1 if it found anything.
+be relative to that folder. Agent skills (`Tools/*/skills/`) describe the app being ported, not this repo, so only
+their links and `<details>` blocks are checked. It exits with 1 if it found anything.
 """
 
 import os
@@ -136,19 +137,21 @@ def check(markdown_path, names, targets, product_names, anchor_cache):
     with open(markdown_path, encoding="utf-8") as markdown:
         lines = markdown.readlines()
     problems += check_details(markdown_path, lines)
+    # A skill's paths, files, targets and products are the app's (see the docstring).
+    about_app = f"{os.sep}skills{os.sep}" in os.path.relpath(markdown_path, ROOT)
     for number, line in enumerate(lines, 1):
         if line.startswith("```"):
             in_code = not in_code
         where = f"{os.path.relpath(markdown_path, ROOT)}:{number}"
 
         for product in re.findall(r"\.product\(name:\s*\"([^\"]+)\",\s*package:\s*\"AndroidKit\"", line):
-            if product not in product_names:
+            if product not in product_names and not about_app:
                 problems.append(f"{where}: no product {product!r} in Package.swift")
         if in_code:
             continue
 
         for target in sorted(set(re.findall(r"`make\s+([A-Za-z0-9_-]+)", line) + re.findall(r"\bmake\s+([a-z][a-z0-9-]+)`", line))):
-            if target not in targets and target.upper() != target:
+            if target not in targets and target.upper() != target and not about_app:
                 problems.append(f"{where}: no Makefile target {target!r}")
 
         links = re.findall(r"\]\(([^)\s]+)\)", line)
@@ -163,7 +166,7 @@ def check(markdown_path, names, targets, product_names, anchor_cache):
             if anchor and target_path.endswith(".md") and anchor not in anchors_of(target_path):
                 problems.append(f"{where}: no heading for #{anchor} in {os.path.relpath(target_path, ROOT)}")
 
-        for code in re.findall(r"`([^`]+)`", line):
+        for code in [] if about_app else re.findall(r"`([^`]+)`", line):
             code = code.strip()
             if has_placeholder(code) or " " in code:
                 continue

@@ -240,7 +240,8 @@ writes to standard error, which logcat doesn't show, so set your own, e.g. one t
 [ObjCMigrate](../../Tools/ObjCMigrate) rewrites an app's Swift so that it compiles without Objective-C interop, against
 [ObjectiveC](#objectivec). It's a separate package built on swift-syntax, like the stub generator, and runs
 on the Mac or in the container. It reads every file it's given before changing any, since a `#selector` in one file
-can make a class in another a selector target:
+can make a class in another a selector target. To port a whole app with a coding agent, see
+[Porting an app with an agent](../porting-an-app.md), whose skill runs it at build time:
 
 <details>
 <summary>More about Migrating Objective-C code</summary>
