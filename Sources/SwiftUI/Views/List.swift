@@ -286,11 +286,19 @@ extension EnvironmentValues {
         var headerEnv = inner
         headerEnv.font = environment.font ?? .footnote
         headerEnv.foregroundStyle = AnyShapeStyle(Color.secondary)
+        var headerOnlyEnv = headerEnv
+        // A theme's own section headers (Material's: 14 points medium, in primary over grouped rows), as UIKit's lists have.
+        let traits = environment.traitCollection
+        if let style = traits.theme._control(\.list).header {
+            headerOnlyEnv.font = environment.font ?? Font(style.title._font)
+            let color = environment.listIsGrouped ? style.groupedColor : style.plainColor
+            headerOnlyEnv.foregroundStyle = AnyShapeStyle(Color(uiColor: color.resolved(with: traits)))
+        }
         var headerView = parts.header
         if let actions {
             headerView = _SectionHeaderWithActions(header: AnyView(parts.header), actions: actions)
         }
-        header = reconcile(header, with: headerView, environment: headerEnv)
+        header = reconcile(header, with: headerView, environment: headerOnlyEnv)
         content = reconcile(content, with: parts.content, environment: inner)
         footer = reconcile(footer, with: parts.footer, environment: headerEnv)
     }
@@ -369,6 +377,17 @@ extension _ListRows: _ListRowsProtocol {
 
     private var sideInset: CGFloat { grouped ? 16 : 0 }
 
+    /// The theme's list style.
+    private var listStyle: UITheme.Controls.List { environment.traitCollection.theme._control(\.list) }
+
+    /// The gap after each row but a section's last, where the theme makes each grouped row a container of its own
+    /// (Material's segmented lists), and draws no lines in its place.
+    private var segmentGap: CGFloat {
+        let style = listStyle
+        guard grouped, let segments = style.segments, !style.showsSeparators else { return 0 }
+        return segments.gap
+    }
+
     private func insets(_ row: ViewNode) -> EdgeInsets {
         let defaults = EdgeInsets(top: 11, leading: 16, bottom: 11, trailing: 16)
         let value = row.layoutValue(ObjectIdentifier(_ListRowInsetsKey.self)) as? EdgeInsets ?? defaults
@@ -382,13 +401,17 @@ extension _ListRows: _ListRowsProtocol {
         switch entry {
         case .header(let node), .footer(let node):
             return node.sizeThatFits(ProposedViewSize(width: max(0, width - sideInset * 2 - 32), height: nil)).height + 14
-        case .row(let node, _, _):
-            let i = insets(node)
-            let inner = node.sizeThatFits(ProposedViewSize(width: max(0, width - sideInset * 2 - i.horizontal), height: nil))
-            return max(environment.defaultMinListRowHeight, inner.height + i.vertical)
+        case .row(let node, let last, _):
+            return rowHeight(node, width: width) + (last ? 0 : segmentGap)
         case .gap:
             return grouped ? 20 : 0
         }
+    }
+
+    private func rowHeight(_ node: ViewNode, width: CGFloat) -> CGFloat {
+        let i = insets(node)
+        let inner = node.sizeThatFits(ProposedViewSize(width: max(0, width - sideInset * 2 - i.horizontal), height: nil))
+        return max(environment.defaultMinListRowHeight, inner.height + i.vertical)
     }
 
     override func measure(_ proposal: ProposedViewSize) -> CGSize {
@@ -396,11 +419,30 @@ extension _ListRows: _ListRowsProtocol {
         return CGSize(width: width, height: entries.reduce(0) { $0 + height($1, width: width) })
     }
 
-    private func decoration(_ container: UIView, _ rect: CGRect, _ color: UIColor) {
+    /// A row's background with `top` corners and `bottom` ones: one view where they're the same, else a view for each
+    /// half, as a layer has one radius.
+    private func drawRowBackground(_ container: UIView, _ frame: CGRect, _ color: UIColor, top: CGFloat, bottom: CGFloat) {
+        let topCorners: CACornerMask = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        let bottomCorners: CACornerMask = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        if top == bottom {
+            decoration(container, frame, color, radius: top, corners: top > 0 ? topCorners.union(bottomCorners) : [])
+            return
+        }
+        let half = (frame.height / 2).rounded(.down)
+        decoration(container, CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: half), color,
+                   radius: top, corners: top > 0 ? topCorners : [])
+        decoration(container, CGRect(x: frame.minX, y: frame.minY + half, width: frame.width, height: frame.height - half), color,
+                   radius: bottom, corners: bottom > 0 ? bottomCorners : [])
+    }
+
+    private func decoration(_ container: UIView, _ rect: CGRect, _ color: UIColor, radius: CGFloat = 0, corners: CACornerMask = []) {
         if used == decorations.count { decorations.append(_ShapeHostView()) }
         let view = decorations[used]
         used += 1
         view.backgroundColor = color
+        let radius = corners.isEmpty ? 0 : radius
+        if view.layer.cornerRadius != radius { view.layer.cornerRadius = radius }
+        if view.layer.maskedCorners != corners, !corners.isEmpty { view.layer.maskedCorners = corners }
         attach(view, to: container, rect: rect)
     }
 
@@ -411,26 +453,34 @@ extension _ListRows: _ListRowsProtocol {
         let rowBackground = (grouped ? UIColor.secondarySystemGroupedBackground : UIColor.systemBackground).resolvedColor(with: traits)
         let separator = UIColor.separator.resolvedColor(with: traits)
         let x = rect.minX + sideInset, width = rect.width - sideInset * 2
+        let style = listStyle, gap = segmentGap, theme = traits.theme
         for entry in entries {
             let h = height(entry, width: rect.width)
             switch entry {
             case .header(let node), .footer(let node):
                 let size = node.sizeThatFits(ProposedViewSize(width: width - 32, height: nil))
                 node.place(in: CGRect(x: x + 16, y: y + 8, width: size.width, height: size.height), proposal: ProposedViewSize(width: width - 32, height: nil), container: container)
-            case .row(let node, let last, _):
+            case .row(let node, let last, let first):
                 var background = rowBackground
                 if let custom = node.layoutValue(ObjectIdentifier(_ListRowBackgroundKey.self)) as? (any View)?, let color = custom as? Color {
                     background = color.resolved(in: environment)
                 }
-                decoration(container, CGRect(x: x, y: y, width: width, height: h), background)
+                let h = h - (last ? 0 : gap)
+                // An inset grouped section has the theme's corners at its ends, and a segmented one each row's own between.
+                let frame = CGRect(x: x, y: y, width: width, height: h)
+                let outer = grouped ? theme.shapes.radius(style.groupCorner, for: frame.size) : 0
+                let inner = grouped && gap > 0 ? style.segments.map { theme.shapes.radius($0.corner, for: frame.size) } ?? 0 : 0
+                drawRowBackground(container, frame, background, top: first ? outer : inner, bottom: last ? outer : inner)
                 let i = insets(node)
                 let innerWidth = max(0, width - i.horizontal)
                 let size = node.sizeThatFits(ProposedViewSize(width: innerWidth, height: nil))
                 let rowY = y + i.top + max(0, (h - i.vertical - size.height) / 2)
                 node.place(in: CGRect(x: x + i.leading, y: rowY, width: min(size.width, innerWidth), height: size.height),
                            proposal: ProposedViewSize(width: innerWidth, height: nil), container: container)
-                let hidden = (node.layoutValue(ObjectIdentifier(_ListRowSeparatorKey.self)) as? Visibility) == .hidden
-                if !last, !hidden {
+                // Lines where the theme draws them, or the app asks for them.
+                let visibility = node.layoutValue(ObjectIdentifier(_ListRowSeparatorKey.self)) as? Visibility ?? .automatic
+                let shows = visibility == .visible || visibility == .automatic && style.showsSeparators
+                if !last, shows {
                     let thickness = 1 / max(environment.displayScale, 1)
                     decoration(container, CGRect(x: x + i.leading, y: y + h - thickness, width: width - i.leading, height: thickness), separator)
                 }

@@ -102,6 +102,8 @@ public struct SafeAreaRegions: OptionSet, Sendable {
             a.isReduceTransparencyEnabled, a.shouldDifferentiateWithoutColor, a.isInvertColorsEnabled, a.isBoldTextEnabled,
             hostingController?.presentingViewController != nil, hostingController?.navigationController != nil,
             _undimmedTintColor, tintAdjustmentMode.rawValue,
+            // Lists and the other views drawn in the theme's look follow a change of it.
+            traits.theme,
         ]
         if let inherited = inheritedEnvironment { signature.append(ObjectIdentifier(inherited.storage)) }
         return signature

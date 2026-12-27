@@ -519,6 +519,9 @@ extension Text {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
+        // On iOS a Text isn't a label, so an app's `UILabel.appearance()` doesn't restyle it (nor change its font
+        // after it was measured).
+        _ignoresAppearanceProxies = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }

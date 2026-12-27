@@ -561,7 +561,8 @@ effect, copies the drawn frame into a half-size mipmapped texture and samples it
 has the blur materials' tints, and approximates `UIGlassEffect` as a light, saturated blur with a hairline
 light rim and a soft shadow drawn only outside the shape (the compositor knocks the shape out of the shadow, so
 it never shows through the translucent material); the effect takes the view's corners whether or not it masks to bounds, as on iOS.
-`UIButton.Configuration.glass()` and `.clearGlass()` draw the same glass behind label-colored content.
+`UIButton.Configuration.glass()` and `.clearGlass()` draw the same glass behind label-colored content. Themes without
+glass, such as `.material`, draw surfaces of their own instead ([Controls in themes](#controls-in-themes)).
 [UIDynamics.swift](Sources/UIKit/Implemented/Animation/UIDynamics.swift) is a small rigid-body solver
 for `UIDynamicAnimator` and its behaviors, stepped from a display link in 1/120 s substeps (one on the first frame, two in a 1/60 s frame whatever the
 timestamps' rounding), with
@@ -1464,9 +1465,10 @@ new activity can get the freed one's address; the spell checker's session and th
   `replaysAppearanceMethod { $0.method(argument) }` first in the method, under `#if os(Android)`, records it on a
   proxy (it then returns true, and the method returns), so it runs on each view the proxy styles, with that view's
   values, as on iOS.
-  Changing a proxy restyles views the next time they enter a window. A new appearance property in UIKit needs
-  a case in `_AppearanceSlot` and an `_appearanceDidSet` call in its setter; a default that UIKit sets on
-  itself goes in `_withoutAppearanceTracking`.
+  Changing a proxy restyles views the next time they enter a window. SwiftUI's `Text` draws with a label, but
+  isn't one on iOS, so `UILabel` proxies leave it alone (`_ignoresAppearanceProxies`). A new appearance
+  property in UIKit needs a case in `_AppearanceSlot` and an `_appearanceDidSet` call in its setter; a default
+  that UIKit sets on itself goes in `_withoutAppearanceTracking`.
 - **Windows** stack by `windowLevel`, post their key and visibility notifications, and hand key status to
   the frontmost visible window when the key window hides. A presented sheet dims the tint of the views behind
   it (`tintAdjustmentMode`). Media keys reach the first responder's `remoteControlReceived(with:)` between
@@ -1869,7 +1871,7 @@ measurements. `.material` has the values of androidx material3's tokens
 
 | Control | In `.material` |
 | --- | --- |
-| `UIButton` with a configuration | `.filled()` and `.borderedProminent()` are filled buttons, `.plain()` and `.borderless()` text buttons, or outlined ones with a `background.strokeWidth`, and the others tonal. They're 40 points high by default (Material's Small), 32 for `.mini` and `.small` (XSmall) and 56 for `.large` (Medium). The round corners get smaller while pressed. `.destructive` buttons have the error colors. |
+| `UIButton` with a configuration | `.filled()` and `.borderedProminent()` are filled buttons, `.plain()` and `.borderless()` text buttons, or outlined ones with a `background.strokeWidth`, and the others tonal. They're 40 points high by default (Material's Small), 32 for `.mini` and `.small` (XSmall) and 56 for `.large` (Medium). The round corners get smaller while pressed. `.destructive` buttons have the error colors. Material has no glass: `.glass()` and `.clearGlass()` are tonal capsules, without blur, rim or shadow, whatever the tint (glass doesn't take it on iOS either), and the prominent glass styles are filled. |
 | `UIButton(type: .system)` | A text button's font and colors in the layout it had: the padding shows only in the state layer. Close, info and add buttons have Material's plain glyphs. `.custom` buttons are the app's own and stay as they are. |
 | `UISegmentedControl` | A connected button group of tonal buttons, 40 points high, with the selected one as a capsule. |
 | `UIStepper` | Material has none. This is a connected group of two tonal buttons, as wide as iOS's and 40 points high. |
@@ -1880,6 +1882,7 @@ measurements. `.material` has the values of androidx material3's tokens
 | `UIActivityIndicatorView` | Compose's turning arc, with its timing: 40 points for `.large`, 20 for `.medium`. |
 | `UIPageControl` | 8-point dots in primary and outlineVariant. Material has no page dots, so these sizes and colors are ours. |
 | `UIRefreshControl` | An arrow on a 40-point disc that becomes the turning arc. It still makes room above the content, as UIKit does, where Material's floats over it. |
+| `UIVisualEffectView` with a `UIGlassEffect` | Not glass: a surface in the view's corners, surfaceContainerHigh with a shadow (one for Material's Level 1), as a search bar or an elevated chip over a map. `.clear` glass is 85% opaque, and glass with a `tintColor` is that color. `theme.controls.glass` holds these; without it, as in `.iOS`, glass blurs. |
 
 ```swift
 var theme = UITheme.material
@@ -1913,7 +1916,7 @@ theme.shapes.small = 6
 
 | Bar | In `.material` |
 | --- | --- |
-| `UINavigationBar` | A top app bar of 64 points. The title is at the leading side, unless the app sets `titleAlignment = .center` or a `titleView`. The back button is an arrow without the previous title, which screen readers still read; a `backButtonTitle`, `backBarButtonItem` title or back indicator image that the app sets shows. Icons are 24 points in touch targets of 48. Instead of a blur and a line, the bar turns from clear to surfaceContainer when content scrolls under it. |
+| `UINavigationBar` | A top app bar of 64 points. The title is at the leading side, unless the app sets `titleAlignment = .center` or a `titleView`. The back button is an arrow without the previous title, which screen readers still read; a `backButtonTitle`, `backBarButtonItem` title or back indicator image that the app sets shows. Icons are 24 points in touch targets of 48. Cancel items (`.cancel`) are the close icon, as in a full-screen dialog, and still read "Cancel" (`showsCancelAsClose`); in toolbars they keep their title. Instead of a blur and a line, the bar turns from clear to surfaceContainer when content scrolls under it. |
 | Large titles | The medium flexible app bar: 112 points, or 136 with a subtitle, which collapse to 64 as iOS's do. |
 | `UIToolbar` | A docked toolbar of 64 points in surfaceContainer. Items that don't fit at its spacing move closer together. |
 | `UITabBar` | A short navigation bar of 64 points above the safe area, with a capsule behind the selected icon, or behind the icon and title where they're side by side. More than five tabs still get the More tab. |
@@ -1951,6 +1954,9 @@ Material value) is for `UITableView`, list layouts (`UICollectionLayoutListConfi
 - Text in `.label` or `.secondaryLabel`, whoever set it, takes the color that goes with a selected or dragged row's background.
 - The gaps are between rows, not in them, so a section is higher than its rows together. The positions of `rectForRow(at:)` include them, its heights don't.
 - When the theme changes, rows on screen are styled and measured again, and the others as they come.
+- SwiftUI's `List` and `Form` take the same rows: inset sections with the theme's corners at their ends, Material's
+  segments with their gaps and no lines (a row's `listRowSeparator(.visible)` still draws one), headers in the theme's
+  style, and the theme's row height as `defaultMinListRowHeight` unless the app sets one. They follow a change of theme too.
 - The section index looks the same in every theme, in the tint. The keyboard's focus ring does too.
 
 #### Alerts, menus, sheets and pickers in themes
@@ -2071,7 +2077,7 @@ UITheme.current = .matchingDevice       // the preset for the phone's maker, oth
 | `seed` | A brand color, `"#34C759"`, to make Material's colors from, as `.material(seed:)` does. `base` can only be `Material` then. |
 | `colors` | By the names in `UITheme.Colors`: `"#RRGGBB"` or `"#RRGGBBAA"` for both appearances, or an object with `light`, `dark` and `elevatedDark` (dark sheets and popovers). An appearance that's left out keeps the base's color, but a new `dark` replaces the base's `elevatedDark` too. |
 | `shapes` | The corner radii that controls share: `extraSmall`, `small`, `medium`, `large`, `extraLarge`. |
-| `controls` | By the names in `UITheme.Controls` (`button`, `segmentedControl`, `stepper`, `textField`, `switch`, `slider`, `progress`, `activityIndicator`, `pageControl`, `refreshControl`, `navigationBar`, `toolbar`, `tabBar`, `searchBar`, `list`, `stateLayer`, `minimumTouchTarget`, `textSelectionOpacity`), an object with the properties that differ: `{ "switch": { "size": [56, 32], "corner": "medium", "onTrack": "tertiary" } }`. Corners are a name from `shapes`, `none`, `full` or a radius. Titles and other text take a `size`, a `weight` or both, as in `typography`. Colors are a name from `colors`, `tint`, `"#RRGGBB"`, an object with `light` and `dark`, or `{ "color": "onSurface", "opacity": 0.38 }`. Where a color goes by state, it's one of these for every state but disabled, or an object with `normal`, `hovered`, `focused`, `pressed` and `disabled`. Lengths are from 0 to 1000, and opacities from 0 to 1. |
+| `controls` | By the names in `UITheme.Controls` (`button`, `segmentedControl`, `stepper`, `textField`, `switch`, `slider`, `progress`, `activityIndicator`, `pageControl`, `refreshControl`, `navigationBar`, `toolbar`, `tabBar`, `searchBar`, `list`, `glass`, `stateLayer`, `minimumTouchTarget`, `textSelectionOpacity`), an object with the properties that differ: `{ "switch": { "size": [56, 32], "corner": "medium", "onTrack": "tertiary" } }`. Corners are a name from `shapes`, `none`, `full` or a radius. Titles and other text take a `size`, a `weight` or both, as in `typography`. Colors are a name from `colors`, `tint`, `"#RRGGBB"`, an object with `light` and `dark`, or `{ "color": "onSurface", "opacity": 0.38 }`. Where a color goes by state, it's one of these for every state but disabled, or an object with `normal`, `hovered`, `focused`, `pressed` and `disabled`. Lengths are from 0 to 1000, and opacities from 0 to 1. |
 | `typography` | By the names of `UIFont.TextStyle` (`largeTitle`, `title1`, `headline`, `body`, …): `size` (up to 1000), `weight` (`ultraLight`, `thin`, `light`, `regular`, `medium`, `semibold`, `bold`, `heavy`, `black`), or both. |
 
 - UIKit reads it (`assets/AndroidKit/theme.json` in the APK) before it makes the app delegate. `UITheme.current` set in code wins.
@@ -2204,7 +2210,7 @@ shows each of them.
   back before returning), not representations that load later. Android lets only the focused app read the
   clipboard, and from Android 12 shows a toast when an app reads another app's copy.
 - **Control gaps.** The color picker has no eyedropper and no extended-range colors (`supportsEyedropper` and
-  `maximumLinearExposure` are kept). The glass button styles are drawn as plain capsules, a slider's tick titles
+  `maximumLinearExposure` are kept). The glass button styles are drawn as plain capsules in the iOS theme, a slider's tick titles
   aren't drawn (ticks are dots on the track), and `UIProgressView.observedProgress` is polled every 0.1 s instead
   of observed. `UIRefreshControl` draws its own spinner rather than a `UIActivityIndicatorView`.
 - **Few system symbols.** `UIImage(systemName:)` knows the symbols in

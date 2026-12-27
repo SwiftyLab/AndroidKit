@@ -93,7 +93,7 @@ extension UITheme {
         /// The same color in every theme.
         public init(_ color: Color) { self.init(.color(color)) }
 
-        func resolved(with traits: UITraitCollection, tint: UIColor? = nil) -> UIColor {
+        package func resolved(with traits: UITraitCollection, tint: UIColor? = nil) -> UIColor {
             let color: UIColor
             switch source {
             case .tint: color = (tint ?? .tintColor).resolvedColor(with: traits)
@@ -290,6 +290,19 @@ extension UITheme {
         public var calendar: Calendar
         public var compactDatePicker: CompactDatePicker
         public var searchToken: SearchToken
+        /// `UIGlassEffect` and the glass button styles drawn as a surface of the theme. Without, they're iOS 26's glass.
+        public var glass: GlassSurface? = nil
+    }
+}
+
+extension UITheme.Controls {
+    /// What a theme without glass draws for it: a `UIVisualEffectView` with a `UIGlassEffect` is this surface in its
+    /// corners, with no blur or rim, and the glass button styles are the theme's other buttons, by their palette.
+    public struct GlassSurface: Sendable, Hashable, Codable {
+        /// For `.regular` and `.clear` glass. Glass with a `tintColor` is that color.
+        public var background: UITheme.StyleColor
+        public var clearBackground: UITheme.StyleColor
+        public var shadow: UITheme.Shadow
     }
 }
 
@@ -547,7 +560,7 @@ extension UITheme.Controls {
 
 extension UITheme.Typography.Style {
     /// The font at this size, whatever the user's text size: bars keep their heights, as on iOS.
-    var _font: UIFont { .systemFont(ofSize: size, weight: weight) }
+    package var _font: UIFont { .systemFont(ofSize: size, weight: weight) }
 }
 
 // MARK: - Theme files
@@ -558,6 +571,7 @@ extension UITheme.Shadow: _CodableThemePart {}
 extension UITheme.StateLayer: _CodableThemePart {}
 extension UITheme.Controls: _CodableThemePart {}
 extension UITheme.Controls.Button: _CodableThemePart {}
+extension UITheme.Controls.GlassSurface: _CodableThemePart {}
 extension UITheme.Controls.ButtonSize: _CodableThemePart {}
 extension UITheme.Controls.ButtonPalette: _CodableThemePart {}
 extension UITheme.Controls.ButtonColors: _CodableThemePart {}

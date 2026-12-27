@@ -200,6 +200,9 @@ import DeveloperToolsSupport
     /// Which of the properties proxies can set were set on the view itself, and for setter methods, with which
     /// parameters.
     var _appearanceFlags = _AppearanceFlags()
+    /// Whether appearance proxies leave the view alone: a view that stands in for something that isn't a UIKit view
+    /// on iOS (SwiftUI's text), which an app's `UILabel.appearance()` doesn't reach there.
+    package var _ignoresAppearanceProxies = false
     var _appearanceKeys: [_AppearanceKey] = []
 
     // MARK: Tint

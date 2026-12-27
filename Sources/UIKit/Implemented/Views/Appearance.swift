@@ -273,7 +273,7 @@ struct _AppearanceFlags: Equatable {
 
     /// Gives a view that entered a window its proxies' values.
     static func apply(to view: UIView) {
-        guard hasRecords else { return }
+        guard hasRecords, !view._ignoresAppearanceProxies else { return }
         let candidates = entries(for: view)
         guard candidates.contains(where: { !$0.records.isEmpty }), !view._isAppearanceProxy else { return }
         let traits = candidates.contains { $0.trait != nil } ? view.traitCollection : nil
@@ -282,7 +282,7 @@ struct _AppearanceFlags: Equatable {
 
     /// A view in a window got other traits: applies its proxies again if others match now.
     static func traitsChanged(_ view: UIView, from previous: UITraitCollection, to current: UITraitCollection) {
-        guard hasRecords, view.window != nil else { return }
+        guard hasRecords, view.window != nil, !view._ignoresAppearanceProxies else { return }
         let candidates = entries(for: view)
         guard candidates.contains(where: { entry in
             guard let trait = entry.trait, !entry.records.isEmpty else { return false }

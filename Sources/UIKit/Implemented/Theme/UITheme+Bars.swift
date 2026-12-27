@@ -89,6 +89,9 @@ extension UITheme.Controls {
         public var searchHeight: CGFloat
         /// Bar button items and the back button in glass capsules, as on iOS 26. Without, they're plain.
         public var glass: GlassButtons? = nil
+        /// Whether cancel items (`.cancel`) show the close icon, as a full-screen dialog's top app bar does. Without, they
+        /// show their title. Glass bars always show the icon, as iOS 26 does.
+        public var showsCancelAsClose: Bool = false
     }
 
     /// iOS 26's bar button items: the back button a circle with the chevron alone, image items side by side in one
@@ -416,7 +419,9 @@ extension UITheme.Controls {
         backSpacing: 4, // TopAppBarHorizontalPadding in AppBar.kt
         leadingIcon: .init(\.onSurface), // LeadingIconColor
         buttons: materialBarButtons,
-        searchHeight: 64
+        searchHeight: 64,
+        // A full-screen dialog's top app bar closes with an icon (FullScreenDialog in the Material 3 guidelines).
+        showsCancelAsClose: true
     )
 
     /// DockedToolbarTokens, with BottomAppBarTokens' ContainerColor.

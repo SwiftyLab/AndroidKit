@@ -368,12 +368,13 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
         root._layoutTree()
     }
     func _layoutTree() {
-        if _needsLayout {
+        // As on iOS, a layer isn't laid out again from inside its own layout: the mark waits for the next pass. (An app
+        // can, in `viewDidLayoutSubviews`, lay out an ancestor at once that marks this layer again, without end.)
+        if _needsLayout, !_isLayingOut {
             _needsLayout = false
-            let wasLayingOut = _isLayingOut
             _isLayingOut = true
             layoutSublayers()
-            _isLayingOut = wasLayingOut
+            _isLayingOut = false
         }
         for s in _sublayers { s._layoutTree() }
     }

@@ -273,7 +273,8 @@ enum _AccessibilityKey: EnvironmentKey { static var defaultValue: AccessibilityS
 enum _TraitCollectionKey: EnvironmentKey { static var defaultValue: UITraitCollection? { nil } }
 enum _IsFocusedKey: EnvironmentKey { static var defaultValue: Bool { false } }
 enum _ImageScaleKey: EnvironmentKey { static var defaultValue: Image.Scale { .medium } }
-enum _DefaultMinListRowHeightKey: EnvironmentKey { static var defaultValue: CGFloat { 44 } }
+/// Nil for the theme's: 44 points in iOS's, 56 in Material's.
+enum _DefaultMinListRowHeightKey: EnvironmentKey { static var defaultValue: CGFloat? { nil } }
 enum _IsSearchingKey: EnvironmentKey { static var defaultValue: Bool { false } }
 
 /// The accessibility settings in the environment, read from UIKit when a host is made.
@@ -418,7 +419,7 @@ extension EnvironmentValues {
         set { self[_ImageScaleKey.self] = newValue }
     }
     public var defaultMinListRowHeight: CGFloat {
-        get { self[_DefaultMinListRowHeightKey.self] }
+        get { self[_DefaultMinListRowHeightKey.self] ?? traitCollection.theme._control(\.list).height }
         set { self[_DefaultMinListRowHeightKey.self] = newValue }
     }
     public var isSearching: Bool { self[_IsSearchingKey.self] }

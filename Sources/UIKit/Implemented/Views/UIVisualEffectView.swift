@@ -117,7 +117,7 @@ import DeveloperToolsSupport
 
 /// iOS 26's Liquid Glass, approximated: a light blur with a strong saturation boost and a faint tint (the
 /// `tintColor`, if set), lighter still for `.clear`, a hairline light rim and a soft shadow. The refraction and
-/// the rim's changing highlight aren't drawn.
+/// the rim's changing highlight aren't drawn. Themes without glass (`.material`) draw a surface of theirs instead.
 @preconcurrency @MainActor open class UIGlassEffect: UIVisualEffect {
     var _style: UIGlassEffect.Style = .regular
     open var isInteractive = false
@@ -168,6 +168,23 @@ import DeveloperToolsSupport
         if layer.shadowRadius != 8 { layer.shadowRadius = 8 }
         if layer.shadowOffset != CGSize(width: 0, height: 2) { layer.shadowOffset = CGSize(width: 0, height: 2) }
         // On iOS the material never shows its own shadow through it: the shadow is only outside the shape.
+        if !layer._shadowExcludesShape { layer._shadowExcludesShape = true }
+    }
+
+    /// The surface a theme without glass draws (`UITheme.Controls.glass`): the tint, or the theme's color for the style.
+    func _surfaceColor(_ surface: UITheme.Controls.GlassSurface, traits: UITraitCollection) -> UIColor {
+        if let tintColor { return tintColor.resolvedColor(with: traits) }
+        return (_style == .clear ? surface.clearBackground : surface.background).resolved(with: traits)
+    }
+
+    /// Gives `layer` a surface's shadow, outside its shape only, and no rim.
+    static func _setSurfaceEdge(on layer: CALayer, shadow: UITheme.Shadow) {
+        if layer.borderWidth != 0 { layer.borderWidth = 0 }
+        let opacity = Float(shadow.opacity)
+        if layer.shadowOpacity != opacity { layer.shadowOpacity = opacity }
+        if layer.shadowColor != CGColor.black { layer.shadowColor = CGColor.black }
+        if layer.shadowRadius != shadow.radius { layer.shadowRadius = shadow.radius }
+        if layer.shadowOffset != CGSize(width: 0, height: shadow.offset) { layer.shadowOffset = CGSize(width: 0, height: shadow.offset) }
         if !layer._shadowExcludesShape { layer._shadowExcludesShape = true }
     }
 
@@ -260,14 +277,25 @@ import DeveloperToolsSupport
 
     private func _applyEffect() {
         let dark = traitCollection.userInterfaceStyle == .dark
-        // Glass's rim and soft shadow, on the tint; other effects have neither.
-        UIGlassEffect._setEdge(on: _tintView.layer, clear: (_effect as? UIGlassEffect).map { $0._style == .clear }, traits: traitCollection)
+        // A theme without glass draws a surface of its own instead.
+        let surface = traitCollection.theme._control(\.glass)
+        // Glass's rim and soft shadow, or the surface's shadow, on the tint; other effects have neither.
+        if let surface, _effect is UIGlassEffect {
+            UIGlassEffect._setSurfaceEdge(on: _tintView.layer, shadow: surface.shadow)
+        } else {
+            UIGlassEffect._setEdge(on: _tintView.layer, clear: (_effect as? UIGlassEffect).map { $0._style == .clear }, traits: traitCollection)
+        }
         switch _effect {
         case let blur as UIBlurEffect:
             let m = blur._material(dark: dark)
             layer._backdropBlurRadius = m.radius
             layer._backdropSaturation = m.saturation
             _tintView.backgroundColor = m.tint
+            _contentView.alpha = 1
+        case let glass as UIGlassEffect where surface != nil:
+            layer._backdropBlurRadius = 0
+            layer._backdropSaturation = 1
+            _tintView.backgroundColor = glass._surfaceColor(surface!, traits: traitCollection)
             _contentView.alpha = 1
         case let glass as UIGlassEffect:
             let m = glass._material(dark: dark)

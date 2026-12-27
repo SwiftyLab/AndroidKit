@@ -288,8 +288,8 @@ extension SharedStateTests {
     // MARK: Glass buttons
 
     /// A glass button's content is the label color whatever its tint, over glass rather than a gray fill.
-    @Test(arguments: [UITheme.iOS, .material]) func glassButtonsUseTheLabelColorOverGlass(theme: UITheme) throws {
-        try withWindow(theme) { window in
+    @Test func glassButtonsUseTheLabelColorOverGlass() throws {
+        try withWindow(.iOS) { window in
             var c = UIButton.Configuration.glass()
             c.image = UIImage(systemName: "xmark")
             c.title = "Clear"
@@ -319,6 +319,69 @@ extension SharedStateTests {
             button.configuration = filled
             button.layoutIfNeeded()
             #expect(background.layer._backdropBlurRadius == 0 && background.layer.shadowOpacity == 0 && background.layer.borderWidth == 0)
+        }
+    }
+
+    /// In a theme without glass, a glass button is the theme's tonal button whatever the tint, as glass doesn't take it:
+    /// a fill with no blur, rim or shadow. Prominent glass is still filled with the tint.
+    @Test func glassButtonsAreTonalButtonsInAThemeWithoutGlass() throws {
+        try withWindow(.material) { window in
+            var c = UIButton.Configuration.glass()
+            c.image = UIImage(systemName: "xmark")
+            c.title = "Clear"
+            let button = UIButton(configuration: c)
+            button.tintColor = .systemRed
+            button.frame = CGRect(x: 20, y: 20, width: 120, height: 44)
+            window.addSubview(button)
+            window.layoutIfNeeded()
+            let traits = button.traitCollection
+            let background = try #require(button._configBackground)
+            let container = UITheme.StyleColor(\.secondaryContainer).resolved(with: traits)
+            let content = UITheme.StyleColor(\.onSecondaryContainer).resolved(with: traits)
+            #expect(background.backgroundColor?.resolvedColor(with: traits) == container)
+            #expect(button.imageView?.tintColor?.resolvedColor(with: traits) == content)
+            #expect(background.layer._backdropBlurRadius == 0)
+            #expect(background.layer.borderWidth == 0 && background.layer.shadowOpacity == 0)
+            #expect(background.layer.cornerRadius == 22)
+
+            button.configuration = .prominentGlass()
+            button.layoutIfNeeded()
+            #expect(background.backgroundColor?.resolvedColor(with: traits) == UIColor.systemRed.resolvedColor(with: traits))
+            #expect(background.layer._backdropBlurRadius == 0 && background.layer.shadowOpacity == 0)
+        }
+    }
+
+    /// In a theme without glass, a glass effect view is the theme's surface in the view's corners, with a shadow outside
+    /// it and no blur or rim, so it reads over a map or a photo as a search bar or a chip does. A tinted one is its tint.
+    @Test func glassEffectIsTheThemesSurfaceInAThemeWithoutGlass() throws {
+        try withWindow(.material) { window in
+            let (container, effectView) = capsule(UIGlassEffect(), over: UIColor(white: 0.3, alpha: 1))
+            window.addSubview(container)
+            container.layoutIfNeeded()
+            let traits = effectView.traitCollection
+            let surface = UITheme.StyleColor(\.surfaceContainerHigh).resolved(with: traits)
+            #expect(effectView.layer._backdropBlurRadius == 0)
+            let node = try #require(effectView.layer._renderNode(at: CACurrentMediaTime() + 5))
+            let tint = try #require(node.children.first)
+            #expect(tint.borderWidth == 0)
+            #expect(tint.shadow != nil && tint.shadow?.excludesShape == true)
+            let bitmap = try render(container)
+            // The middle is the surface itself, not the gray behind it.
+            let middle = pixel(bitmap, 110, 30), expected = surface._resolved
+            #expect(abs(middle.r - Int(expected._r * 255)) <= 2 && abs(middle.b - Int(expected._b * 255)) <= 2, "\(middle)")
+            // Outside the corners, the background as it is.
+            #expect(abs(pixel(bitmap, 11, 11).r - 77) <= 3)
+
+            let tinted = UIGlassEffect()
+            tinted.tintColor = .systemGreen
+            effectView.effect = tinted
+            #expect(effectView.subviews.first?.backgroundColor?.resolvedColor(with: traits) == UIColor.systemGreen.resolvedColor(with: traits))
+
+            // The iOS theme keeps the glass.
+            effectView.traitOverrides.theme = .iOS
+            _TraitChanges.updateAll(fallback: nil)
+            effectView.effect = UIGlassEffect()
+            #expect(effectView.layer._backdropBlurRadius > 0)
         }
     }
 }

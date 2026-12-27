@@ -152,6 +152,36 @@ extension SwiftUISharedStateTests {
         #expect(UIContentSizeCategory(ContentSizeCategory.small) == .small)
         for size in DynamicTypeSize.allCases { #expect(DynamicTypeSize(UIContentSizeCategory(size)) == size) }
     }
+
+    /// A Text isn't a label on iOS: an app's label proxies, which would change its font after it was measured and
+    /// so cut its last word off, don't reach it. A UILabel in a hosted UIKit view still gets them.
+    @Test func labelAppearanceProxiesDontRestyleText() throws {
+        defer { _Appearance._reset() }
+        UILabel.appearance().font = .systemFont(ofSize: 30, weight: .heavy)
+        UILabel.appearance().textColor = .red
+        let hosted = Hosted(VStack {
+            Text("Two words").font(.system(size: 14, weight: .medium))
+            PlainLabel()
+        })
+        let text = try #require(hosted.label("Two words"))
+        let font = try #require(text.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        #expect(font.pointSize == 14)
+        #expect(text.textColor != .red)
+        let unbounded = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        #expect(text.bounds.width >= text.sizeThatFits(unbounded).width)
+        let label = try #require(hosted.all(UILabel.self).first { !($0 is _TextLabel) })
+        #expect(label.font.pointSize == 30 && label.textColor == .red)
+    }
 }
+}
+
+/// A plain UILabel in a SwiftUI view.
+private struct PlainLabel: UIViewRepresentable {
+    func makeUIView(context: Context) -> UILabel {
+        let label = UILabel()
+        label.text = "Label"
+        return label
+    }
+    func updateUIView(_ uiView: UILabel, context: Context) {}
 }
 

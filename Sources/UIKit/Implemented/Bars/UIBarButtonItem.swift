@@ -296,10 +296,15 @@ import DeveloperToolsSupport
         let theme = traits.theme, barStyle = theme._control(barStyle), buttonStyle = theme._control(\.button)
         button._style = barStyle
         button._icon = icon ?? barStyle.icon
-        // iOS 26's navigation bars show close and cancel as an x in a glass circle.
-        let isGlass = barStyle == theme._control(\.navigationBar.buttons) && theme._control(\.navigationBar).glass != nil
+        // iOS 26's navigation bars show close and cancel as an x in a glass circle, and Material's show cancel as close.
+        let inNavigationBar = barStyle == theme._control(\.navigationBar.buttons)
+        let isGlass = inNavigationBar && theme._control(\.navigationBar).glass != nil
+        let cancelIsClose = isGlass || inNavigationBar && theme._control(\.navigationBar).showsCancelAsClose
         let systemGlyph: UIImage? = _systemItem.flatMap { item in
-            if isGlass, item == .close || item == .cancel { return _BarGlyphs.image(for: .stop) }
+            if isGlass, item == .close { return _BarGlyphs.image(for: .stop) }
+            if cancelIsClose, item == .cancel {
+                return buttonStyle.closeDisc == nil || isGlass ? _BarGlyphs.image(for: .stop) : _BarGlyphs.closeImage(dark: dark)
+            }
             guard item == .close else { return _BarGlyphs.image(for: item) }
             return buttonStyle.closeDisc == nil ? _BarGlyphs.image(for: .stop) : _BarGlyphs.closeImage(dark: dark)
         }

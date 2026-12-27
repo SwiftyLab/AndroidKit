@@ -1023,6 +1023,35 @@ extension SharedStateTests {
         #expect(delegate.log == ["should", "will", "did"])
         #expect(root.presentedViewController == nil)
     }
+
+    /// A sheet whose content sizes it in `viewDidLayoutSubviews`, invalidating the detents there, isn't laid out again
+    /// from inside that layout (as when its traits change): the mark waits for the next pass.
+    @Test func invalidatingDetentsInsideTheContentsLayoutDoesNotRecurse() {
+        final class SelfSizing: UIViewController {
+            var layouts = 0
+            override func viewDidLayoutSubviews() {
+                super.viewDidLayoutSubviews()
+                layouts += 1
+                guard layouts < 200 else { return }
+                // What the content measures moves the sheet, which lays this view out again.
+                view.setNeedsLayout()
+                preferredContentSize = CGSize(width: view.bounds.width, height: 300)
+                sheetPresentationController?.invalidateDetents()
+            }
+        }
+        let root = UIViewController()
+        let w = window(root)
+        let shown = SelfSizing()
+        shown.sheetPresentationController?.detents = [.custom { [weak shown] _ in shown?.preferredContentSize.height ?? 0 }]
+        root.present(shown, animated: false)
+        w.layoutIfNeeded()
+        shown.layouts = 0
+        shown.view.setNeedsLayout()
+        w.layoutIfNeeded()
+        #expect(shown.layouts > 0)
+        #expect(shown.layouts < 10)
+        shown.dismiss(animated: false)
+    }
 }
 }
 

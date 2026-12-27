@@ -70,6 +70,34 @@ extension SharedStateTests {
         }
     }
 
+    /// A cancel item in a top app bar is the close icon, as a full-screen dialog's, and still reads "Cancel". In a toolbar,
+    /// and in the iOS theme before iOS 26, it keeps its title.
+    @Test func cancelItemsInATopAppBarAreTheCloseIcon() throws {
+        func items() -> (UIViewController, UIBarButtonItem, UIBarButtonItem) {
+            let root = screen("Root")
+            let cancel = UIBarButtonItem(barButtonSystemItem: .cancel, target: nil, action: nil)
+            let inToolbar = UIBarButtonItem(barButtonSystemItem: .cancel, target: nil, action: nil)
+            root.navigationItem.leftBarButtonItem = cancel
+            root.toolbarItems = [inToolbar]
+            return (root, cancel, inToolbar)
+        }
+        let (root, cancel, inToolbar) = items()
+        let nav = UINavigationController(rootViewController: root)
+        nav.isToolbarHidden = false
+        try withWindow(nav) { _ in
+            let button = try #require(cancel._view as? _BarButton)
+            #expect(button._isImageItem && button.currentImage === _BarGlyphs.image(for: .stop) && button.currentTitle == nil)
+            #expect(button.accessibilityLabel == "Cancel")
+            let toolbarButton = try #require(inToolbar._view as? _BarButton)
+            #expect(!toolbarButton._isImageItem && toolbarButton.currentTitle == "Cancel")
+        }
+        let (compatibleRoot, compatibleCancel, _) = items()
+        try withWindow(UINavigationController(rootViewController: compatibleRoot), .iOSCompatible) { _ in
+            let button = try #require(compatibleCancel._view as? _BarButton)
+            #expect(!button._isImageItem && button.currentTitle == "Cancel")
+        }
+    }
+
     @Test func titlesAndBackTitlesOfTheAppWin() throws {
         let first = screen("First"), second = screen("Second")
         first.navigationItem.backButtonTitle = "Home"
