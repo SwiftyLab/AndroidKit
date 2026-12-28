@@ -640,8 +640,12 @@ import UIKitPlatform
 
     /// Goes on with a download `cancel(_:)` stopped, from the data it gave.
     open func resumeDownload(fromResumeData resumeData: Data, completionHandler: @escaping @MainActor @Sendable (WKDownload) -> Void) {
+        guard let resume = _DownloadResumeInfo(archived: resumeData) else {
+            // iOS raises an invalid-argument exception here: data that isn't resume data is a programming error.
+            preconditionFailure("WebKit: Invalid resume data")
+        }
         let download = WKDownload(request: nil, webView: self, userInitiated: false)
-        download._start(resumeData: resumeData)
+        download._start(resuming: resume)
         completionHandler(download)
     }
 

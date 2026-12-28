@@ -75,8 +75,13 @@ scripts and delivers its pages' messages.
   `removeData` deletes a site's cookies and storage (`WebStorage.deleteOrigin`) or all of a type's data, and a cache
   type empties the cache.
 - **Downloads.** `startDownload(using:)`, `resumeDownload(fromResumeData:)` and a `.download` navigation policy
-  (which calls `navigationAction:didBecome:`) fetch the file with `URLSession`; the delegate picks the destination
-  and hears `downloadDidFinish` or `didFailWithError`. File URLs are copied.
+  (which calls `navigationAction:didBecome:`) fetch the file with `URLSession`; the delegate picks the destination,
+  the file is written there as it arrives, and the delegate hears `downloadDidFinish` or `didFailWithError`. An
+  existing destination cancels the download. File URLs are copied. As on iOS, `cancel(_:)` and a lost connection
+  give resume data once some of the file arrived, and the partial file stays put. Resuming continues that file with
+  a range request (`If-Range` on the response's ETag or Last-Modified) without asking for a destination again, and
+  starts over when the partial file is gone or the server sends the whole file. Data that isn't resume data stops
+  the app, as iOS's exception does. Resume data from iOS can't be resumed here, or the other way round.
 - **Dialogs.** `alert`, `confirm` and `prompt` go to the UI delegate; without one, alerts are dismissed and confirms
   and prompts cancelled, as on iOS. `window.close()` calls `webViewDidClose(_:)`.
 - **The renderer ending** calls `webViewWebContentProcessDidTerminate(_:)`. The dead Android web view is dropped, and
