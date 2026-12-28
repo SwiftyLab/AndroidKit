@@ -24,7 +24,8 @@ final class _AudioStream: @unchecked Sendable {
     private let lock = NSLock()
     private var running = false
     #if os(Android)
-    private var stream: OpaquePointer?
+    private let context = _AudioCallbackContext()
+    private var stream: OpaquePointer? { context.stream }
     #endif
     private var thread: Thread?
     private var scratch: UnsafeMutablePointer<Float>?
@@ -50,9 +51,22 @@ final class _AudioStream: @unchecked Sendable {
     }
 
     deinit {
-        stop()
         #if os(Android)
-        if let stream { AAudioStream_close(stream) }
+        // The render callback may have held the last reference. Closing on that
+        // thread cannot wait for the callback to finish. Keep its user data alive
+        // until a different thread has finished closing the native stream.
+        if stream != nil {
+            DispatchQueue.global().async { [context, running] in
+                withExtendedLifetime(context) {
+                    if let stream = context.stream {
+                        if running { AAudioStream_requestStop(stream) }
+                        AAudioStream_close(stream)
+                    }
+                }
+            }
+        }
+        #else
+        stop()
         #endif
         scratch?.deallocate()
     }
@@ -144,10 +158,11 @@ final class _AudioStream: @unchecked Sendable {
         AAudioStreamBuilder_setSharingMode(builder, aaudio_sharing_mode_t(AAUDIO_SHARING_MODE_SHARED))
         AAudioStreamBuilder_setPerformanceMode(builder, aaudio_performance_mode_t(AAUDIO_PERFORMANCE_MODE_LOW_LATENCY))
         if isInput { AAudioStreamBuilder_setInputPreset(builder, aaudio_input_preset_t(voiceCommunication ? AAUDIO_INPUT_PRESET_VOICE_COMMUNICATION : AAUDIO_INPUT_PRESET_GENERIC)) }
-        AAudioStreamBuilder_setDataCallback(builder, _audioDataCallback, Unmanaged.passUnretained(self).toOpaque())
+        context.owner = self
+        AAudioStreamBuilder_setDataCallback(builder, _audioDataCallback, Unmanaged.passUnretained(context).toOpaque())
         var opened: OpaquePointer?
         guard AAudioStreamBuilder_openStream(builder, &opened) == aaudio_result_t(AAUDIO_OK), let opened else { return false }
-        stream = opened
+        context.stream = opened
         self.sampleRate = Double(AAudioStream_getSampleRate(opened))
         channels = Int(AAudioStream_getChannelCount(opened))
         return true
@@ -172,9 +187,15 @@ final class _AudioStream: @unchecked Sendable {
 }
 
 #if os(Android)
+private final class _AudioCallbackContext: @unchecked Sendable {
+    weak var owner: _AudioStream?
+    var stream: OpaquePointer?
+}
+
 private let _audioDataCallback: AAudioStream_dataCallback = { _, user, data, frames in
-    guard let user else { return aaudio_data_callback_result_t(AAUDIO_CALLBACK_RESULT_CONTINUE) }
-    let stream = Unmanaged<_AudioStream>.fromOpaque(user).takeUnretainedValue()
+    guard let user, let stream = Unmanaged<_AudioCallbackContext>.fromOpaque(user).takeUnretainedValue().owner else {
+        return aaudio_data_callback_result_t(AAUDIO_CALLBACK_RESULT_STOP)
+    }
     _ = stream.process(data.assumingMemoryBound(to: Float.self), Int(frames))
     return aaudio_data_callback_result_t(AAUDIO_CALLBACK_RESULT_CONTINUE)
 }

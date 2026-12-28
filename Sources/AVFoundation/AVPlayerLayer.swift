@@ -39,6 +39,12 @@ open class AVPlayerLayer: CALayer, @unchecked Sendable {
 
     public convenience init(player: AVPlayer?) {
         self.init()
+        // Set it through a method: the Android build skips didSet for this assignment, which
+        // would leave the player unaware of its layer.
+        _setInitialPlayer(player)
+    }
+
+    private func _setInitialPlayer(_ player: AVPlayer?) {
         self.player = player
     }
 

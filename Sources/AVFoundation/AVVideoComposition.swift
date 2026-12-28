@@ -20,7 +20,11 @@ extension AVVideoCompositionInstructionProtocol {
 
 extension AVVideoCompositionInstructionProtocol where Self: AVVideoCompositionInstruction {
     /// The instruction's layers' tracks (`AVVideoCompositionInstruction` declares them non-optional).
-    public var requiredSourceTrackIDs: [NSValue]? { (self as AVVideoCompositionInstruction).requiredSourceTrackIDs }
+    public var requiredSourceTrackIDs: [NSValue]? {
+        // Resolve the nonoptional class property before promoting it to the protocol's optional result.
+        let tracks: [NSValue] = (self as AVVideoCompositionInstruction).requiredSourceTrackIDs
+        return tracks
+    }
 }
 
 /// Hears about the problems `AVVideoComposition.isValid(for:timeRange:validationDelegate:)` finds; each method
