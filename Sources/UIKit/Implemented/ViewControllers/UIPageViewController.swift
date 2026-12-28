@@ -282,7 +282,9 @@ import DeveloperToolsSupport
 
     /// The pages showing moved: neighbors coming into view join as the pending page.
     func _didScroll() {
-        guard !_settling, !_slots.isEmpty, _current != nil else { return }
+        // Resizing the scroll view can clamp its offset before the pages have their
+        // new frames. That is not a turn and must not silently install a pending page.
+        guard !_settling, _userTurn || _programmaticCompletion != nil, !_slots.isEmpty, _current != nil else { return }
         let o = _navigationOrientation == .horizontal ? _scrollView.contentOffset.x : _scrollView.contentOffset.y
         let rest = _navigationOrientation == .horizontal ? _slotOrigin(_currentSlot).x : _slotOrigin(_currentSlot).y
         guard abs(o - rest) > 0.5 else { return }

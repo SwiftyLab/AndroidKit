@@ -1191,7 +1191,9 @@ import DeveloperToolsSupport
     private func _adopt(_ cell: UITableViewCell, at ip: IndexPath) {
         _visibleCells[ip] = cell
         cell._tableView = self
-        _insertCell(cell)
+        // Indexed dequeue may already have inserted the cell below a pinned header or footer.
+        // Inserting it again at the section view's index would move it above that view.
+        if cell.superview !== self { _insertCell(cell) }
         UIView.performWithoutAnimation {
             cell.setSelected(_selected.contains(ip), animated: false)
             cell.setHighlighted(false, animated: false)
