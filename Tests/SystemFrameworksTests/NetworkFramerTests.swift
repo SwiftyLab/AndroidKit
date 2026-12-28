@@ -442,7 +442,10 @@ private func readyPort<P>(_ listener: NetworkListener<P>) async throws -> NWEndp
 /// A proxy on loopback that answers the SOCKSv5 or HTTP CONNECT handshake, records the target asked for, and then
 /// echoes what comes through the tunnel itself.
 private func tunnelEcho(http: Bool, queue: DispatchQueue, targets: Inbox<String>) throws -> (NWListener, NWEndpoint.Port) {
-    let listener = try NWListener(using: .tcp, on: .any)
+    // On loopback's IPv4 address, which the proxy configurations name, so no other socket can answer for it.
+    let parameters = NWParameters.tcp
+    parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+    let listener = try NWListener(using: parameters)
     let ready = Inbox<NWListener.State>()
     listener.stateUpdateHandler = { ready.put($0) }
     listener.newConnectionHandler = { connection in
@@ -498,7 +501,14 @@ private func tunnelEcho(http: Bool, queue: DispatchQueue, targets: Inbox<String>
         connection.stateUpdateHandler = { states.put($0) }
         connection.start(queue: queue)
         defer { connection.cancel() }
-        #expect(states.wait { $0 == .ready } == .ready)
+        // Stop at the first state that settles the attempt, so a failure shows its error.
+        let settled = states.wait { state in
+            switch state {
+            case .ready, .failed, .waiting, .cancelled: true
+            default: false
+            }
+        }
+        #expect(settled == .ready)
         connection.send(content: Data("through".utf8), completion: .idempotent)
         let reply = Inbox<String>()
         connection.receive(minimumIncompleteLength: 7, maximumLength: 7) { data, _, _, _ in reply.put(String(decoding: data ?? Data(), as: UTF8.self)) }
