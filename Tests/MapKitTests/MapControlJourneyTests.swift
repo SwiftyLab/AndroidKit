@@ -124,4 +124,22 @@ import Testing
             #expect(MKSelectionAccessory.mapItemDetail(style).presentationStyle === style)
         }
     }
+
+    @Test func pinColorsAreTheSystemColorsAndOneFixedPurple() {
+        #expect(MKPinAnnotationView.redPinColor() === UIColor.systemRed)
+        #expect(MKPinAnnotationView.greenPinColor() === UIColor.systemGreen)
+        let purple = MKPinAnnotationView.purplePinColor()
+        #expect(purple === MKPinAnnotationView.purplePinColor())
+        var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        #expect(purple.getRed(&r, green: &g, blue: &b, alpha: &a))
+        #expect([r, g, b, a].map { Int(($0 * 255).rounded()) } == [201, 105, 224, 255])
+        let pin = MKPinAnnotationView(annotation: nil, reuseIdentifier: nil)
+        #expect(pin.pinColor == .red)
+        pin.pinTintColor = .systemGreen
+        #expect(pin.pinColor == .green)
+        for other: UIColor? in [.systemPurple, .green, .blue, nil] {
+            pin.pinTintColor = other
+            #expect(pin.pinColor == .red)
+        }
+    }
 }

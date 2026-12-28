@@ -116,14 +116,12 @@ public enum MKPinAnnotationColor: UInt, @unchecked Sendable {
 /// A pin with a round head on a needle, in `pinTintColor`.
 @available(*, deprecated, message: "Use MKMarkerAnnotationView")
 @preconcurrency @MainActor open class MKPinAnnotationView: MKAnnotationView {
-    // Dynamic UIColors compare by identity. Keep each provider so pinColor can recover
-    // the selection from pinTintColor without resolving it against a particular theme.
-    private static let red = UIColor.systemRed
-    private static let green = UIColor.systemGreen
-    private static let purple = UIColor.systemPurple
+    // As on iOS, red and green are the system colors themselves, and purple is a color of its own. pinColor
+    // recognizes only these instances.
+    private static let purple = UIColor(red: 201 / 255, green: 105 / 255, blue: 224 / 255, alpha: 1)
 
-    open class func redPinColor() -> UIColor { red }
-    open class func greenPinColor() -> UIColor { green }
+    open class func redPinColor() -> UIColor { .systemRed }
+    open class func greenPinColor() -> UIColor { .systemGreen }
     open class func purplePinColor() -> UIColor { purple }
 
     open var pinTintColor: UIColor! = MKPinAnnotationView.redPinColor() { didSet { setNeedsDisplay() } }
@@ -133,11 +131,9 @@ public enum MKPinAnnotationColor: UInt, @unchecked Sendable {
     @available(*, deprecated, message: "Set pinTintColor")
     open var pinColor: MKPinAnnotationColor {
         get {
-            switch pinTintColor {
-            case MKPinAnnotationView.greenPinColor(): return .green
-            case MKPinAnnotationView.purplePinColor(): return .purple
-            default: return .red
-            }
+            if pinTintColor === MKPinAnnotationView.greenPinColor() { return .green }
+            if pinTintColor === MKPinAnnotationView.purplePinColor() { return .purple }
+            return .red
         }
         set {
             switch newValue {
