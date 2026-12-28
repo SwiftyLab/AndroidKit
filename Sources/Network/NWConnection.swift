@@ -505,7 +505,7 @@ public final class NWConnection: CustomDebugStringConvertible, @unchecked Sendab
             (queue ?? .global()).async { request.completion(nil, nil, false, .cancelled) }
             return
         }
-        receiver.add(request)
+        receiver.add(request, connection: self)
     }
 
     /// Delivers a receive's result on the connection's queue.
@@ -689,11 +689,16 @@ final class ReceiveQueue: @unchecked Sendable {
     private var cancelled = false
     private var started = false
 
-    func add(_ request: Request) {
-        condition.withLock {
+    func add(_ request: Request, connection: NWConnection) {
+        // Cancellation can drain the queue before NWConnection publishes its cancelled state.
+        // Decide under the same lock as the drain so neither side can lose a receive.
+        let accepted = condition.withLock {
+            guard !cancelled else { return false }
             requests.append(request)
             condition.signal()
+            return true
         }
+        if !accepted { connection.complete(request, nil, nil, false, .cancelled) }
     }
 
     /// Stops serving; before the reader started, the pending receives complete with `ECANCELED` here.
