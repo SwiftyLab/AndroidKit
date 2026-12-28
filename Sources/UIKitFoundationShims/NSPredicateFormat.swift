@@ -672,8 +672,9 @@ struct _PredicateParser {
         switch token {
         case .string(let s): return .constant(s)
         case .number(let n):
-            if n.contains(".") || n.contains("e") || n.contains("E") { return .constant(Double(n) ?? 0) }
-            return .constant(Int(n) ?? Double(n) ?? 0)
+            // Unwrap before erasing to Any. A boxed Int.none would bypass the floating-point fallback.
+            if let integer = Int(n) { return .constant(integer) }
+            return .constant(Double(n) ?? 0)
         case .variable(let name): return .variable(name, try parseKeyPathSuffix())
         case .specifier(let spec):
             let value = try nextArgument()
