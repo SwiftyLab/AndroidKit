@@ -691,7 +691,9 @@ func _cgScalar(_ v: Any?) -> CGFloat? {
 }
 
 private func _isNSValueOf(_ v: NSValue, _ kind: String) -> Bool {
-    String(cString: v.objCType).contains(kind)
+    // A CGRect encoding also contains the names of its CGPoint and CGSize fields.
+    let tag = String(cString: v.objCType).prefix { $0 != "=" }
+    return tag == "{CG\(kind)" || tag == "{_NS\(kind)" || tag == "{NS\(kind)"
 }
 
 func _cgPoint(_ v: Any?) -> CGPoint? {
