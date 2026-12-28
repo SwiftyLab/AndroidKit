@@ -1,3 +1,4 @@
+// lint-allow: description: checks which module's type the name resolves to.
 // Testing beside plain imports of modules named like Apple's CoreGraphics, UIKit and Core Image: Swift Testing's
 // cross-import overlays for them (`_Testing_UIKit`, …) are AndroidKit's empty stand-ins here. Without them this
 // file fails to build with "no such module '_Testing_CoreGraphics'".

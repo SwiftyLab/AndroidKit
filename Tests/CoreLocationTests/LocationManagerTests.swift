@@ -4,7 +4,7 @@ import UIKitPlatform
 @testable import CoreLocation
 
 /// The manager's state machine against a fake backend. Serialized: the backend is process-wide.
-@Suite(.serialized) @MainActor struct LocationManagerTests {
+@Suite(.serialized, .sharedState) @MainActor struct LocationManagerTests {
     @Test func withoutABackendLocationIsDenied() async {
         LocationServicesOverride.location = nil
         let manager = CLLocationManager(), delegate = RecordingDelegate()

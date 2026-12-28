@@ -1,3 +1,4 @@
+// lint-allow: description: WidgetFamily's description is its case name, as on iOS.
 // WidgetKit on Android: timeline providers and entries as apps write them, and reloads that do nothing.
 
 import Foundation

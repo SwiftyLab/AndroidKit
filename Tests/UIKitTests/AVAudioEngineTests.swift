@@ -89,7 +89,7 @@ private final class Locked<T>: @unchecked Sendable {
     func writesAndReadsPCM(ext: String) throws {
         let url = temporaryURL(ext)
         defer { try? FileManager.default.removeItem(at: url) }
-        let values: [Float] = (0..<1000).map { sin(Float($0) / 10) * 0.5 }
+        let values: [Float] = (0..<1000).map { Float(sin(Double($0) / 10)) * 0.5 }
         do {
             let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000.0,
                                            AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16]
@@ -353,7 +353,12 @@ private final class Locked<T>: @unchecked Sendable {
         #expect(recorder.prepareToRecord())
         #expect(recorder.record())
         #expect(recorder.isRecording)
-        try await Task.sleep(nanoseconds: 200_000_000)
+        // The microphone can take a while to deliver its first buffer on a busy device.
+        let deadline = Date().addingTimeInterval(5)
+        while recorder.currentTime <= 0 && Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        #expect(recorder.currentTime > 0)
         recorder.stop()
         #expect(!recorder.isRecording)
         let file = try AVAudioFile(forReading: url)

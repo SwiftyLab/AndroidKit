@@ -36,7 +36,7 @@ extension OSLogTests {
             #expect(first.subsystem == "org.example.store")
             #expect(first.category == "sync")
             #expect(first.formatString == "Synced %lld items for %{private}s in %fs")
-            #expect(first.processIdentifier == getpid())
+            #expect(first.processIdentifier == ProcessInfo.processInfo.processIdentifier)
             #expect(!first.process.isEmpty)
             #expect(first.storeCategory == .shortTerm)
             let components = first.components

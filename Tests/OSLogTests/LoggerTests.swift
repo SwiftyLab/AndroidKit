@@ -1,3 +1,4 @@
+// lint-allow: description: OSLogType's description is the level name, as on iOS.
 // Logger: levels and their logcat priorities, tags, category prefixes, disabled logs and the minimum level.
 
 import Dispatch

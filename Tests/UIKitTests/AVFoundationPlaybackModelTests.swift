@@ -72,9 +72,9 @@ final class DownloadRecorder: NSObject, AVAssetDownloadDelegate, @unchecked Send
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         lock.withLock {
             _error = error
+            _events.append("didComplete")
             _completed = true
         }
-        note("didComplete")
     }
 }
 
@@ -242,7 +242,10 @@ extension SharedStateTests {
         let stream = try LocalStream()
         defer { stream.remove() }
         let recorder = DownloadRecorder()
-        let session = AVAssetDownloadURLSession(configuration: .default, assetDownloadDelegate: recorder, delegateQueue: OperationQueue())
+        // The ordering assertions below require a serial delegate queue.
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        let session = AVAssetDownloadURLSession(configuration: .default, assetDownloadDelegate: recorder, delegateQueue: queue)
         let asset = AVURLAsset(url: stream.master)
         let configuration = AVAssetDownloadConfiguration(asset: asset, title: "Neutral Title")
         configuration.primaryContentConfiguration.variantQualifiers = [

@@ -50,6 +50,12 @@ private func rule(_ forms: [String: String], format: String = "%#@count@", value
         #expect(String.localizedStringWithFormat(format, small) == "1 photo")
         #expect(String(format: format, 1) == "1 photo")
         #expect(String(format: format, locale: Locale(identifier: "en_US"), 21) == "21 photos")
+        let english = Locale(identifier: "en_US")
+        #expect(String(format: format, locale: english, small) == "1 photo")
+        #expect(String(format: "%@ and %@", "ink", "paper") == "ink and paper")
+        let countAndItem: (String, Int, String) -> String = String.init(format:_:_:)
+        #expect(countAndItem("%d %@", 3, "pens") == "3 pens")
+        #expect(String(format: "%@: %.1f", locale: english, "length", 2.5) == "length: 2.5")
         // Formats without rules format as Foundation does.
         #expect(String.localizedStringWithFormat("%d items", 1) == "1 items")
         #expect(String(format: "%.2f", 1.5) == "1.50")

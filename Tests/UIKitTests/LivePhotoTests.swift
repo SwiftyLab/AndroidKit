@@ -402,3 +402,25 @@ extension SharedStateTests {
     }
 }
 }
+
+extension MotionPhotoParsingTests {
+    @Test func pairedResourcePreservesMissingAndEmptyDisplayNames() throws {
+        let motion = try #require(_MotionPhoto.info(head: MotionFixtures.motionPhoto()))
+        for name: String? in [nil, "", "street.party.jpg"] {
+            let item = LibraryAsset(identifier: "motion", mimeType: "image/jpeg", pixelWidth: 40,
+                                    pixelHeight: 30, creationDate: 1, name: name)
+            let still = PHAssetResource(item)
+            let video = PHAssetResource(item, motionVideo: motion)
+            #expect(still.filename == name)
+            #expect(video.type == .pairedVideo)
+            #expect(video.assetLocalIdentifier == still.assetLocalIdentifier)
+            if name == nil {
+                #expect(video.filename == nil)
+            } else if name == "" {
+                #expect(video.filename == (("" as NSString).appendingPathExtension("mp4") ?? ""))
+            } else {
+                #expect(video.filename == "street.party.mp4")
+            }
+        }
+    }
+}

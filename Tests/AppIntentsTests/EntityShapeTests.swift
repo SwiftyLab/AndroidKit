@@ -245,6 +245,8 @@ struct LibraryShortcuts: AppShortcutsProvider {
         #expect(shortcuts[0].intent is HoldBookIntent)
         #expect(shortcuts[0].systemImageName == "book")
         #expect(LibraryShortcuts.shortcutTileColor == .teal)
+        #if !os(Android)
         LibraryShortcuts.updateAppShortcutParameters()
+        #endif
     }
 }

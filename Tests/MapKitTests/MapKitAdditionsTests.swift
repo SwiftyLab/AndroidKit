@@ -261,8 +261,10 @@ import CoreLocation
         #expect(!scale.isHidden)
         let legend = try #require(scale._legend(maxWidth: 116))
         #expect(legend.width <= 116)
-        let first = Int(String(String(format: "%g", legend.meters).first!))!
-        #expect([1, 2, 5].contains(first))
+        // This region spans less than a mile at the legend width. Imperial labels round in feet.
+        let units = Locale.current.usesMetricSystem ? legend.meters : legend.meters / 0.3048
+        let normalized = units / pow(10, floor(log10(units)))
+        #expect([1.0, 2, 5].contains { abs(normalized - $0) < 0.0001 })
         scale.scaleVisibility = .hidden
         #expect(scale.isHidden)
     }

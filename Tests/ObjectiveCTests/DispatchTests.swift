@@ -108,6 +108,14 @@ final class DispatchTests: XCTestCase {
         super.tearDown()
     }
 
+    func testDefaultReporterLeavesInstalledHandlerInPlace() {
+        let failure = SelectorDispatch.Failure.unsupported("unknown action")
+        SelectorDispatch.defaultFailureHandler(failure)
+        XCTAssertTrue(failures.isEmpty)
+        SelectorDispatch.report(failure)
+        XCTAssertEqual(failures, ["ObjectiveC: unknown action"])
+    }
+
     func testDispatchesByName() {
         let screen = Screen()
         screen.perform(#Selector(screen.close))

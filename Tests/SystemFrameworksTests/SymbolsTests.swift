@@ -64,3 +64,43 @@ import Testing
         #expect(SymbolEffectOptions.repeat(2).nonRepeating == .nonRepeating)
     }
 }
+
+extension SymbolsTests {
+    @Test func switchingScopePreservesDirectionStyleAndLayerOrder() {
+        let transitions: [(any SymbolEffect, [String: String])] = [
+            (AppearSymbolEffect.appear.down.up.byLayer.wholeSymbol, ["direction": "up", "scope": "wholeSymbol"]),
+            (DisappearSymbolEffect.disappear.up.down.wholeSymbol.byLayer, ["direction": "down", "scope": "byLayer"]),
+            (ReplaceSymbolEffect.replace.offUp.upUp.wholeSymbol, ["style": "upUp", "scope": "wholeSymbol"]),
+            (BounceSymbolEffect.bounce.down.wholeSymbol, ["direction": "down", "scope": "wholeSymbol"]),
+            (BreatheSymbolEffect.breathe.plain.pulse.byLayer.wholeSymbol, ["style": "pulse", "scope": "wholeSymbol"]),
+            (DrawOffSymbolEffect.drawOff.byLayer.individually.reversed.wholeSymbol.nonReversed,
+             ["scope": "wholeSymbol", "order": "nonReversed"]),
+            (DrawOnSymbolEffect.drawOn.wholeSymbol.byLayer.individually, ["scope": "individually"]),
+            (PulseSymbolEffect.pulse.byLayer.wholeSymbol, ["scope": "wholeSymbol"]),
+            (RotateSymbolEffect.rotate.clockwise.byLayer.counterClockwise.wholeSymbol,
+             ["direction": "counterClockwise", "scope": "wholeSymbol"]),
+            (ScaleSymbolEffect.scale.wholeSymbol.byLayer, ["scope": "byLayer"]),
+            (VariableColorSymbolEffect.variableColor.cumulative.nonReversing.hideInactiveLayers.dimInactiveLayers,
+             ["fill": "cumulative", "reversing": "false", "inactiveLayers": "dimmed"]),
+        ]
+        for (effect, settings) in transitions {
+            #expect(effect.configuration.settings == settings)
+        }
+    }
+
+    @Test func directionalWigglesStayDistinctWhenAppliedLayerByLayer() {
+        let base = WiggleSymbolEffect.wiggle.wholeSymbol
+        let directions = [base.up, base.down, base.left, base.right, base.forward, base.backward, base.clockwise, base.counterClockwise]
+        let names = ["up", "down", "left", "right", "forward", "backward", "clockwise", "counterClockwise"]
+        for (effect, direction) in zip(directions, names) {
+            #expect(effect.byLayer.configuration.settings == ["scope": "byLayer", "direction": direction])
+            #expect(effect.configuration.settings["scope"] == "wholeSymbol")
+        }
+        #expect(Set(directions).count == names.count)
+    }
+
+    @Test func legacyRepetitionPreservesSpeedAndUsesTheDefaultDelay() {
+        #expect(SymbolEffectOptions.repeating == SymbolEffectOptions.repeat(.periodic))
+        #expect(SymbolEffectOptions.speed(2).repeating == SymbolEffectOptions.repeat(nil).speed(2))
+    }
+}

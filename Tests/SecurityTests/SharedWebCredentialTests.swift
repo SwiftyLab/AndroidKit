@@ -55,6 +55,8 @@ private func requested(_ fqdn: String?, _ account: String?) async -> (credential
         #expect(credentials.first?[kSecAttrServer as String] == "example.com")
         #expect(credentials.first?[kSecAttrAccount as String] == "user@example.com")
         #expect(credentials.first?[kSecSharedPassword as String] == "secret")
+        let (unscoped, unscopedStatus) = await requested(nil, "user@example.com")
+        #expect(unscopedStatus == 0 && unscoped.first?[kSecAttrServer as String] == "")
         #expect(await requested("example.com", "other@example.com").status == Int(errSecItemNotFound))
     }
 

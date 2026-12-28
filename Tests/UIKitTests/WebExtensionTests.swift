@@ -68,6 +68,27 @@ extension SharedStateTests {
         #expect(sparse.requestedPermissionMatchPatterns.map(\.string) == ["https://old.test/*"])
     }
 
+    @Test func extensionGrantsKeepIPv6HostsSeparateFromHostlessDocuments() async throws {
+        let folder = try makeExtension(#"{"name":"Lantern","version":"1"}"#)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ext = try await WKWebExtension(resourceBaseURL: folder)
+        #expect(ext.manifestVersion == 0 && !ext.supportsManifestVersion(2))
+        let context = WKWebExtensionContext(for: ext)
+        let local = try #require(URL(string: "https://[::1]/notes"))
+        let file = try #require(URL(string: "file:/notes"))
+        let match = try WKWebExtension.MatchPattern(string: "https://[::1]/*")
+        #expect(match.matches(local))
+        let files = try WKWebExtension.MatchPattern(string: "file:///*")
+        #expect(files.matches(file))
+        context.setPermissionStatus(.grantedExplicitly, for: local)
+        #expect(context.hasAccess(to: local))
+        #expect(!context.hasAccess(to: file))
+        context.setPermissionStatus(.unknown, for: local)
+        #expect(!context.hasAccess(to: local))
+        #expect(WKWebExtension.MatchPattern.Error(.invalidPath).errorUserInfo.isEmpty)
+        #expect(WKWebExtensionContext.Error(.notLoaded).errorUserInfo.isEmpty)
+    }
+
     @Test func matchPatternsParseAndMatch() throws {
         typealias Pattern = WKWebExtension.MatchPattern
         let pattern = try Pattern(string: "https://*.sample.test/path*")
@@ -197,6 +218,19 @@ extension SharedStateTests {
         #expect(!context.isLoaded)
         #expect(handle.userScripts.last?.start == ["window.app = 1;"])
         #expect(throws: WKWebExtensionContext.Error(.notLoaded)) { try controller.unload(context) }
+    }
+
+    @Test func allURLsGrantInjectsScriptsOnRegisteredSchemes() async throws {
+        let folder = try makeExtension(Self.manifest, files: Self.files)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ext = try await WKWebExtension(resourceBaseURL: folder)
+        let context = WKWebExtensionContext(for: ext)
+        WKWebExtension.MatchPattern.registerCustomURLScheme("reader+test")
+        context.setPermissionStatus(.grantedExplicitly, for: .allURLs())
+        let script = try #require(context._contentScripts().start.first)
+        #expect(script.contains(#"|reader\+test"#))
+        context.setPermissionStatus(.unknown, for: WKWebExtension.MatchPattern.allURLs())
+        #expect(context._contentScripts().start.isEmpty)
     }
 
     @Test func jsHelpersEscape() {

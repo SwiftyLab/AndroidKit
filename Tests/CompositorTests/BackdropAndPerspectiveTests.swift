@@ -49,7 +49,7 @@ import Testing
     /// (one side taller than the other).
     @Test func perspectiveQuadIsATrapezoid() {
         let angle: Float = 0.8
-        let c = cos(angle), s = sin(angle)
+        let c = cosf(angle), s = sinf(angle)
         // Rotation about y, perspective m34 = -1/200, around the quad's center (50, 50).
         let rotation = Matrix4(SIMD16(c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1))
         var perspective = Matrix4.identity

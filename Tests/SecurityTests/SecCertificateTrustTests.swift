@@ -1,3 +1,4 @@
+// lint-allow: platform: PKCS #12 import needs the Java keystore, which the adb shell test process lacks; it checks the error instead.
 import Foundation
 import Security
 import Testing
@@ -295,7 +296,9 @@ import Testing
     @Test func pkcs12NeedsAndroid() {
         var items: CFArray?
         let status = SecPKCS12Import(Data([0x30, 0x00]) as CFData, [kSecImportExportPassphrase: "x"] as CFDictionary, &items)
-        #if os(Android)
+        #if ANDROIDKIT_ADB_SHELL
+        #expect(status == errSecNotAvailable)
+        #elseif os(Android)
         #expect(status == errSecDecode)
         #else
         #expect(status == errSecUnimplemented)

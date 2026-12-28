@@ -1,3 +1,4 @@
+// lint-allow: description: the option set's description is the form iOS prints.
 import DeclaredAgeRange
 import Foundation
 import SwiftUI

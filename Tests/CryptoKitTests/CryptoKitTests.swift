@@ -1,3 +1,4 @@
+// lint-allow: description: digests and authentication codes describe themselves in CryptoKit's format.
 import Dispatch
 import Foundation
 import Testing

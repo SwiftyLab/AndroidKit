@@ -1,3 +1,4 @@
+// lint-allow: description: a merchant category code describes itself as four digits, as on iOS.
 import Foundation
 import Testing
 @testable import PassKit

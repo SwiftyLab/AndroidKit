@@ -337,11 +337,22 @@ final class RuntimeCompatibilityTests: XCTestCase {
         defer { TimerAction.drivesMainThreadTimers = drovePreviously }
         let listener = Listener()
         let timer = Timer(timeInterval: 0.05, target: listener, selector: #Selector(listener.tick(_:)), userInfo: nil, repeats: true)
+        // Count scheduled fire dates directly. A loaded builder can return from
+        // RunLoop.run(until:) late enough to deliver additional valid intervals.
+        let fired = expectation(description: "five successive timer deadlines")
+        var deadlines: [Date] = []
+        listener.onFire = { [weak timer] in
+            guard let timer else { return }
+            deadlines.append(timer.fireDate)
+            if deadlines.count == 5 { fired.fulfill() }
+        }
         RunLoop.current.add(timer, forMode: .common)
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.52))
+        wait(for: [fired], timeout: 5)
         timer.invalidate()
-        XCTAssertGreaterThanOrEqual(listener.timerFires, 5)
-        XCTAssertLessThanOrEqual(listener.timerFires, 11)
+        XCTAssertEqual(listener.timerFires, deadlines.count)
+        for (previous, next) in zip(deadlines, deadlines.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(next.timeIntervalSince(previous), timer.timeInterval - 0.001)
+        }
     }
 
     func testInvalidatedMainThreadTimerLetsItsTargetGo() {

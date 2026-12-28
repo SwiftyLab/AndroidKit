@@ -9,6 +9,14 @@ import Testing
     var events: [String] = []
     var bodies: [String: Int] = [:]
     func body(_ name: String) { bodies[name, default: 0] += 1 }
+
+    func waitForEvent(_ name: String) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !events.contains(name) && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(events.contains(name))
+    }
 }
 
 private struct WatchedContent: View {
@@ -17,6 +25,7 @@ private struct WatchedContent: View {
         Text("Watched")
             .onDisappear { log.events.append("disappear") }
             .task {
+                log.events.append("started")
                 do {
                     try await Task.sleep(nanoseconds: 60_000_000_000)
                 } catch {
@@ -184,9 +193,10 @@ extension SwiftUISharedStateTests {
         await hosted.finishTransitions()
         let presented = try #require(hosted.controller.presentedViewController)
         #expect(hosted.texts.contains("Watched"))
+        try await log.waitForEvent("started")
         presented.dismiss(animated: false)
         await hosted.finishTransitions()
-        for _ in 0..<20 { await Task.yield() }
+        try await log.waitForEvent("cancelled")
         #expect(log.events.contains("disappear"))
         #expect(log.events.contains("cancelled"))
     }
@@ -195,9 +205,10 @@ extension SwiftUISharedStateTests {
         let log = EventLog()
         var hosted: Hosted<WatchedContent>? = Hosted(WatchedContent(log: log))
         await hosted?.settle()
+        try await log.waitForEvent("started")
         hosted?.window.rootViewController = nil
         hosted = nil
-        for _ in 0..<20 { await Task.yield() }
+        try await log.waitForEvent("cancelled")
         #expect(log.events.contains("disappear"))
         #expect(log.events.contains("cancelled"))
     }

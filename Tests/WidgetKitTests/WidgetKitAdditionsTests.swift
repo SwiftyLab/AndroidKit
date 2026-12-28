@@ -1,3 +1,4 @@
+// lint-allow: description: WidgetKit's values describe themselves in the form iOS prints.
 // Intent-configured widgets, relevance, controls, push handlers and the widget environment, as apps write them.
 
 import Foundation

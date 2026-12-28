@@ -337,9 +337,9 @@ extension SharedStateTests {
         let f = UITextField()
         f.font = .systemFont(ofSize: 17)
         let plain = f.intrinsicContentSize.height
-        #expect(plain == ceil(UIFont.systemFont(ofSize: 17).lineHeight))
+        #expect(plain == UIFont.systemFont(ofSize: 17).lineHeight.rounded(.up))
         f.borderStyle = .roundedRect
-        #expect(f.intrinsicContentSize.height == ceil(UIFont.systemFont(ofSize: 17).lineHeight + 13.5))
+        #expect(f.intrinsicContentSize.height == (UIFont.systemFont(ofSize: 17).lineHeight + 13.5).rounded(.up))
     }
 
     @Test func endEditingResignsEvenWhenTheDelegateRefuses() {

@@ -182,7 +182,7 @@ extension SharedStateTests {
             b.setTitle("Title", for: .normal)
             add(b, to: window, at: CGRect(x: 100, y: 100, width: 40, height: 30))
             #expect(b.titleLabel?.font.pointSize == 14 && b.titleLabel?.textColor.resolvedColor(with: Self.traits) == color(\.primary))
-            #expect(b.intrinsicContentSize.width == ceil(b.titleLabel?.intrinsicContentSize.width ?? 0))
+            #expect(b.intrinsicContentSize.width == (b.titleLabel?.intrinsicContentSize.width ?? 0).rounded(.up))
             let layer = try #require(b._stateLayer)
             #expect(layer.frame.height == 40 && layer.frame.midX == 20 && layer.frame.width >= 50)
             b.isHighlighted = true

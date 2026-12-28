@@ -1,3 +1,4 @@
+// lint-allow: description: checks the static type of the modified view.
 // Swift 6 checks that the modifiers which only build a view value can be called outside the main actor, as on
 // iOS, where SwiftUI declares them `nonisolated`. This target is in the Swift 6 language mode on purpose: in the
 // Swift 5 mode the isolation errors these guard against aren't reported.

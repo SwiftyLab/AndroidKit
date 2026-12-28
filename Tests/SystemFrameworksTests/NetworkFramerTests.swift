@@ -2,6 +2,11 @@ import Dispatch
 import Foundation
 @testable import Network
 import Testing
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Android)
+import Android
+#endif
 
 /// Frames each message as a 4-byte big-endian length and the bytes, and carries a 1-byte tag from the message.
 final class LengthPrefixFramer: NWProtocolFramerImplementation {
@@ -529,5 +534,140 @@ private func tunnelEcho(http: Bool, queue: DispatchQueue, targets: Inbox<String>
         parameters.setPrivacyContext(context)
         #expect(Connector.proxy(for: "www.example.com", parameters: parameters) != nil)
         #expect(Connector.proxy(for: "www.example.com", parameters: .tls) == nil)
+    }
+}
+
+extension NetworkProxyTests {
+    @Test func implicitTCPStackEstablishesAndUsesALocalTunnel() throws {
+        let targets = Inbox<String>()
+        let (listener, port) = try tunnelEcho(http: true, queue: queue, targets: targets)
+        defer { listener.cancel() }
+        let context = NWParameters.PrivacyContext(description: "Default transport")
+        var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: .ipv4(.loopback), port: port))
+        proxy.allowFailover = false
+        context.proxyConfigurations = [proxy]
+        let parameters = NWParameters()
+        parameters.setPrivacyContext(context)
+        #expect(parameters.defaultProtocolStack.transportProtocol == nil)
+        let client = NWConnection(host: "localhost", port: 4271, using: parameters)
+        let states = Inbox<NWConnection.State>()
+        client.stateUpdateHandler = { states.put($0) }
+        defer { client.cancel() }
+        client.start(queue: queue)
+        try #require(states.wait { $0 == .ready } == .ready)
+        #expect(targets.wait() == "localhost:4271")
+        let responses = Inbox<Data>()
+        let message = Data("local echo".utf8)
+        client.receive(minimumIncompleteLength: message.count, maximumLength: message.count) { data, _, _, _ in
+            if let data { responses.put(data) }
+        }
+        client.send(content: message, completion: .idempotent)
+        #expect(responses.wait() == message)
+    }
+
+    @Test func localhostResolutionKeepsDistinctLoopbackAddressesAndRequestedPort() throws {
+        for datagram in [false, true] {
+            let candidates = try Connector.resolve(.name("localhost", nil), port: 4271, datagram: datagram, version: .any).get()
+            try #require(!candidates.isEmpty)
+            for (index, address) in candidates.enumerated() {
+                #expect(address.port == 4271)
+                #expect(address.host.isLoopback)
+                #expect(!candidates.prefix(index).contains { $0.matches(address) })
+            }
+        }
+    }
+}
+
+extension NetworkConnectionGroupTests {
+    @Test func rejectedDefaultDestinationDoesNotBreakLoopbackDelivery() throws {
+        let descriptor = try NWMulticastGroup(for: [.hostPort(host: "239.255.42.99", port: .any)])
+        let group = NWConnectionGroup(with: descriptor, using: .udp)
+        let states = Inbox<NWConnectionGroup.State>()
+        let packets = Inbox<Data>()
+        group.stateUpdateHandler = { states.put($0) }
+        group.setReceiveHandler { _, data, complete in
+            if complete, let data { packets.put(data) }
+        }
+        defer { group.cancel() }
+        group.start(queue: queue)
+        try #require(states.wait { $0 == .ready } == .ready)
+        guard case .hostPort(_, let port)? = group.currentPath?.localEndpoint else {
+            Issue.record("Expected a bound UDP port")
+            return
+        }
+        #expect(port.rawValue != 0)
+        // Port zero requests an ephemeral local bind but is invalid as a UDP destination.
+        let rejected = Inbox<NWError>()
+        group.send(content: Data([1])) { if let error = $0 { rejected.put(error) } }
+        try #require(rejected.wait() == .posix(.EINVAL))
+        #expect(group.state == .ready)
+        let message = Data([2, 4, 6])
+        group.send(content: message, to: .hostPort(host: .ipv4(.loopback), port: port)) { error in
+            #expect(error == nil)
+        }
+        #expect(packets.wait() == message)
+    }
+}
+
+extension NetworkConnectionGroupTests {
+    /// Only local addresses are used as sources. All destinations stay on IPv4 loopback.
+    private func localIPv4Sources() -> [IPv4Address] {
+        var sources: [IPv4Address] = [.loopback]
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return sources }
+        defer { freeifaddrs(first) }
+        var cursor = list
+        while let item = cursor {
+            defer { cursor = item.pointee.ifa_next }
+            guard let pointer = item.pointee.ifa_addr, Int32(pointer.pointee.sa_family) == AF_INET,
+                  let socket = SocketAddress(pointer, length: socklen_t(MemoryLayout<sockaddr_in>.size)),
+                  case .ipv4(let address) = socket.host else { continue }
+            let bytes = [UInt8](address.rawValue)
+            if bytes[0] == 10 || (bytes[0] == 172 && (16...31).contains(bytes[1])) || (bytes[0] == 192 && bytes[1] == 168) {
+                if !sources.contains(address) { sources.append(address) }
+            }
+        }
+        return sources
+    }
+
+    @Test func localOnlyListenersAcceptTheSameDeviceOverNativeAndMappedIPv4() throws {
+        let mapped = try #require(IPv6Address("::ffff:127.0.0.1"))
+        let hosts: [NWEndpoint.Host] = [.ipv4(.loopback), .ipv6(mapped)]
+        let sources = localIPv4Sources()
+        for host in hosts {
+            let parameters = NWParameters.tcp
+            parameters.acceptLocalOnly = true
+            parameters.requiredLocalEndpoint = .hostPort(host: host, port: .any)
+            let listener = try NWListener(using: parameters, on: .any)
+            defer { listener.cancel() }
+            let accepted = Inbox<NWConnection>()
+            defer { for peer in accepted.all { peer.cancel() } }
+            listener.newConnectionHandler = { accepted.put($0) }
+            listener.start(queue: queue)
+            if case .failed = listener.state, host == .ipv6(mapped) { continue }
+            let port = try #require(listener.port)
+            let destination = NWEndpoint.hostPort(host: .ipv4(.loopback), port: port)
+            for source in sources {
+                let options = NWProtocolTCP.Options()
+                options.connectionTimeout = 2
+                let client = NWParameters(tls: nil, tcp: options)
+                client.preferNoProxies = true
+                client.requiredLocalEndpoint = .hostPort(host: .ipv4(source), port: .any)
+                let result = Connector.connect(to: destination, using: client, isCancelled: { false })
+                // A device policy may forbid routing from a non-loopback interface to loopback.
+                if case .failure = result, !source.isLoopback { continue }
+                let channel = try result.get().channel
+                defer { channel.close() }
+                let peer = accepted.wait { connection in
+                    guard case .hostPort(let remote, _) = connection.endpoint else { return false }
+                    switch remote {
+                    case .ipv4(let native): return native == source
+                    case .ipv6(let mapped): return mapped.isIPv4Mapped && mapped.asIPv4 == source
+                    default: return false
+                    }
+                }
+                try #require(peer != nil)
+            }
+        }
     }
 }

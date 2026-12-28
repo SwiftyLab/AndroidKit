@@ -45,9 +45,25 @@ private func sampleResponse() -> UNNotificationResponse {
         #expect(controller.received == 1)
         #expect(controller.mediaPlayPauseButtonType == .none)
         #expect(controller.mediaPlayPauseButtonFrame == .zero)
+        #expect(controller.mediaPlayPauseButtonTintColor == .white)
+        controller.mediaPlay()
+        controller.mediaPause()
+        #expect(controller.received == 1 && !controller.isViewLoaded)
         var option: UNNotificationContentExtensionResponseOption?
         controller.didReceive(sampleResponse()) { option = $0 }
         #expect(option == .dismissAndForwardAction)
+    }
+
+    @Test func replacingNotificationActionsLeavesOtherContextsAlone() {
+        let current = NSExtensionContext()
+        let other = NSExtensionContext()
+        let play = UNNotificationAction(identifier: "play", title: "Play")
+        let pause = UNNotificationAction(identifier: "pause", title: "Pause")
+        current.notificationActions = [play]
+        other.notificationActions = [pause, play]
+        current.notificationActions = []
+        #expect(current.notificationActions.isEmpty)
+        #expect(other.notificationActions.map(\.identifier) == ["pause", "play"])
     }
 
     @Test func overriddenResponseHandler() {
@@ -55,6 +71,8 @@ private func sampleResponse() -> UNNotificationResponse {
         var option: UNNotificationContentExtensionResponseOption?
         extensionController.didReceive(sampleResponse()) { option = $0 }
         #expect(option == .dismiss)
+        #if !os(Android)
         NSExtensionContext().dismissNotificationContentExtension()
+        #endif
     }
 }

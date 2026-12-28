@@ -38,14 +38,15 @@ import Android
     }
 
     #if os(Android)
-    /// On a device, with the rebuilt library: Locale.current is the locale of persist.sys.locale (set on every
-    /// device since Android 7), not en_001.
+    /// A fresh emulator uses the product locale until the user chooses a different language.
     @Test func currentIsTheDevicesLocale() throws {
         typealias Getter = @convention(c) (UnsafePointer<CChar>, UnsafeMutablePointer<CChar>) -> Int32
         let symbol = try #require(dlopen("libc.so", RTLD_NOW).flatMap { dlsym($0, "__system_property_get") })
         var value = [CChar](repeating: 0, count: 92)
-        let length = unsafeBitCast(symbol, to: Getter.self)("persist.sys.locale", &value)
-        try #require(length > 0)
+        let read = unsafeBitCast(symbol, to: Getter.self)
+        if read("persist.sys.locale", &value) == 0 {
+            try #require(read("ro.product.locale", &value) > 0)
+        }
         let tag = String(cString: value)
         #expect(Locale.current.identifier == Locale(identifier: tag).identifier(.icu))
         #expect(Locale.preferredLanguages == [Locale(identifier: tag).identifier(.bcp47)])

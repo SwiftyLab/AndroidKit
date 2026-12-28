@@ -1,3 +1,4 @@
+// lint-allow: description: the enums' descriptions are their case names, as on iOS.
 import Foundation
 @testable import CoreTelephony
 import Testing

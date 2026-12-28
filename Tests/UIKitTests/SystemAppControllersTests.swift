@@ -176,6 +176,7 @@ extension SharedStateTests {
             composer.mailComposeDelegate = log
             composer.setToRecipients(["a@example.com"])
             composer.setCcRecipients(["b@example.com"])
+            composer.setBccRecipients(["archive@example.com"])
             composer.setSubject("Hello")
             composer.setMessageBody("<b>Hi</b>", isHTML: true)
             composer.addAttachmentData(Data("png".utf8), mimeType: "image/png", fileName: "shot.png")
@@ -185,6 +186,7 @@ extension SharedStateTests {
             let mail = try #require(fake.mails.first)
             #expect(mail.to == ["a@example.com"])
             #expect(mail.cc == ["b@example.com"])
+            #expect(mail.bcc == ["archive@example.com"])
             #expect(mail.subject == "Hello")
             #expect(mail.isHTML)
             #expect(mail.attachments.map(\.fileName) == ["shot.png", "shot.png"])

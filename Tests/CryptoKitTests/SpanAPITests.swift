@@ -169,6 +169,13 @@ private let message = Array("The quick brown fox jumps over the lazy dog".utf8)
 }
 
 @Suite struct OneTimeKeyTests {
+    @Test func initializedOneTimeKeyRoundTripsASharedSecret() throws {
+        let key = try MLKEM1024.OneTimePrivateKey()
+        let result = try key.publicKey.encapsulate()
+        let recovered = try key.decapsulate(result.encapsulated)
+        #expect(recovered == result.sharedSecret)
+    }
+
     @Test func mlkem768OneTimeKeyDecapsulatesOnce() throws {
         let key = try MLKEM768.OneTimePrivateKey()
         let result = try key.publicKey.encapsulate()

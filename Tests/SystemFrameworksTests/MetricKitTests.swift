@@ -1,3 +1,4 @@
+// lint-allow: description: a signpost identifier's description is its raw value.
 import Foundation
 @testable import MetricKit
 import Testing

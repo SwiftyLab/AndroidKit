@@ -63,6 +63,17 @@ extension SharedStateTests {
         #expect(v.alpha == alpha)
     }
 
+    @Test func periodicBounceWithNoCountRepeatsUntilReplaced() {
+        let view = imageView()
+        var outcomes: [Bool] = []
+        view.addSymbolEffect(.bounce, options: .repeat(.periodic)) { outcomes.append($0.isFinished) }
+        for _ in 0..<5 { advance(0.2) }
+        #expect(outcomes.isEmpty)
+        view.addSymbolEffect(.wiggle, options: .nonRepeating, animated: false) { outcomes.append($0.isFinished) }
+        #expect(outcomes == [false, true])
+        #expect(view.transform == .identity)
+    }
+
     @Test func nonAnimatedMovingEffectsFinishAtOnce() {
         let v = imageView()
         var finished: Bool?

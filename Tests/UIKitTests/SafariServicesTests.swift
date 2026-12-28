@@ -184,3 +184,34 @@ extension SharedStateTests {
     }
 }
 }
+
+extension SharedStateTests.SafariServicesTests {
+    @Test func hostlessPageRestoresTheOriginalHostAfterNavigation() throws {
+        let browser = FakeBrowser()
+        browser.opens = false
+        let webViews = FakeScriptingWebViews()
+        let oldBrowser = BrowserServiceOverride.browser
+        let oldWebViews = DocumentServicesOverride.webViews
+        BrowserServiceOverride.browser = browser
+        DocumentServicesOverride.webViews = webViews
+        defer {
+            BrowserServiceOverride.browser = oldBrowser
+            DocumentServicesOverride.webViews = oldWebViews
+        }
+        let start = try #require(URL(string: "https://menu.example.invalid/index"))
+        let safari = SFSafariViewController(url: start)
+        safari.loadViewIfNeeded()
+        safari.viewDidAppear(false)
+        let handle = try #require(webViews.made.first)
+        let title = try #require(safari.view.subviews.flatMap { $0.subviews }.compactMap { $0 as? UILabel }.first)
+        handle.didStartLoad?(start.absoluteString)
+        handle.didFinishLoad?(start.absoluteString)
+        for (url, expectedHost) in [("https://help.example.invalid/help", "help.example.invalid"),
+                                    ("about:blank", "menu.example.invalid")] {
+            handle.loadURL(url, headers: [:])
+            handle.didStartLoad?(url)
+            handle.didFinishLoad?(url)
+            #expect(title.text == expectedHost)
+        }
+    }
+}

@@ -1,3 +1,4 @@
+// lint-allow: platform: the emulator's microphone delivers near-silence (about -84 dB) instead of the test tone.
 import Testing
 import Foundation
 import CoreMedia
@@ -205,9 +206,16 @@ extension SharedStateTests {
             let next = buffers[1]
             let expected = first.presentationTimeStamp.seconds + Double(first.numSamples) / description.mSampleRate
             #expect(abs(next.presentationTimeStamp.seconds - expected) < 0.001)
-            // The connection's level meter follows the (silent) input.
+            // The emulator's silent AAudio input sits at a noise floor (about -84 dB) rather than at silence.
             let channel = try #require(output.connection(with: .audio)?.audioChannels.first)
+            #if os(Android)
+            let average = channel.averagePowerLevel
+            #expect(average <= -50)
+            let peak = channel.peakHoldLevel
+            #expect(average <= peak && peak <= 0)
+            #else
             #expect(channel.averagePowerLevel <= -100)
+            #endif
         }
     }
 

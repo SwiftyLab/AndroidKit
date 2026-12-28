@@ -2,6 +2,25 @@ import Testing
 @testable import Rasterizer
 
 @Suite struct CoverageTests {
+    @Test func reflectedPillClipsSeparableBlendModes() {
+        let transform = Transform(a: -2, b: 0, c: 0, d: 2, tx: 40, ty: 0)
+        #expect(transform.scale == 2)
+        let path = Path.roundedRect(x: 0, y: 0, width: 20, height: 10, radius: 100)
+        let mask = Coverage.mask(path: path.transformed(transform), rule: .nonZero, width: 40, height: 20)
+        let background = Color(r: 1, g: 0, b: 1, a: 1)
+        let foreground = Color(r: 0, g: 1, b: 1, a: 1)
+        let blue = Color(r: 0, g: 0, b: 1, a: 1)
+        let samples: [(BlendMode, Color)] = [(.multiply, blue), (.darken, blue), (.screen, .white), (.lighten, .white)]
+        for (mode, expected) in samples {
+            var bitmap = Bitmap(width: 40, height: 20)
+            bitmap.clear(to: background)
+            bitmap.fill(mask: mask, color: foreground, blend: mode)
+            #expect(bitmap.color(x: 0, y: 0) == background)
+            #expect(bitmap.color(x: 1, y: 10) == expected)
+            #expect(bitmap.color(x: 20, y: 10) == expected)
+        }
+    }
+
     @Test func pixelAlignedRectIsFullyCovered() {
         let mask = Coverage.mask(path: .rect(x: 2, y: 2, width: 4, height: 3), rule: .nonZero, width: 10, height: 10)
         #expect(mask[x: 2, y: 2] == 1)

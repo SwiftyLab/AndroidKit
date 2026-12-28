@@ -1,3 +1,4 @@
+// lint-allow: description: KeyPress.Phases' debugDescription is the form iOS prints.
 // Graphics, animation, transition, gesture, event and scrolling values.
 import Compositor
 @testable import CoreGraphics

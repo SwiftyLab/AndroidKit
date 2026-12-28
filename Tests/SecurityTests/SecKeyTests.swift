@@ -1,3 +1,4 @@
+// lint-allow: platform: Android Keystore keys need Java, which the adb shell test process lacks; it checks the error instead.
 import Crypto
 import Foundation
 import Security
@@ -226,7 +227,10 @@ import Testing
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits as String: 256,
             kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
         ] as CFDictionary, &error)
-        #if os(Android)
+        #if ANDROIDKIT_ADB_SHELL
+        #expect(key == nil)
+        #expect(error.map { $0.takeRetainedValue().code } == Int(errSecParam))
+        #elseif os(Android)
         #expect(key != nil)
         #else
         #expect(key == nil)

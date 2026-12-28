@@ -1,3 +1,4 @@
+// lint-allow: platform: inserting into a conversation is unavailable on Android; the Linux run keeps the checks.
 // Messages on Android: an iMessage app's controller and messages compile and are kept as built, and the
 // conversation methods refuse.
 
@@ -21,6 +22,7 @@ final class SampleMessagesController: MSMessagesAppViewController {
 
     override func didSelect(_ message: MSMessage, conversation: MSConversation) {}
 
+    #if !os(Android)
     func share(_ message: MSMessage, completion: @escaping @Sendable ((any Error)?) -> Void) {
         guard let conversation = activeConversation else {
             completion(NSError(domain: MSMessagesErrorDomain, code: 0))
@@ -28,6 +30,7 @@ final class SampleMessagesController: MSMessagesAppViewController {
         }
         conversation.insert(message, completionHandler: completion)
     }
+    #endif
 }
 
 @Suite @MainActor struct MessagesTests {
@@ -60,6 +63,7 @@ final class SampleMessagesController: MSMessagesAppViewController {
         controller.dismiss()
     }
 
+    #if !os(Android)
     @Test func conversationRefusesToInsert() async {
         let conversation = MSConversation()
         let error: (any Error)? = await withCheckedContinuation { continuation in
@@ -68,6 +72,7 @@ final class SampleMessagesController: MSMessagesAppViewController {
         #expect((error as? NSError)?.code == MSMessageErrorCode.apiUnavailableInPresentationContext.rawValue)
         conversation.sendText("Hi", completionHandler: nil)
     }
+    #endif
 }
 
 // Stickers: the file checks, the view and the browser over a data source.
@@ -151,6 +156,7 @@ private func stickerFile(_ name: String, _ data: Data = pixelPNG) throws -> URL 
         #expect(controller.numberOfStickers(in: controller.stickerBrowserView) == 0)
     }
 
+    #if !os(Android)
     @Test func asyncConversationMethodsThrow() async {
         let conversation = MSConversation()
         await #expect(throws: (any Error).self) { try await conversation.insertText("Hi") }
@@ -162,8 +168,11 @@ private func stickerFile(_ name: String, _ data: Data = pixelPNG) throws -> URL 
             #expect((error as NSError).domain == MSMessagesErrorDomain)
         }
     }
+    #endif
 
     @Test func criticalMessagingValues() {
+        let messenger = MSCriticalSMSMessenger()
+        #expect(messenger !== MSCriticalSMSMessenger())
         #expect(MSRecipient(phoneNumber: "+15550100") == MSRecipient(phoneNumber: "+15550100"))
         #expect(MSCriticalMessage(messageText: "Help").messageText == "Help")
         #expect(MSCriticalMessagingAuthorizationStatus(rawValue: 2) == .approved)

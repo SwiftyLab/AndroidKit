@@ -58,8 +58,38 @@ extension SharedStateTests {
     }
 
     private var hasFonts: Bool { !_Fonts.collection.sources.isEmpty }
-    /// An installed family that isn't the system font: the first one there is.
-    private var family: String { _Fonts.collection.families.sorted().first ?? "Roboto" }
+    /// Android's alphabetically first family can be an icon font. The glyph fixtures use Latin text.
+    private var family: String {
+        let families = _Fonts.collection.families
+        return families.contains("Roboto") ? "Roboto" : families.sorted().first ?? "Roboto"
+    }
+
+    @Test func defaultRunMetricsAndBlankGlyphBoundsRemainDistinct() throws {
+        try #require(hasFonts)
+        _UIKitTextEngine.install()
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "Gate 3"))
+        let run = try #require((CTLineGetGlyphRuns(line) as? [CTRun])?.first)
+        #expect(CTRunGetGlyphCount(run) == 6)
+        #expect(CTRunGetTypographicBounds(run, CFRange(), nil, nil, nil) > 0)
+        let font = CTFontCreateWithName("ExamplePSMT" as CFString, 16, nil)
+        let blank = IOSStyle.glyphs(font, " ")
+        #expect(CTFontGetBoundingRectsForGlyphs(font, .horizontal, blank, nil, blank.count) == .zero)
+        #expect(CTFontGetAdvancesForGlyphs(font, .horizontal, blank, nil, blank.count) > 0)
+
+        final class UnresolvedFont: CTFont, @unchecked Sendable {
+            override var _ctFace: FontFace? { nil }
+        }
+        let unresolved = UnresolvedFont(_spec: _CTFontSpec(family: "Custom Mono", size: 17))
+        #expect(CTFontGetSymbolicTraits(unresolved).contains(.traitMonoSpace))
+        let chosen = CTFontCreateForString(unresolved, "A" as CFString, CFRange(location: 0, length: 1))
+        #expect(chosen === unresolved)
+        let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontNameAttribute: "---"] as [NSString: Any] as CFDictionary)
+        let required = Set([kCTFontNameAttribute as String]) as NSSet
+        #expect(CTFontDescriptorCreateMatchingFontDescriptor(descriptor, required) == nil)
+        var callbacks = CTRunDelegateCallbacks(version: 999, dealloc: { _ in }, getAscent: { _ in 1 },
+                                               getDescent: { _ in 1 }, getWidth: { _ in 2 })
+        #expect(CTRunDelegateCreate(&callbacks, nil) == nil)
+    }
 
     @Test func fontsHaveMetricsNamesAndGlyphs() throws {
         try #require(hasFonts)
@@ -73,8 +103,15 @@ extension SharedStateTests {
         #expect(CTFontGetUnderlineThickness(font) > 0 && CTFontGetUnderlinePosition(font) < 0)
         let glyphs = IOSStyle.glyphs(font, "Hi")
         #expect(glyphs.allSatisfy { $0 != 0 })
-        #expect(CTFontCopyNameForGlyph(font, glyphs[0]) == "H")
-        #expect(CTFontGetGlyphWithName(font, "H") == glyphs[0])
+        // Android's Roboto uses a format 3 post table, which omits glyph names.
+        let post = try #require(CTFontCopyTable(font, CTFontTableTag(kCTFontTablePost), [])) as Data
+        if post.starts(with: [0, 3, 0, 0]) {
+            #expect(CTFontCopyNameForGlyph(font, glyphs[0]) == nil)
+            #expect(CTFontGetGlyphWithName(font, "H") == 0)
+        } else {
+            #expect(CTFontCopyNameForGlyph(font, glyphs[0]) == "H")
+            #expect(CTFontGetGlyphWithName(font, "H") == glyphs[0])
+        }
         var advances = [CGSize](repeating: .zero, count: 2)
         let total = CTFontGetAdvancesForGlyphs(font, .horizontal, glyphs, &advances, 2)
         #expect(total > 10 && abs(total - Double(advances[0].width + advances[1].width)) < 0.001)
@@ -325,6 +362,26 @@ extension SharedStateTests {
         #expect(CTFrameGetFrameAttributes(frame) == nil)
     }
 
+    @Test func standAloneCoreTextFontDrawsWithTheAttributedUIKitColor() throws {
+        try #require(hasFonts)
+        _UIKitTextEngine.install()
+        let font = CTFont(_spec: _CTFontSpec(family: family, size: 24))
+        let color = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
+        let text = NSAttributedString(string: "Hi", attributes: [.font: font, color: UIColor.red])
+        let line = CTLineCreateWithAttributedString(text)
+        let run = try #require((CTLineGetGlyphRuns(line) as? [CTRun])?.first)
+        #expect(CTRunGetGlyphCount(run) == 2)
+        #expect(CTLineGetTypographicBounds(line, nil, nil, nil) > 0)
+        let context = try #require(CGContext(data: nil, width: 60, height: 60, bitsPerComponent: 8, bytesPerRow: 240,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: 0))
+        context.textPosition = CGPoint(x: 4, y: 20)
+        CTRunDraw(run, context, CFRange())
+        let pixels = try #require(context.makeImage()).bitmap.pixels
+        #expect(stride(from: 0, to: pixels.count, by: 4).contains {
+            pixels[$0] > 180 && pixels[$0 + 1] < 60 && pixels[$0 + 2] < 60 && pixels[$0 + 3] > 180
+        })
+    }
+
     @Test func runsHaveShapedGlyphs() throws {
         try #require(hasFonts)
         let font = CTFontCreateWithName(family as CFString, 20, nil)
@@ -392,7 +449,8 @@ extension SharedStateTests {
         let bitmap = try #require(ctx.makeImage()).bitmap
         let (rows, columns) = ink(bitmap)
         // y up: the baseline is 20 points from the bottom, and the H stands on it.
-        #expect(!rows.isEmpty && rows.last! <= 60 - 20 + 1 && rows.first! < 60 - 20 - 15)
+        try #require(!rows.isEmpty && !columns.isEmpty)
+        #expect(rows.last! <= 60 - 20 + 1 && rows.first! < 60 - 20 - 15)
         #expect(columns.first! >= 10)
         let i = (rows[rows.count / 2] * 60 + columns.first! + 1) * 4
         #expect(bitmap.pixels[i] > 200 && bitmap.pixels[i + 1] < 40)

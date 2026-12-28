@@ -1,3 +1,4 @@
+// lint-allow: platform: the timing bound doesn't hold with coverage counters compiled in.
 import Foundation
 import Testing
 @testable import UIKit
@@ -230,7 +231,10 @@ extension SharedStateTests {
             #expect(scrollView.frame.minY == expected)
         }
         #expect(_LayoutEngine.fullPasses == fullBefore)
+        // The performance budget doesn't apply to a coverage-instrumented build.
+        #if !ANDROIDKIT_COVERAGE
         #expect(slowest < 0.004)
+        #endif
         #expect(abs(rows[10].frame.minY - (10 * 45 + 1)) < 0.01)
     }
 

@@ -106,15 +106,15 @@ extension SharedStateTests {
         #expect(label.intrinsicContentSize == .zero)
         label.text = "Hello"
         let size = label.intrinsicContentSize
-        #expect(size.height == ceil(label.font.lineHeight))
+        #expect(size.height == label.font.lineHeight.rounded(.up))
         #expect(size.width > 0)
         label.text = ""
         #expect(label.intrinsicContentSize == .zero)
         label.text = "One\nTwo"
         label.numberOfLines = 0
-        #expect(label.intrinsicContentSize.height == ceil(2 * label.font.lineHeight))
+        #expect(label.intrinsicContentSize.height == (2 * label.font.lineHeight).rounded(.up))
         label.numberOfLines = 1
-        #expect(label.intrinsicContentSize.height == ceil(label.font.lineHeight))
+        #expect(label.intrinsicContentSize.height == label.font.lineHeight.rounded(.up))
         label.numberOfLines = 0
         #expect(label.sizeThatFits(CGSize(width: 20, height: 1000)).width <= 20)
         // Drawing has nothing to draw, but doesn't trap.

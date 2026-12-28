@@ -231,3 +231,26 @@ private func apply(_ name: String, _ input: CIImage?, _ params: [String: Any] = 
         #expect(sdr.applyingGainMap(solid([0, 0, 0, 255], 1, 1)).contentHeadroom == 4)
     }
 }
+
+extension RAWFilterTests {
+    @Test func missingLinearFilterOutputPreservesTheDecodedPhoto() async throws {
+        try await _SharedStateLock.run {
+            let saved = Platforms.current
+            let platform = HeadlessPlatform()
+            platform.imageDecoder = { _ in Bitmap(width: 1, height: 1, pixels: [80, 112, 144, 255]) }
+            Platforms.current = platform
+            defer { Platforms.current = saved }
+            let raw = try #require(CIRAWFilter(imageData: Data([7]), identifierHint: nil))
+            let original = try #require(raw.outputImage)
+            let incomplete = CIFilter()
+            raw.linearSpaceFilter = incomplete
+            let preserved = try #require(raw.outputImage)
+            #expect(incomplete.value(forKey: kCIInputImageKey) is CIImage)
+            #expect(incomplete.outputImage == nil)
+            #expect(pixel(preserved) == pixel(original))
+            raw.exposure = 1
+            let brighter = try #require(raw.outputImage)
+            #expect(pixel(brighter)[0] > pixel(original)[0])
+        }
+    }
+}

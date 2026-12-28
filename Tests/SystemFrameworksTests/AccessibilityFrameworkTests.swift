@@ -1,3 +1,4 @@
+// lint-allow: description: math expressions describe themselves in the notation iOS reads aloud.
 // The Accessibility framework beyond notifications: chart descriptors, math expressions, braille translation, color
 // names, the accessibility attributes of `AttributedString`, and the settings read from the platform.
 

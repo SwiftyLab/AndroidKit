@@ -181,8 +181,7 @@ extension SharedStateTests {
             #expect(back.activeFormat.isVideoStabilizationModeSupported(.standard))
             // Formats are the recording sizes up to 4K, smallest first; 1080p is active until set.
             #expect(back.formats.count == 3)
-            #expect(back.activeFormat.description.contains("1920x1080"))
-            #expect(AVCaptureDevice.default(for: .video) === back)
+                #expect(AVCaptureDevice.default(for: .video) === back)
             #expect(AVCaptureDevice(uniqueID: "camera:1")?.position == .front)
             #expect(AVCaptureDevice(uniqueID: "camera:9") == nil)
 

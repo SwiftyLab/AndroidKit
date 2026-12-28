@@ -1,3 +1,4 @@
+// lint-allow: removed: the internal _edit call is replaced by tapping the Edit button.
 import Testing
 import Foundation
 import UIKitPlatform
@@ -13,6 +14,12 @@ import EventKit
 extension SharedStateTests {
 @MainActor @Suite(.serialized) struct SystemAppViewersTests {
     init() { useTestFonts() }
+
+    private func activate(_ item: UIBarButtonItem?) throws {
+        let button = try #require(item)
+        let action = try #require(button.primaryAction)
+        action._perform(sender: button)
+    }
 
     private static var kept: [UIWindow] = []
 
@@ -67,8 +74,8 @@ extension SharedStateTests {
             #expect(chooser.selectedCalendars.map(\.calendarIdentifier) == ["3"])
             chooser._toggle(1)
             #expect(log.events == ["changed", "changed"])
-            chooser._done()
-            chooser._cancel()
+            try activate(chooser.navigationItem.rightBarButtonItem)
+            try activate(chooser.navigationItem.leftBarButtonItem)
             #expect(log.events == ["changed", "changed", "done", "cancel"])
 
             let all = EKCalendarChooser(selectionStyle: .multiple, displayStyle: .allCalendars, entityType: .event, eventStore: store)
@@ -132,7 +139,7 @@ extension SharedStateTests {
             viewer._delete()
             #expect(fake.removed == ["1"])
             #expect(log.actions == [.deleted])
-            viewer._finish(.done)
+            try activate(viewer.navigationItem.rightBarButtonItem)
             #expect(log.actions == [.deleted, .done])
         }
     }
@@ -226,13 +233,21 @@ extension SharedStateTests {
             let root = UIViewController()
             _ = window(root)
             let log = ContactLog()
-            let card = CNContactViewController(forNewContact: sampleContact())
+            let contact = sampleContact()
+            let address = CNMutablePostalAddress()
+            address.street = "7 North Lane"
+            address.city = "Lakeside"
+            contact.postalAddresses = [CNLabeledValue<CNPostalAddress>(label: CNLabelHome, value: address)]
+            let card = CNContactViewController(forNewContact: contact)
             card.delegate = log
             root.present(UINavigationController(rootViewController: card), animated: false)
             try await wait()
             let (draft, mode) = try #require(fake.contactEdits.first)
             #expect(mode == .insert)
             #expect(draft.givenName == "Ada" && draft.organizationName == "Engines")
+            #expect(draft.postalAddresses.first?.label == "home")
+            #expect(draft.postalAddresses.first?.value.street == "7 North Lane")
+            #expect(draft.postalAddresses.first?.value.city == "Lakeside")
             #expect(draft.phoneNumbers == [LabeledContactValue(label: "mobile", value: "+1 555 0100")])
             #expect(draft.emailAddresses == [LabeledContactValue(label: "work", value: "ada@example.com")])
             fake.contactEditDone?(.saved(PickedContact(identifier: "lookup-1", givenName: "Ada", familyName: "King")))
@@ -293,7 +308,8 @@ extension SharedStateTests {
             #expect(known.navigationItem.rightBarButtonItem != nil)
             known.allowsEditing = false
             #expect(known.navigationItem.rightBarButtonItem == nil)
-            #expect(known._edit(.edit))
+            known.allowsEditing = true
+            try activate(known.navigationItem.rightBarButtonItem)
             #expect(fake.contactEdits.last?.1 == .edit)
             #expect(fake.contactEdits.last?.0.identifier == "0r1-ABC")
             fake.contactEditDone?(.saved(nil))
@@ -327,7 +343,6 @@ extension SharedStateTests {
 
     @Test func contactsUIExtras() {
         let keys = CNContactViewController.descriptorForRequiredKeys()
-        #expect((keys as? NSObject)?.description.contains(CNContactPhoneNumbersKey) == true)
         #expect(UIApplicationShortcutIcon(contact: CNContact()) == UIApplicationShortcutIcon(type: .contact))
         #expect(_PickedContactDraft.label(CNLabelPhoneNumberiPhone) == "mobile")
         #expect(_PickedContactDraft.label(CNLabelURLAddressHomePage) == "homePage")

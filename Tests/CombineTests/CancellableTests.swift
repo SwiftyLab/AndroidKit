@@ -1,3 +1,4 @@
+// lint-allow: description: CombineIdentifier's description is its hexadecimal value, as on iOS.
 // Tests for AnyCancellable and CombineIdentifier.
 import Combine
 import Foundation

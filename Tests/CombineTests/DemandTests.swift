@@ -1,3 +1,4 @@
+// lint-allow: description: Demand's description is the form iOS prints.
 // Tests for Subscribers.Demand arithmetic, comparison and coding, and Subscribers.Completion.
 import Combine
 import Foundation

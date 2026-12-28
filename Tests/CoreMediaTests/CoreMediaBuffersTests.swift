@@ -1,3 +1,4 @@
+// lint-allow: description: a media type's description is its four-character code, as on iOS.
 import Testing
 import Foundation
 import CoreMedia

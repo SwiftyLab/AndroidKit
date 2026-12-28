@@ -392,6 +392,13 @@ extension SharedStateTests {
             "progress": {"height": 1e300, "gap": "wide", "track": "nope", "bar": {"light": "#00FF00", "dark": "#008000"}}}}
         """
         let theme = try JSONDecoder().decode(UITheme.self, from: Data(file.utf8))
+        let expected = expectedStyles(checking: theme)
+        #expect(theme == expected)
+        #expect(try JSONDecoder().decode(UITheme.self, from: JSONEncoder().encode(theme)) == theme)
+    }
+
+    // Release the large Controls temporaries before comparing entire themes on Android's small worker stack.
+    private func expectedStyles(checking theme: UITheme) -> UITheme {
         var expected = UITheme.material
         expected.shapes.medium = 14
         expected.controls.minimumTouchTarget = 44
@@ -411,8 +418,7 @@ extension SharedStateTests {
         #expect(theme.controls.switch == expected.controls.switch)
         #expect(theme.controls.slider == expected.controls.slider)
         #expect(theme.controls.progress == expected.controls.progress)
-        #expect(theme == expected)
-        #expect(try JSONDecoder().decode(UITheme.self, from: JSONEncoder().encode(theme)) == theme)
+        return expected
     }
 
     @Test func everyColorHasItsName() {

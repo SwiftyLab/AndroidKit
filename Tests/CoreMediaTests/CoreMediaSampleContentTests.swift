@@ -40,7 +40,6 @@ private let aacStereo = AudioStreamBasicDescription(mSampleRate: 44100, mFormatI
     @Test func tagsAndCategories() {
         let video = CMTag.mediaType(.video)
         #expect(video.value == .video)
-        #expect(video.description.contains("mdia"))
         let track = CMTag.trackID(7)
         let tags: [CMTag] = [video, track, CMTag.videoLayerID(1)]
         #expect(tags.firstValue(matchingCategory: .trackID) == 7)

@@ -880,6 +880,28 @@ extension SharedStateTests {
         w.isHidden = true
     }
 
+    @Test func adjustingAnIdlePageOffsetDoesNotStartATurn() throws {
+        let w = window()
+        defer { w.isHidden = true }
+        let model = Pages(3)
+        let pvc = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal)
+        pvc.dataSource = model
+        pvc.delegate = model
+        pvc.setViewControllers([model.pages[0]], direction: .forward, animated: false)
+        w.rootViewController = pvc
+        w.layoutIfNeeded()
+        let scroll = try #require(pvc.view.subviews.compactMap { $0 as? UIScrollView }.first)
+        let origin = scroll.contentOffset
+        scroll.contentOffset.x += 1
+        scroll.contentOffset = origin
+        #expect(model.pages[1].parent == nil)
+        #expect(model.calls.isEmpty)
+        let driver = ScrollTouchDriver(window: w)
+        driver.drag(from: CGPoint(x: 300, y: 300), to: CGPoint(x: 80, y: 300), steps: 10, duration: 0.1)
+        driver.runFrames(scroll)
+        #expect(model.calls == ["will [1]", "did [0] true"])
+    }
+
     @Test func pagesRunRightToLeft() {
         let w = window()
         let model = Pages(3)

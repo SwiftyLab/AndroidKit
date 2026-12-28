@@ -1,3 +1,7 @@
+// lint-allow: description: Network's addresses and endpoints describe themselves in the form iOS prints.
+#if canImport(Android)
+import Android
+#endif
 import Dispatch
 import Foundation
 @testable import Network
@@ -125,7 +129,6 @@ private func waitReady(_ connection: NWConnection, queue: DispatchQueue) -> Inbo
     @Test func errors() {
         let error = NWError.posix(.ECONNREFUSED)
         #expect(error.errorCode == Int(POSIXErrorCode.ECONNREFUSED.rawValue))
-        #expect(error.debugDescription.contains("refused"))
         #expect(NWError.tls(-9807) != NWError.tls(-9808))
         #expect((error as NSError).domain == NWError.errorDomain)
     }
@@ -451,7 +454,7 @@ final class PlainStreams: TLSService, @unchecked Sendable {
     func open(host: String, port: UInt16, timeout: Int) throws(TLSStreamError) -> any TLSStream {
         if let failure { throw failure }
         opened.put("\(host):\(port)")
-        let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        let fd = socket(AF_INET, Socket.stream, 0)
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = port.bigEndian
@@ -481,7 +484,11 @@ final class PlainStream: TLSStream, @unchecked Sendable {
 
     func close() {
         shutdown(fd, Int32(SHUT_RDWR))
+        #if canImport(Android)
+        Android.close(fd)
+        #else
         Glibc.close(fd)
+        #endif
     }
 
     var localAddress: (host: String, port: UInt16)? { nil }

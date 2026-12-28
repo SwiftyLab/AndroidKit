@@ -1,3 +1,4 @@
+// lint-allow: loosened: the fragment count depends on the font; the checks after it require exactly the fragments that meet the viewport.
 import Foundation
 import Rasterizer
 import Testing

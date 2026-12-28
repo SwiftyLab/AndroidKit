@@ -268,6 +268,18 @@ extension SharedStateTests {
         let single = try ink { _ in }
         let wrapped = try ink { $0.isWrapped = true }
         #expect(wrapped.rows.last! > single.rows.last! + 10)
+        let limited = try ink {
+            $0.font = "MissingTextLayerFamily"
+            $0.isWrapped = true
+            $0.truncationMode = .end
+            $0.bounds.size.height = 25
+        }
+        #expect(!limited.rows.isEmpty && limited.rows.count < wrapped.rows.count)
+        let fitting = try ink {
+            $0.isWrapped = true
+            $0.truncationMode = .end
+        }
+        #expect(fitting.rows == wrapped.rows && fitting.columns == wrapped.columns)
         let centered = try ink { $0.string = "Hi"; $0.alignmentMode = .center }
         let left = try ink { $0.string = "Hi" }
         #expect(centered.columns.first! > left.columns.first! + 20)

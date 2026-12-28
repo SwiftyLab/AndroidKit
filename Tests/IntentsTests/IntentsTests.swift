@@ -1,3 +1,4 @@
+// lint-allow: platform: donations are unavailable on Android (no Siri); the Linux run keeps the check.
 // SiriKit intents on Android: reservations and donations as apps build them, and activities without an
 // interaction.
 
@@ -72,12 +73,14 @@ func samplePlace() -> CLPlacemark {
         }
         #expect(interaction.identifier == "r1-c9")
         #expect(interaction.intentHandlingStatus == .success)
+        #if !os(Android)
         interaction.donate(completion: nil)
         let error: (any Error)? = await withCheckedContinuation { continuation in
             interaction.donate { continuation.resume(returning: $0) }
         }
         #expect(error == nil)
         try? await INInteraction.deleteAll()
+        #endif
     }
 
     @Test func activitiesCarryNoInteraction() {
