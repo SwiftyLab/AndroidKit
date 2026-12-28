@@ -88,8 +88,13 @@ open class UNNotificationAction: NSObject, NSCopying, NSSecureCoding, @unchecked
     }
 
     var _json: [String: Any] {
-        ["id": identifier, "title": title, "foreground": options.contains(.foreground), "destructive": options.contains(.destructive),
-         "auth": options.contains(.authenticationRequired), "text": false]
+        var json: [String: Any] = [
+            "id": identifier, "title": title, "foreground": options.contains(.foreground),
+            "destructive": options.contains(.destructive), "auth": options.contains(.authenticationRequired), "text": false
+        ]
+        if let name = icon?._templateImageName { json["templateImage"] = name }
+        if let name = icon?._systemImageName { json["systemImage"] = name }
+        return json
     }
 
     static func _make(_ json: [String: Any]) -> UNNotificationAction? {
@@ -99,12 +104,14 @@ open class UNNotificationAction: NSObject, NSCopying, NSSecureCoding, @unchecked
         if json["destructive"] as? Bool == true { options.insert(.destructive) }
         if json["auth"] as? Bool == true { options.insert(.authenticationRequired) }
         let title = (json["title"] as? String) ?? ""
+        let icon = (json["templateImage"] as? String).map(UNNotificationActionIcon.init(templateImageName:))
+            ?? (json["systemImage"] as? String).map(UNNotificationActionIcon.init(systemImageName:))
         if json["text"] as? Bool == true {
-            return UNTextInputNotificationAction(identifier: id, title: title, options: options,
+            return UNTextInputNotificationAction(identifier: id, title: title, options: options, icon: icon,
                                                  textInputButtonTitle: (json["button"] as? String) ?? "",
                                                  textInputPlaceholder: (json["placeholder"] as? String) ?? "")
         }
-        return UNNotificationAction(identifier: id, title: title, options: options)
+        return UNNotificationAction(identifier: id, title: title, options: options, icon: icon)
     }
 
     public static var supportsSecureCoding: Bool { true }
@@ -115,7 +122,7 @@ open class UNNotificationAction: NSObject, NSCopying, NSSecureCoding, @unchecked
         identifier = made.identifier
         title = made.title
         options = made.options
-        icon = nil
+        icon = made.icon
         super.init()
     }
 }
