@@ -472,8 +472,12 @@ final class JNIWebView: ExtendedWebViewHandle, SettingsWebViewHandle {
 
     var history: WebHistory {
         guard let jni = JNI.current(),
-              let json = jni.withLocalFrame({ jni.string(jni.call(object, cls, "history", "()Ljava/lang/String;", returning: .object)?.l) }),
-              let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+              let json = jni.withLocalFrame({ jni.string(jni.call(object, cls, "history", "()Ljava/lang/String;", returning: .object)?.l) }) else { return WebHistory() }
+        return Self.history(json)
+    }
+
+    static func history(_ json: String) -> WebHistory {
+        guard let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
         else { return WebHistory() }
         let entries = ((o["items"] as? [[String: Any]]) ?? []).map { item -> WebHistoryEntry in
             let url = (item["url"] as? String) ?? ""

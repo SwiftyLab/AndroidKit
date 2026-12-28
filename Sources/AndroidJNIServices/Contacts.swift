@@ -137,31 +137,39 @@ public final class JNIContacts: ContactsProviderServices, @unchecked Sendable {
         if let email = query.emailAddress { q["email"] = email }
         if let group = query.groupIdentifier { q["group"] = group }
         if let container = query.containerIdentifier { q["container"] = container }
-        return call("contacts", [Self.json(q)]).map { (($0 as? [[String: Any]]) ?? []).map(Self.record) }
+        return call("contacts", [Self.json(q)]).map(Self.records)
+    }
+
+    static func records(_ value: Any) -> [ContactRecord] {
+        ((value as? [[String: Any]]) ?? []).map(record)
     }
 
     public func groups() -> Result<[ContactGroupRecord], ContactsProviderError> {
-        call("groups", []).map { value in
-            ((value as? [[String: Any]]) ?? []).compactMap { o in
-                guard let id = o["id"] as? String else { return nil }
-                return ContactGroupRecord(identifier: id, name: (o["name"] as? String) ?? "", containerIdentifier: (o["container"] as? String) ?? "local")
-            }
+        call("groups", []).map(Self.groups)
+    }
+
+    static func groups(_ value: Any) -> [ContactGroupRecord] {
+        ((value as? [[String: Any]]) ?? []).compactMap { o in
+            guard let id = o["id"] as? String else { return nil }
+            return ContactGroupRecord(identifier: id, name: (o["name"] as? String) ?? "", containerIdentifier: (o["container"] as? String) ?? "local")
         }
     }
 
     public func containers() -> Result<[ContactContainerRecord], ContactsProviderError> {
-        call("containers", []).map { value in
-            ((value as? [[String: Any]]) ?? []).compactMap { o in
-                guard let id = o["id"] as? String else { return nil }
-                let kind: ContactContainerRecord.Kind
-                switch o["type"] as? String {
-                case "local": kind = .local
-                case "exchange": kind = .exchange
-                case "cardDAV": kind = .cardDAV
-                default: kind = .other
-                }
-                return ContactContainerRecord(identifier: id, name: (o["name"] as? String) ?? "", kind: kind)
+        call("containers", []).map(Self.containers)
+    }
+
+    static func containers(_ value: Any) -> [ContactContainerRecord] {
+        ((value as? [[String: Any]]) ?? []).compactMap { o in
+            guard let id = o["id"] as? String else { return nil }
+            let kind: ContactContainerRecord.Kind
+            switch o["type"] as? String {
+            case "local": kind = .local
+            case "exchange": kind = .exchange
+            case "cardDAV": kind = .cardDAV
+            default: kind = .other
             }
+            return ContactContainerRecord(identifier: id, name: (o["name"] as? String) ?? "", kind: kind)
         }
     }
 
@@ -190,7 +198,11 @@ public final class JNIContacts: ContactsProviderServices, @unchecked Sendable {
             case let .removeMember(contact, group): return ["op": "removeMember", "contact": contact, "group": group]
             }
         }
-        return call("save", [Self.json(list)]).map { (($0 as? [String: Any])?["ids"] as? [String: String]) ?? [:] }
+        return call("save", [Self.json(list)]).map(Self.savedIdentifiers)
+    }
+
+    static func savedIdentifiers(_ value: Any) -> [String: String] {
+        ((value as? [String: Any])?["ids"] as? [String: String]) ?? [:]
     }
 
     public func changeStamp() -> String? {

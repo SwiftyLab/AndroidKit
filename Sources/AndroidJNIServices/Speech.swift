@@ -64,16 +64,19 @@ public final class JNISpeech: SpeechSynthesisService {
         guard let jni = JNI.current(),
               let json = jni.withLocalFrame({ () -> String? in
                   jni.string(jni.callStatic(bridge, "voices", "()Ljava/lang/String;", returning: .object)?.l)
-              }),
-              let array = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [[String: Any]]
-        else { return [] }
-        let voices = array.compactMap { o -> SpeechVoiceInfo? in
+              }) else { return [] }
+        let voices = Self.voices(json)
+        if !voices.isEmpty { cachedVoices = voices }
+        return voices
+    }
+
+    static func voices(_ json: String) -> [SpeechVoiceInfo] {
+        guard let array = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [[String: Any]] else { return [] }
+        return array.compactMap { o -> SpeechVoiceInfo? in
             guard let name = o["name"] as? String, let language = o["language"] as? String else { return nil }
             return SpeechVoiceInfo(identifier: name, language: language, quality: o["quality"] as? Int ?? 300,
                                    requiresNetwork: o["network"] as? Bool ?? false)
         }.sorted { ($0.language, $0.identifier) < ($1.language, $1.identifier) }
-        if !voices.isEmpty { cachedVoices = voices }
-        return voices
     }
 
     public var defaultLanguage: String? {

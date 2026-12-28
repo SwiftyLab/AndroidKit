@@ -33,7 +33,7 @@ extension JNISystemApps: CalendarEventQuerying {
         }
     }
 
-    private static func records(_ text: String?) -> [CalendarEventRecord] {
+    static func records(_ text: String?) -> [CalendarEventRecord] {
         guard let text, let list = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [[String: Any]] else { return [] }
         return list.compactMap(record)
     }

@@ -98,6 +98,10 @@ public final class JNICapture: CaptureServices, @unchecked Sendable {
             jni.string(jni.callStatic(bridge, "storageVolumes", "(Landroid/app/Activity;)Ljava/lang/String;",
                                       [jvalue(object: context.activity)], returning: .object)?.l)
         } }
+        return Self.storageVolumes(json)
+    }
+
+    static func storageVolumes(_ json: String?) -> [StorageVolumeInfo] {
         guard let json, let array = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [[String: Any]] else { return [] }
         return array.compactMap { o in
             guard let path = o["path"] as? String else { return nil }
@@ -230,18 +234,21 @@ final class JNICameraSession: CameraSessionHandle {
     static let event: @convention(c) (JNIDocuments.Env, jclass?, jlong, jint, jint, jint, jstring?) -> Void = { env, _, id, kind, a, b, text in
         guard let session = JNICameraSession.live[id] else { return }
         let message = text.flatMap { JNI.current()?.string($0) }
-        let event: CameraSessionEvent
-        switch kind {
-        case 0: event = .started(previewWidth: Int(a), previewHeight: Int(b))
-        case 1: event = .failed(code: Int(a), message: message ?? "")
-        case 2: event = .disconnected
-        case 3: event = .shutter(token: Int(a))
-        case 4: event = .photoFinished(token: Int(a), error: b == 1 ? nil : (message ?? "Couldn't take the photo"))
-        case 5: event = .recordingStarted
-        case 7: event = .frameState(frameState(flags: Int(a), iso: Int(b), message ?? ""))
-        default: event = .recordingFinished(error: a == 1 ? nil : (message ?? "The recording failed"))
-        }
+        let event = sessionEvent(kind: kind, a: a, b: b, message: message)
         session.onEvent?(event)
+    }
+
+    static func sessionEvent(kind: Int32, a: Int32, b: Int32, message: String?) -> CameraSessionEvent {
+        switch kind {
+        case 0: .started(previewWidth: Int(a), previewHeight: Int(b))
+        case 1: .failed(code: Int(a), message: message ?? "")
+        case 2: .disconnected
+        case 3: .shutter(token: Int(a))
+        case 4: .photoFinished(token: Int(a), error: b == 1 ? nil : (message ?? "Couldn't take the photo"))
+        case 5: .recordingStarted
+        case 7: .frameState(frameState(flags: Int(a), iso: Int(b), message ?? ""))
+        default: .recordingFinished(error: a == 1 ? nil : (message ?? "The recording failed"))
+        }
     }
 
     /// The frame state from its flags, sensitivity and text (exposure in nanoseconds, focus distance, aperture, the

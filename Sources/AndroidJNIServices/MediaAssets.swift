@@ -40,6 +40,10 @@ public final class JNIMediaAssets: MediaAssetServices, @unchecked Sendable {
             return jni.string(jni.callStatic(cls, "describe", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
                                              [jvalue(object: context.activity), jvalue(object: u), jvalue(object: h)], returning: .object)?.l)
         }
+        return Self.description(json)
+    }
+
+    static func description(_ json: String?) -> MediaDescription? {
         guard let json, let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return nil }
         func number(_ d: [String: Any], _ key: String) -> Double { (d[key] as? NSNumber)?.doubleValue ?? 0 }
         let tracks = (o["tracks"] as? [[String: Any]] ?? []).map { t in

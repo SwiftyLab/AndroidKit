@@ -99,7 +99,7 @@ public final class JNIServiceDiscovery: ServiceDiscoveryService, @unchecked Send
         ((try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any]) ?? [:]
     }
 
-    private static func service(_ payload: String) -> DiscoveredService? {
+    static func service(_ payload: String) -> DiscoveredService? {
         let fields = object(payload)
         guard let name = fields["name"] as? String, let type = fields["type"] as? String else { return nil }
         return DiscoveredService(name: name, type: type, domain: fields["domain"] as? String ?? "local.")
@@ -157,18 +157,22 @@ public final class JNIServiceDiscovery: ServiceDiscoveryService, @unchecked Send
         }
     }
 
+    static func resolved(_ payload: String) -> Result<ResolvedService, ServiceDiscoveryError> {
+        let fields = Self.object(payload)
+        guard let host = fields["host"] as? String, !host.isEmpty,
+              let port = (fields["port"] as? NSNumber)?.intValue, let value = UInt16(exactly: port), value > 0
+        else { return .failure(.noSuchName) }
+        var attributes: [String: Data?] = [:]
+        for (key, encoded) in fields["attributes"] as? [String: Any] ?? [:] {
+            attributes[key] = (encoded as? String).flatMap { Data(base64Encoded: $0) }
+        }
+        return .success(ResolvedService(host: host, port: value, attributes: attributes))
+    }
+
     public func resolve(_ service: DiscoveredService, completion: @escaping @Sendable (Result<ResolvedService, ServiceDiscoveryError>) -> Void) {
         let token = Self.token { kind, payload in
             guard kind == Kind.resolved else { return completion(.failure(ServiceDiscoveryError(code: Self.code(payload)))) }
-            let fields = Self.object(payload)
-            guard let host = fields["host"] as? String, !host.isEmpty,
-                  let port = (fields["port"] as? NSNumber)?.intValue, let value = UInt16(exactly: port), value > 0
-            else { return completion(.failure(.noSuchName)) }
-            var attributes: [String: Data?] = [:]
-            for (key, encoded) in fields["attributes"] as? [String: Any] ?? [:] {
-                attributes[key] = (encoded as? String).flatMap { Data(base64Encoded: $0) }
-            }
-            completion(.success(ResolvedService(host: host, port: value, attributes: attributes)))
+            completion(Self.resolved(payload))
         }
         let started = jniLock.withLock { () -> Bool in
             guard let jni = JNI.current() else { return false }

@@ -116,7 +116,7 @@ public final class JNIMedia: MediaServices, @unchecked Sendable {
 
     // MARK: The library
 
-    private static func assets(_ json: String?) -> [LibraryAsset] {
+    static func assets(_ json: String?) -> [LibraryAsset] {
         guard let json, let array = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [[String: Any]] else { return [] }
         return array.compactMap { o in
             guard let id = o["id"] as? String else { return nil }
@@ -219,6 +219,10 @@ public final class JNIMedia: MediaServices, @unchecked Sendable {
             return jni.string(jni.callStatic(media, "location", "(Landroid/app/Activity;Ljava/lang/String;)Ljava/lang/String;",
                                              [jvalue(object: context.activity), jvalue(object: uri)], returning: .object)?.l)
         }
+        return Self.coordinates(text)
+    }
+
+    static func coordinates(_ text: String?) -> (latitude: Double, longitude: Double)? {
         let parts = (text ?? "").split(separator: ",").compactMap { Double($0) }
         return parts.count == 2 ? (parts[0], parts[1]) : nil
     }
@@ -302,6 +306,10 @@ final class JNIPlayer: MediaPlayerHandle {
         let json: String? = jni.withLocalFrame {
             jni.string(jni.call(object, cls, "trackInfo", "()Ljava/lang/String;", returning: .object)?.l)
         }
+        return Self.tracks(json)
+    }
+
+    static func tracks(_ json: String?) -> [MediaPlayerTrack] {
         guard let data = json?.data(using: .utf8),
               let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
         return list.map { entry in

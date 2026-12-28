@@ -188,7 +188,11 @@ public final class JNISystemApps: SystemAppServices {
     // MARK: Calendar
 
     public func calendars() -> [CalendarInfo] {
-        guard let text = text("calendars", []),
+        Self.calendars(json: text("calendars", []))
+    }
+
+    static func calendars(json text: String?) -> [CalendarInfo] {
+        guard let text,
               let list = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [[String: Any]] else { return [] }
         return list.compactMap { o in
             guard let id = o["id"] as? String else { return nil }
