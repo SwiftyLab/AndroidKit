@@ -185,14 +185,24 @@ jobs:
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           sdkmanager "emulator" "$IMAGE"
+          # avdmanager and the emulator look for AVDs in different places unless told one.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME" build/emulator-tests
           echo no | avdmanager create avd -n tests -k "$IMAGE" -d pixel_6
-          mkdir -p build/emulator-tests
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx tests
           "$ANDROID_HOME/emulator/emulator" -avd tests -port 5554 -no-window -no-audio -no-boot-anim \
             -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 -cores 4 \
             >build/emulator-tests/emulator.log 2>&1 &
-          # The loop runs in the device's shell, so its $(…) expands there.
-          # shellcheck disable=SC2016
-          adb -s emulator-5554 wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
+          emulator=$!
+          # Stop waiting as soon as the emulator exits, and show why.
+          for _ in $(seq 480); do
+            if ! kill -0 "$emulator" 2>/dev/null; then cat build/emulator-tests/emulator.log; exit 1; fi
+            [ "$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
+            sleep 1
+          done
+          tail -50 build/emulator-tests/emulator.log
+          exit 1
       - run: make ${{ matrix.target }}
         env:
           ANDROIDKIT_ISOLATED_CLIPBOARD: "1"
@@ -207,7 +217,7 @@ jobs:
         if: failure()
         run: |
           mkdir -p build/emulator-tests
-          adb -s emulator-5554 logcat -d >build/emulator-tests/logcat.txt
+          timeout 60 adb -s emulator-5554 logcat -d >build/emulator-tests/logcat.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
