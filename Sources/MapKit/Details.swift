@@ -116,9 +116,15 @@ public enum MKPinAnnotationColor: UInt, @unchecked Sendable {
 /// A pin with a round head on a needle, in `pinTintColor`.
 @available(*, deprecated, message: "Use MKMarkerAnnotationView")
 @preconcurrency @MainActor open class MKPinAnnotationView: MKAnnotationView {
-    open class func redPinColor() -> UIColor { .systemRed }
-    open class func greenPinColor() -> UIColor { .systemGreen }
-    open class func purplePinColor() -> UIColor { .systemPurple }
+    // Dynamic UIColors compare by identity. Keep each provider so pinColor can recover
+    // the selection from pinTintColor without resolving it against a particular theme.
+    private static let red = UIColor.systemRed
+    private static let green = UIColor.systemGreen
+    private static let purple = UIColor.systemPurple
+
+    open class func redPinColor() -> UIColor { red }
+    open class func greenPinColor() -> UIColor { green }
+    open class func purplePinColor() -> UIColor { purple }
 
     open var pinTintColor: UIColor! = MKPinAnnotationView.redPinColor() { didSet { setNeedsDisplay() } }
     /// Kept: pins appear without a drop animation.

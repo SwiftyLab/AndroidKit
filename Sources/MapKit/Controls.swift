@@ -91,7 +91,7 @@ import UIKit
 
     private let _formatter = MKDistanceFormatter()
     private var _lastScale = 0.0
-    private var _shownUntil: Date?
+    private var _pendingHide: DispatchWorkItem?
 
     public convenience init(mapView: MKMapView?) {
         self.init(frame: CGRect(x: 0, y: 0, width: 120, height: 24))
@@ -119,26 +119,32 @@ import UIKit
     func _mapViewChanged() {
         let scale = mapView?._scale ?? 0
         if scale != _lastScale, _lastScale > 0, scaleVisibility == .adaptive {
-            let until = Date().addingTimeInterval(1.5)
-            _shownUntil = until
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+            // Only the most recent zoom can hide the scale. Use the dispatch deadline alone so
+            // a change to the wall clock cannot leave the scale visible indefinitely.
+            _pendingHide?.cancel()
+            let hide = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, let shown = self._shownUntil, shown <= Date() else { return }
-                    self._shownUntil = nil
-                    self._updateVisibility()
+                    self?._pendingHide = nil
+                    self?._updateVisibility()
                 }
             }
+            _pendingHide = hide
+            _scheduleHide(hide)
         }
         _lastScale = scale
         _updateVisibility()
         setNeedsDisplay()
     }
 
+    func _scheduleHide(_ item: DispatchWorkItem) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: item)
+    }
+
     private func _updateVisibility() {
         switch scaleVisibility {
         case .visible: isHidden = false
         case .hidden: isHidden = true
-        case .adaptive: isHidden = _shownUntil == nil
+        case .adaptive: isHidden = _pendingHide == nil
         }
     }
 

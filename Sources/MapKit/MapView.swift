@@ -1151,12 +1151,10 @@ extension MKMapViewDelegate {
     }
 
     private func _stopLocating() {
-        let had = _userLocationShown
         _pauseLocating()
-        if had, let view = _views.removeValue(forKey: ObjectIdentifier(userLocation)) {
-            if _selected.contains(where: { $0 === userLocation }) { deselectAnnotation(userLocation, animated: false) }
-            view.removeFromSuperview()
-        }
+        // showsUserLocation is already false. Deselect while the pin is still available to the delegate.
+        deselectAnnotation(userLocation, animated: false)
+        _views.removeValue(forKey: ObjectIdentifier(userLocation))?.removeFromSuperview()
     }
 
     /// Android addition: takes a new user location, as `userLocationProvider` does. Call it yourself to drive the
