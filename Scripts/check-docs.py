@@ -20,6 +20,7 @@ their links and `<details>` blocks are checked. It exits with 1 if it found anyt
 
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,6 +39,33 @@ def repo_file_names():
     with open(os.path.join(ROOT, "Makefile"), encoding="utf-8") as makefile:
         names.update(os.path.basename(word) for word in re.findall(r"[\w./-]+", makefile.read()))
     return names
+
+
+def tracked_paths():
+    """Every file git tracks and each folder above one, so a check sees what a fresh checkout has."""
+    try:
+        files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    paths = set()
+    for name in files.decode("utf-8").split("\0"):
+        parts = name.split("/")
+        paths.update("/".join(parts[:i]) for i in range(1, len(parts) + 1))
+    return paths
+
+
+TRACKED = tracked_paths()
+
+
+def in_checkout(path):
+    """Whether a path is in the repository, or is a git-ignored one the build or setup makes (Docker/cache/)."""
+    if TRACKED is None:
+        return os.path.exists(path)
+    relative = os.path.relpath(os.path.normpath(path), ROOT).replace(os.sep, "/")
+    if relative == "." or relative in TRACKED:
+        return True
+    ignored = subprocess.run(["git", "check-ignore", "-q", "--no-index", relative + "/"], cwd=ROOT)
+    return ignored.returncode == 0 or subprocess.run(["git", "check-ignore", "-q", "--no-index", relative], cwd=ROOT).returncode == 0
 
 
 def slug(heading):
@@ -160,7 +188,7 @@ def check(markdown_path, names, targets, product_names, anchor_cache):
                 continue
             path, _, anchor = link.partition("#")
             target_path = os.path.normpath(os.path.join(base_directory, path)) if path else markdown_path
-            if path and not os.path.exists(target_path):
+            if path and not in_checkout(target_path):
                 problems.append(f"{where}: link to missing {path}")
                 continue
             if anchor and target_path.endswith(".md") and anchor not in anchors_of(target_path):
@@ -175,7 +203,7 @@ def check(markdown_path, names, targets, product_names, anchor_cache):
             if code.startswith(PATH_ROOTS):
                 # A path in a row about a linked folder may be relative to that folder.
                 bases = [ROOT] + [os.path.join(base_directory, link.partition("#")[0]) for link in links]
-                if not any(os.path.exists(os.path.join(base, code.rstrip("/"))) for base in bases):
+                if not any(in_checkout(os.path.join(base, code.rstrip("/"))) for base in bases):
                     problems.append(f"{where}: missing path {code}")
             elif "/" not in code and code.endswith(FILE_EXTENSIONS) and code not in names:
                 problems.append(f"{where}: no file named {code}")
