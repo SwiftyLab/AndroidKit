@@ -76,7 +76,7 @@ with a shape layer, and stacks, padding and frames only position their children.
 </details>
 
 <details>
-<summary>Limits (51 items)</summary>
+<summary>Limits (52 items)</summary>
 
 - **No implicit animation.** `withAnimation`, `animation` (and `animation(_:body:)`, which applies its modifiers at
   once), transitions and `matchedGeometryEffect` change state at once. Pushes, presentations and their dismissal
@@ -312,6 +312,8 @@ with a shape layer, and stacks, padding and frames only position their children.
   TalkBack has no direct touch areas, drag and drop points, labeled pairs, linked groups or default focus, so
   those accessibility modifiers are accepted and do nothing too. `environment(\.rename)` is the action
   `renameAction(_:)` set.
+- **Date ranges** (`Text(_:)` with a `ClosedRange<Date>` or `DateInterval`, and the same in a string
+  interpolation) are written when the text is made, in the device's locale and time zone, not the environment's.
 
 </details>
 

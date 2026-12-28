@@ -362,10 +362,25 @@ extension Text {
     }
 }
 
-// An unconfigured DateIntervalFormatter can crash in swift-corelibs-foundation.
-func _formattedDateInterval(_ dates: ClosedRange<Date>) -> String {
-    let style = Date.IntervalFormatStyle(date: .numeric, time: .shortened)
-    return style.format(dates.lowerBound..<dates.upperBound)
+/// A date range as SwiftUI shows it: under a day, the two times joined by an en dash, with a shared AM or PM
+/// written once at the end ("9:30–11:15 AM"); from a day on, the two days without times ("Mar 5 – Mar 7").
+func _formattedDateInterval(_ dates: ClosedRange<Date>, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.timeZone = timeZone
+    guard dates.upperBound.timeIntervalSince(dates.lowerBound) < 86_400 else {
+        formatter.setLocalizedDateFormatFromTemplate("MMMd")
+        return formatter.string(from: dates.lowerBound) + " \u{2013} " + formatter.string(from: dates.upperBound)
+    }
+    formatter.dateStyle = .none
+    formatter.timeStyle = .short
+    var start = formatter.string(from: dates.lowerBound)
+    let end = formatter.string(from: dates.upperBound)
+    for symbol in [formatter.amSymbol, formatter.pmSymbol].compactMap({ $0 }) where !symbol.isEmpty
+        && start.hasSuffix(symbol) && end.hasSuffix(symbol) {
+        start = String(start.dropLast(symbol.count)).trimmingCharacters(in: CharacterSet.whitespaces.union(["\u{202F}"]))
+    }
+    return start + "\u{2013}" + end
 }
 
 extension LocalizedStringKey.StringInterpolation {

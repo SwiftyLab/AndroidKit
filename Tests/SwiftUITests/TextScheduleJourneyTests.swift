@@ -107,5 +107,25 @@ extension SwiftUISharedStateTests {
         })
         #expect(host.texts == ["Blueberry pie slice", "2 at 3.50", "Weight 0.500000"])
     }
+
+    @Test func dateRangesShowTimesWithinADayAndDaysBeyondIt() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let start = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 5, hour: 9, minute: 30)))
+        func range(_ seconds: TimeInterval, from date: Date = start) -> String {
+            _formattedDateInterval(date...date.addingTimeInterval(seconds), locale: Locale(identifier: "en_US"),
+                                   timeZone: calendar.timeZone)
+        }
+        let nine = start.addingTimeInterval(-1800)
+        #expect(range(6300) == "9:30\u{2013}11:15\u{202F}AM")
+        #expect(range(0) == "9:30\u{2013}9:30\u{202F}AM")
+        #expect(range(18_000, from: nine) == "9:00\u{202F}AM\u{2013}2:00\u{202F}PM")
+        #expect(range(86_340, from: nine) == "9:00\u{2013}8:59\u{202F}AM")
+        #expect(range(7200, from: nine.addingTimeInterval(50_400)) == "11:00\u{202F}PM\u{2013}1:00\u{202F}AM")
+        #expect(range(86_400) == "Mar 5 \u{2013} Mar 6")
+        #expect(range(172_800) == "Mar 5 \u{2013} Mar 7")
+        let december = try #require(calendar.date(from: DateComponents(year: 2024, month: 12, day: 30)))
+        #expect(range(259_200, from: december) == "Dec 30 \u{2013} Jan 2")
+    }
 }
 }
