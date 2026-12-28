@@ -1,6 +1,7 @@
 # AndroidKit
 
 [![CI](https://github.com/SwiftyLab/AndroidKit/actions/workflows/main.yml/badge.svg)](https://github.com/SwiftyLab/AndroidKit/actions/workflows/main.yml)
+[![Codecov](https://codecov.io/gh/SwiftyLab/AndroidKit/branch/main/graph/badge.svg)](https://app.codecov.io/gh/SwiftyLab/AndroidKit)
 [![Swift](https://img.shields.io/badge/Swift-6.4-orange)](https://www.swift.org)
 [![Platform](https://img.shields.io/badge/Platform-Android_11+_arm64-3ddc84)](docs/getting-started.md#requirements-and-installation)
 [![License](https://img.shields.io/badge/License-MPL_2.0-blue)](LICENSE)

@@ -21,5 +21,9 @@ Docker/cache/
 /core
 /core.[0-9]*
 
+# Swift compiler plugins can create an empty host profile during an instrumented Android build.
+/default.profraw
+/Examples/EmulatorTests/default.profraw
+
 # Per-machine agent settings.
 .claude/settings.local.json

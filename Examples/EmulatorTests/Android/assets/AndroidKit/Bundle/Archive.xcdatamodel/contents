@@ -1,0 +1,5 @@
+<model>
+    <entity name="Workshop">
+        <attribute name="caption" attributeType="String"/>
+    </entity>
+</model>

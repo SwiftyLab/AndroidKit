@@ -25,6 +25,9 @@ The package builds for Linux and Android only, in a Docker container. Follow
 | Linux tests | `make test` (`FILTER=<suite or test>` picks some) |
 | Android build | `make build-android` |
 | Example app on an emulator or device | `make run` |
+| [Package API tests and coverage on Android](docs/examples.md#emulator-tests) | `make api-tests` on an API 36 emulator |
+| [Emulator checks and UI snapshots](docs/examples.md#emulator-tests) | `make e2e` on an API 36 emulator |
+| [Combined device coverage](docs/examples.md#emulator-tests) | `make e2e-coverage` after both emulator runs |
 | Bundle packer tests | `make test-tools` |
 | JNI lookups match the Java, if you change `Android/java` or a JNI call (needs a JDK and the Android SDK) | `make check-jni` |
 | The other frameworks on an emulator or device, if you change one that goes through Java | `make run EXAMPLE=FrameworksDemo`, then `adb logcat -s FrameworksDemo` |
@@ -34,8 +37,8 @@ The package builds for Linux and Android only, in a Docker container. Follow
 | Links, paths, file names, `make` targets and products the README, this file and the docs mention, if you change any | `Scripts/check-docs.py` (on the Mac, with python3) |
 | Objective-C migration tool tests (macOS or Linux), if you change it, `OutletStripper` or the ObjectiveC macros | `swift test --package-path Tools/ObjCMigrate` |
 
-For pull requests targeting `main`, GitHub Actions runs the Linux tests, the Android build (with HelloUIKit's), and
-the stub generator and Interface Builder codegen tests. Run the others yourself when your change touches what they
+For pull requests targeting `main`, GitHub Actions runs the Linux tests, the Android builds, emulator checks and
+snapshots, and the stub generator and Interface Builder codegen tests. Run the others yourself when your change touches what they
 cover. If a change affects what's drawn, input or anything that goes through Java, try it in HelloUIKit too.
 
 ### Conventions

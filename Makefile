@@ -33,14 +33,21 @@ DOCKER_ARGS    = --rm $(if $(filter thread,$(SANITIZE)),--security-opt seccomp=u
 DOCKER         = docker run $(DOCKER_ARGS) $(BUILDER_IMAGE)
 DOCKER_IT      = docker run -it $(DOCKER_ARGS) $(BUILDER_IMAGE)
 
-ANDROID_TRIPLE := aarch64-unknown-linux-android30
+# GitHub's KVM emulators run the x86_64 APK. Keep its libraries separate from local arm64 builds.
+ANDROID_ARCH   ?= aarch64
+ARCH_SUFFIX    := $(if $(filter x86_64,$(ANDROID_ARCH)),-x86_64)
+ANDROID_TRIPLE := $(ANDROID_ARCH)-unknown-linux-android30
+API_SCRATCH    := .build/device-tests-android$(ARCH_SUFFIX)
+API_DEBUG       = $(API_SCRATCH)/$(ANDROID_TRIPLE)/debug
+API_BIN         = $(API_DEBUG)/AndroidKitPackageTests.xctest
+API_DIR        := build/device-tests$(ARCH_SUFFIX)
 SWIFT_BUILD    := swift build --build-system native
 LINUX_SCRATCH  ?= .build/linux
 ANDROID_SCRATCH ?= .build/android
 SWIFT_JAVA     ?=
-HELLO_SCRATCH  ?= .build/$(if $(filter HelloUIKit,$(EXAMPLE)),hello,$(EXAMPLE_ID))-android$(if $(SWIFT_JAVA),-java)
+HELLO_SCRATCH  ?= .build/$(if $(filter HelloUIKit,$(EXAMPLE)),hello,$(EXAMPLE_ID))-android$(ARCH_SUFFIX)$(if $(SWIFT_JAVA),-java)
 HELLO_BIN       = $(HELLO_SCRATCH)/$(ANDROID_TRIPLE)/$(CONFIG)/$(EXAMPLE)
-APK_LIBS       := build/apk/$(EXAMPLE)/libs
+APK_LIBS       := build/apk/$(EXAMPLE)/libs$(ARCH_SUFFIX)
 APK            := build/$(EXAMPLE).apk
 MANIFEST       := Examples/$(EXAMPLE)/Android/AndroidManifest.xml
 
@@ -56,8 +63,8 @@ OBJC_MIGRATE    = swift run -c release --package-path Tools/ObjCMigrate objc-mig
 .PHONY: help builder foundation gradle-builder gradle-container container dock symbols stubs stub-values ib-fixtures objc-migrate coverage shaders build build-android test test-tools test-fonts check-jni example-android apk emulator install run stop logs screenshot clean reset
 
 help: ## List available tasks
-	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
-	@printf '\n  Options: EXAMPLE=$(EXAMPLE) (HelloUIKit|FrameworksDemo)  CONFIG=$(CONFIG) (debug|release)  FILTER=<test filter>  DEVICE=$(DEVICE)  AVD=$(AVD)  VALIDATION=1\n'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+	@printf '\n  Options: EXAMPLE=$(EXAMPLE) (HelloUIKit|FrameworksDemo|EmulatorTests)  CONFIG=$(CONFIG) (debug|release)  FILTER=<test filter>  DEVICE=$(DEVICE)  AVD=$(AVD)  VALIDATION=1\n'
 	@printf '           THEME=<theme name> or THEME_FILE=<theme.json>  (apk, install, run)\n'
 	@printf '           PACKAGING=gradle  DEPENDENCIES=<file>  RESOURCES=<paths>  INFO_PLIST=<file>  CA_BUNDLE=<pem>  SWIFT_JAVA=1  (apk, install, run)\n'
 	@printf '           ANDROID_HOME=$(ANDROID_HOME)  ANDROID_NDK=$(ANDROID_NDK)\n'
@@ -82,7 +89,7 @@ builder: $(SDK_CACHE) ## Build the build container image: Swift and its Android 
 FOUNDATION_SRC_URL    := https://github.com/swiftlang/swift-foundation/archive/refs/tags/swift-$(SWIFT_RELEASE)-RELEASE.tar.gz
 FOUNDATION_SRC_SHA256 := 08479075c67dd30a2123e2a3cf3a821090c911451296570c214d7d693dc24faf
 FOUNDATION_SRC        := Docker/cache/swift-foundation-$(SWIFT_RELEASE).tar.gz
-FOUNDATION_LIBS       := Docker/cache/foundation-$(SWIFT_RELEASE)
+FOUNDATION_LIBS       := Docker/cache/foundation-$(SWIFT_RELEASE)$(ARCH_SUFFIX)
 FOUNDATION_LIB        := $(FOUNDATION_LIBS)/libFoundationEssentials.so
 
 $(FOUNDATION_SRC):
@@ -92,7 +99,7 @@ $(FOUNDATION_SRC):
 	@mv $@.part $@
 
 $(FOUNDATION_LIB): $(FOUNDATION_SRC) $(wildcard Docker/foundation/*.patch) Scripts/build-foundation.sh | container
-	$(DOCKER) bash Scripts/build-foundation.sh $(FOUNDATION_SRC) Docker/foundation $(FOUNDATION_LIBS)
+	$(DOCKER) env ANDROID_ARCH=$(ANDROID_ARCH) bash Scripts/build-foundation.sh $(FOUNDATION_SRC) Docker/foundation $(FOUNDATION_LIBS)
 
 foundation: $(FOUNDATION_LIB) ## Rebuild the SDK's libFoundationEssentials.so with AndroidKit's patches (Docker/foundation), which apk packages
 
@@ -205,7 +212,7 @@ shaders: ## Compile Shaders/ to SPIR-V in Sources/VulkanRenderer/Shaders.swift (
 build: container ## Build the package for Linux (CONFIG=debug|release)
 	$(DOCKER) $(SWIFT_BUILD) -c $(CONFIG) --scratch-path $(LINUX_SCRATCH)
 
-build-android: container ## Build the package for Android arm64 (CONFIG=debug|release)
+build-android: container ## Build the package for Android (ANDROID_ARCH=aarch64|x86_64, CONFIG=debug|release)
 	$(DOCKER) $(SWIFT_BUILD) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --scratch-path $(ANDROID_SCRATCH)
 
 # Suites run in parallel, but those that share UIKit's global state run one test at a time (SharedStateTests).
@@ -237,7 +244,8 @@ VVL_ARCHIVE  := android-binaries-$(VVL_VERSION).tar.gz
 VVL_URL      := https://github.com/KhronosGroup/Vulkan-ValidationLayers/releases/download/vulkan-sdk-$(VVL_VERSION)/$(VVL_ARCHIVE)
 VVL_SHA256   := aa7fe1124e6f3514d3d5f355c168cf35f0ab833689e50516eb98ac60a8e1e208
 VVL_CACHE    := Docker/cache/$(VVL_ARCHIVE)
-VVL_LIB      := Docker/cache/vvl-$(VVL_VERSION)/libVkLayer_khronos_validation.so
+VVL_ABI      := $(if $(filter x86_64,$(ANDROID_ARCH)),x86_64,arm64-v8a)
+VVL_LIB      := Docker/cache/vvl-$(VVL_VERSION)$(ARCH_SUFFIX)/libVkLayer_khronos_validation.so
 
 $(VVL_CACHE):
 	@mkdir -p $(dir $@)
@@ -247,8 +255,8 @@ $(VVL_CACHE):
 
 $(VVL_LIB): $(VVL_CACHE)
 	@mkdir -p $(dir $@)
-	@lib=$$(tar -tzf $< | grep 'arm64-v8a/libVkLayer_khronos_validation.so$$' | head -1) && test -n "$$lib" \
-		&& tar -xzf $< -O "$$lib" > $@.part && mv $@.part $@ || { rm -f $@.part; echo "No arm64 layer in $<"; exit 1; }
+	@lib=$$(tar -tzf $< | grep '/$(VVL_ABI)/libVkLayer_khronos_validation.so$$' | head -1) && test -n "$$lib" \
+		&& tar -xzf $< -O "$$lib" > $@.part && mv $@.part $@ || { rm -f $@.part; echo "No $(VVL_ABI) layer in $<"; exit 1; }
 
 example-android: container ## Build HelloUIKit (or EXAMPLE) for Android without packaging it (CONFIG=debug|release)
 	$(DOCKER) $(SWIFT_BUILD) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --package-path Examples/$(EXAMPLE) \
@@ -262,6 +270,22 @@ RESOURCES    ?= $(if $(filter gradle,$(PACKAGING)),Examples/$(EXAMPLE)/Resources
 INFO_PLIST   ?= $(if $(filter gradle,$(PACKAGING)),Examples/$(EXAMPLE)/Resources/Info.plist)
 export DEPENDENCIES RESOURCES INFO_PLIST RES JAVA_SRC TARGET_SDK MAVEN_REPOS GRADLE_EXTRA AGP_VERSION
 
+ifeq ($(ANDROID_ARCH),x86_64)
+ifeq ($(PACKAGING),gradle)
+$(error Gradle packaging requires ANDROID_ARCH=aarch64)
+endif
+endif
+
+APK_ASSETS := -
+ifeq ($(EXAMPLE),EmulatorTests)
+APK_ASSETS := Examples/EmulatorTests/Android/assets
+ACTIVITY := com.soumyamahunt.emulatortests.TestActivity
+export JAVA_SRC := Examples/EmulatorTests/Android/java
+# run-as reads the test app's profile from private storage after the last interaction.
+APK_COVERAGE := --enable-code-coverage -Xswiftc -DEMULATOR_COVERAGE
+export DEBUGGABLE := 1
+endif
+
 apk: $(if $(filter gradle,$(PACKAGING)),gradle-container,container) $(FOUNDATION_LIB) $(if $(VALIDATION),$(VVL_LIB)) ## Build HelloUIKit (or EXAMPLE) and package it as build/HelloUIKit.apk (or build/EXAMPLE.apk) (CONFIG=release for speed; VALIDATION=1 adds Vulkan validation; THEME=material or THEME_FILE=mytheme.json picks its theme; PACKAGING=gradle packages with Gradle)
 ifeq ($(PACKAGING),gradle)
 	$(if $(GRADLE_KEYSTORE),@test -f "$(GRADLE_KEYSTORE)" || { echo "KEYSTORE: no file at $(GRADLE_KEYSTORE)" >&2; exit 1; })
@@ -270,10 +294,11 @@ ifeq ($(PACKAGING),gradle)
 		$(if $(VALIDATION),EXTRA_LIBS="$$EXTRA_LIBS $(VVL_LIB)" DEBUGGABLE=1) bash Scripts/package-gradle.sh $(MANIFEST) $(APK_LIBS) - $(APK)'
 else
 	@bash Scripts/theme-asset.sh
-	$(DOCKER) bash -c '$(if $(SWIFT_JAVA),HELLOUIKIT_SWIFT_JAVA=1) $(SWIFT_BUILD) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --package-path Examples/$(EXAMPLE) \
-		--scratch-path $(HELLO_SCRATCH) && bash Scripts/collect-libs.sh $(HELLO_BIN) $(APK_LIBS) strip'
-	ANDROID_HOME="$(ANDROID_HOME)" $(if $(VALIDATION),EXTRA_LIBS="$(VVL_LIB)" DEBUGGABLE=1) \
-		bash Scripts/package-apk.sh $(MANIFEST) $(APK_LIBS) - $(APK)
+	@mkdir -p "$(dir $(APK))" # The host signs the APK after Docker stages its libraries.
+	$(DOCKER) bash -c '$(if $(SWIFT_JAVA),HELLOUIKIT_SWIFT_JAVA=1) $(SWIFT_BUILD) $(APK_COVERAGE) -c $(CONFIG) --swift-sdk $(ANDROID_TRIPLE) --package-path Examples/$(EXAMPLE) \
+		--scratch-path $(HELLO_SCRATCH) && ANDROID_ARCH=$(ANDROID_ARCH) bash Scripts/collect-libs.sh $(HELLO_BIN) $(APK_LIBS) strip'
+	ANDROID_HOME="$(ANDROID_HOME)" ANDROID_ARCH=$(ANDROID_ARCH) $(if $(VALIDATION),EXTRA_LIBS="$(VVL_LIB)" DEBUGGABLE=1) \
+		bash Scripts/package-apk.sh $(MANIFEST) $(APK_LIBS) $(APK_ASSETS) $(APK)
 endif
 
 test-tools: container ## Run the tests of Tools/BundlePacker, which packs iOS resources for PACKAGING=gradle
@@ -300,6 +325,43 @@ screenshot: ## Save DEVICE's screen to build/screenshot.png
 	@mkdir -p build
 	$(ADB) exec-out screencap -p > build/screenshot.png
 	@echo "Wrote build/screenshot.png"
+
+.PHONY: api-tests api-tests-build api-tests-run api-tests-index e2e e2e-run e2e-coverage
+e2e-coverage: ## Merge package and activity profiles after running api-tests and e2e on the same build
+	ANDROID_NDK="$(ANDROID_NDK)" bash Scripts/report-device-coverage.sh "$(API_DIR)" build/device-coverage build/emulator-tests/activity.profraw build/emulator-tests/recovery.profraw
+
+api-tests: api-tests-build ## Cross-compile the package tests and run them on DEVICE
+	$(MAKE) api-tests-run
+
+# What the container writes in the repository belongs to root with Docker on Linux (colima maps it to the Mac's
+# user): hand it back, so the host steps that follow can write next to it and delete it.
+HOST_IDS     := $(shell id -u):$(shell id -g)
+
+api-tests-build: container $(FOUNDATION_LIB) ## Build the Android test executable and collect its runtime libraries
+	@mkdir -p "$(dir $(API_DIR))"
+	$(DOCKER) bash -c 'LLVM_PROFILE_FILE=/tmp/host-%p.profraw ANDROIDKIT_DEVICE_TESTS=1 $(SWIFT_BUILD) \
+		--swift-sdk $(ANDROID_TRIPLE) --scratch-path $(API_SCRATCH) --build-tests --enable-code-coverage \
+		-Xswiftc -DANDROIDKIT_COVERAGE && \
+		ANDROID_ARCH=$(ANDROID_ARCH) bash Scripts/collect-libs.sh $(API_BIN) $(API_DIR) strip && \
+		mv $(API_DIR)/libmain.so $(API_DIR)/AndroidKitPackageTests.xctest && chown -R $(HOST_IDS) $(API_DIR)'
+	$(MAKE) api-tests-index
+
+api-tests-index: container ## Index public Swift declarations in the previously built Android modules
+	@set -eu; mkdir -p build; graphs=$$(mktemp -d build/api-graphs.XXXXXXXX); \
+		trap 'rm -rf "$$graphs"' EXIT; \
+		python3 Scripts/device-api.py commands "$(API_DEBUG)" "$$graphs" > "$$graphs/extract.sh"; \
+		$(DOCKER) bash -c "bash '$$graphs/extract.sh' && chown -R $(HOST_IDS) '$$graphs'"; \
+		python3 Scripts/device-api.py index "$$graphs" "$(API_DIR)/public-api.json.gz"
+
+api-tests-run: ## Run the previously built package tests on DEVICE and report coverage
+	ANDROID_HOME="$(ANDROID_HOME)" ANDROID_NDK="$(ANDROID_NDK)" bash Scripts/run-device-tests.sh "$(DEVICE)" "$(API_DIR)"
+
+e2e: ## Build and run the on-device checks and snapshots on DEVICE (RECORD=1 updates baselines)
+	$(MAKE) apk EXAMPLE=EmulatorTests CONFIG=debug
+	$(MAKE) e2e-run
+
+e2e-run: ## Install and test an already built EmulatorTests APK
+	java -Djava.awt.headless=true $(if $(VALIDATION),-Dandroidkit.validation=true) Scripts/EmulatorTests.java "$(ANDROID_HOME)/platform-tools/adb" "$(DEVICE)" $(if $(filter 1,$(RECORD)),--record)
 
 # --- Cleanup ---------------------------------------------------------------------------------------
 

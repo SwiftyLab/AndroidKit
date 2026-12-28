@@ -74,6 +74,171 @@ jobs:
       - name: Build the frameworks example for Android
         run: make example-android EXAMPLE=FrameworksDemo
 
+  emulator-build:
+    name: Build emulator ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: ui
+            target: apk EXAMPLE=EmulatorTests VALIDATION=1
+            output: build/EmulatorTests.apk
+          - suite: api
+            target: api-tests-build
+            output: build/device-tests-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ANDROID_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Android build tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - run: make builder
+      - run: make ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-${{ matrix.suite }}
+          path: ${{ matrix.output }}
+          if-no-files-found: error
+          retention-days: 1
+
+  emulator:
+    name: Android emulator ${{ matrix.suite }}
+    needs: emulator-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: api
+            destination: build/device-tests-x86_64
+            target: api-tests-run
+            profiles: build/api-results/*.profraw
+          - suite: ui
+            destination: build
+            target: e2e-run VALIDATION=1
+            profiles: build/emulator-tests/*.profraw
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      ANDROID_ARCH: x86_64
+      IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-${{ matrix.suite }}
+          path: ${{ matrix.destination }}
+      - name: Install LLVM coverage tools
+        if: matrix.suite == 'api'
+        run: |
+          sdkmanager "ndk;30.0.16248370"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - name: Boot API 36 with KVM
+        timeout-minutes: 10
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          sdkmanager "emulator" "$IMAGE"
+          echo no | avdmanager create avd -n tests -k "$IMAGE" -d pixel_6
+          mkdir -p build/emulator-tests
+          "$ANDROID_HOME/emulator/emulator" -avd tests -port 5554 -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 -cores 4 \
+            >build/emulator-tests/emulator.log 2>&1 &
+          adb -s emulator-5554 wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
+      - run: make ${{ matrix.target }}
+        env:
+          ANDROIDKIT_ISOLATED_CLIPBOARD: "1"
+          ANDROIDKIT_SILENT_INPUT: "1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profiles-${{ matrix.suite }}
+          path: ${{ matrix.profiles }}
+          if-no-files-found: error
+          retention-days: 1
+      - name: Save diagnostics
+        if: failure()
+        run: |
+          mkdir -p build/emulator-tests
+          adb -s emulator-5554 logcat -d >build/emulator-tests/logcat.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-${{ matrix.suite }}-results
+          path: |
+            build/emulator-tests
+            build/api-results/*.log
+            build/api-results/*.txt
+            build/api-results/html
+          retention-days: 7
+
+  device-coverage:
+    name: Combined Android coverage
+    needs: emulator
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ANDROID_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-api
+          path: build/device-tests-x86_64
+      - uses: actions/download-artifact@v4
+        with:
+          name: profiles-api
+          path: build/api-results
+      - uses: actions/download-artifact@v4
+        with:
+          name: profiles-ui
+          path: build/emulator-tests
+      - name: Merge device profiles
+        run: |
+          sdkmanager "ndk;30.0.16248370"
+          make e2e-coverage ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          {
+            echo '## Combined Android emulator coverage'
+            awk '$1 == "TOTAL" {print $7 " of functions, " $10 " of instantiations and " $13 " of lines reached."}' build/device-coverage/coverage.txt
+            echo
+            echo 'See uncovered-functions.txt for each uncalled LLVM symbol and uncovered.txt for counts by file and line.'
+            echo
+            echo '```'
+            cat build/device-coverage/targets.txt
+            echo
+            cat build/device-coverage/instantiations.txt
+            echo '```'
+            echo '## Public Swift API coverage'
+            echo 'See public-api-gaps.txt for missed counters and public-api-skipped.txt for direct traps and empty switches.'
+            echo 'The device-coverage artifact includes public-api-audit.txt for all graph entries, public-api-unmapped.txt for declarations without counters and public-api-unresolved.txt for unexpected omissions.'
+            echo
+            echo '```'
+            cat build/device-coverage/public-api.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-coverage
+          path: |
+            build/device-coverage/*.txt
+            build/device-coverage/coverage.lcov
+            build/device-coverage/html
+          retention-days: 7
+      - name: Upload combined Android coverage to Codecov
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          use_oidc: true
+          files: build/device-coverage/coverage.lcov
+          disable_search: true
+          fail_ci_if_error: true
+
   jni-lookups:
     name: JNI lookups
     # The runner image has a JDK and the Android SDK (ANDROID_HOME).

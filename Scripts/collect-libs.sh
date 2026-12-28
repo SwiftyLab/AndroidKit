@@ -8,10 +8,13 @@ set -euo pipefail
 app=$1
 out=$2
 strip=${3:-}
-sdk=$(echo "$HOME"/.swiftpm/swift-sdks/*_android.artifactbundle/swift-android/swift-resources/usr/lib/swift-aarch64/android)
-ndk=$(echo /ndk/toolchains/llvm/prebuilt/*/sysroot/usr/lib/aarch64-linux-android)
+arch=${ANDROID_ARCH:-aarch64}
+case $arch in aarch64|x86_64) ;; *) echo "$(basename "$0"): ANDROID_ARCH must be aarch64 or x86_64, not $arch" >&2; exit 1 ;; esac
+sdk=$(echo "$HOME"/.swiftpm/swift-sdks/*_android.artifactbundle/swift-android/swift-resources/usr/lib/swift-$arch/android)
+ndk=$(echo /ndk/toolchains/llvm/prebuilt/*/sysroot/usr/lib/$arch-linux-android)
 release=$(swift --version 2>/dev/null | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p' | head -1)
 patched=$(cd "$(dirname "$0")/.." && pwd)/Docker/cache/foundation-$release
+if [ "$arch" = x86_64 ]; then patched=$patched-x86_64; fi
 if [ ! -f "$patched/libFoundationEssentials.so" ]; then
   echo "collect-libs: no $patched/libFoundationEssentials.so, so Locale.current will be en_001: run make foundation in AndroidKit" >&2
 fi

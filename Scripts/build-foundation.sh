@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs in the build container. Builds libFoundationEssentials.so for Android arm64 from the swift-foundation source
+# Runs in the build container. Builds libFoundationEssentials.so for Android from the swift-foundation source
 # of the SDK's Swift release with AndroidKit's patches (Docker/foundation/*.patch), with the flags of swift-foundation's
 # own CMake build, linked to the SDK's own _FoundationCShims and _FoundationCollections. The SDK's
 # FoundationEssentials.swiftmodule still builds the apps; only the library in the APK changes, so the patches may only
@@ -12,8 +12,10 @@ src_archive=$1
 patch_dir=$2
 out=$3
 sdk=$(echo "$HOME"/.swiftpm/swift-sdks/*_android.artifactbundle/swift-android)
-res=$sdk/swift-resources/usr/lib/swift-aarch64
-static=$sdk/swift-resources/usr/lib/swift_static-aarch64/android
+arch=${ANDROID_ARCH:-aarch64}
+case $arch in aarch64|x86_64) ;; *) echo "$(basename "$0"): ANDROID_ARCH must be aarch64 or x86_64, not $arch" >&2; exit 1 ;; esac
+res=$sdk/swift-resources/usr/lib/swift-$arch
+static=$sdk/swift-resources/usr/lib/swift_static-$arch/android
 original=$res/android/libFoundationEssentials.so
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -51,7 +53,7 @@ ln -s "$static/lib_FoundationCShims.a" "$static/lib_FoundationCollections.a" "$w
 find "$work/Sources/FoundationEssentials" -name '*.swift' | sort | sed 's/.*/"&"/' > "$work/sources.txt"
 # The linker flags are the SDK's (swift-toolset.json) with its clang resources (the NDK's, linked by
 # setup-android-sdk.sh).
-swiftc -target "aarch64-unknown-linux-android$api" -sdk "$sdk/ndk-sysroot" -resource-dir "$res" \
+swiftc -target "$arch-unknown-linux-android$api" -sdk "$sdk/ndk-sysroot" -resource-dir "$res" \
   -Xclang-linker -fuse-ld=lld -Xclang-linker -resource-dir -Xclang-linker "$sdk/swift-resources/usr/lib/swift/clang" \
   -Xlinker -z -Xlinker max-page-size=16384 -L "$work/link" \
   -module-name FoundationEssentials -package-name SwiftFoundation -parse-as-library -O -wmo -num-threads 3 \

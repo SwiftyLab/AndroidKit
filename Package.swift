@@ -506,3 +506,16 @@ let package = Package(
     },
     cxxLanguageStandard: .cxx17
 )
+
+// Macro expansion runs on the compiler host. Keep its test-only SwiftSyntax dependencies out of the device runner.
+if Context.environment["ANDROIDKIT_DEVICE_TESTS"] == "1" {
+    package.targets.removeAll { $0.name.hasSuffix("MacrosTests") }
+    // Payload conversions run on Android without a VM or access to a device's private providers.
+    package.targets.append(.testTarget(name: "AndroidJNIServicesTests", dependencies: [
+        "AndroidJNIServices", "UIKitPlatform", "NDKPlatform", "Security",
+    ]))
+    // adb shell has no Java VM. EmulatorTests runs the Java-backed assertions inside an activity.
+    for target in package.targets where target.name == "SecurityTests" {
+        target.swiftSettings = (target.swiftSettings ?? []) + [.define("ANDROIDKIT_ADB_SHELL")]
+    }
+}
