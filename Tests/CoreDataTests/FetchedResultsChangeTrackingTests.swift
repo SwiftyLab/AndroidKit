@@ -55,4 +55,32 @@ import Testing
             #expect(events.changes.contains { $0.0 == .move })
         }
     }
+
+    private final class LowercaseTitles: NSFetchedResultsController<Book> {
+        override func sectionIndexTitle(forSectionName sectionName: String) -> String? { sectionName.lowercased() }
+    }
+
+    @Test func aSubclassNamesIndexTitlesUnlessTheDelegateDoes() throws {
+        let context = Fixtures.context(try Fixtures.coordinator())
+        try context.performAndWait {
+            let book = Book(context: context)
+            book.title = "Oak"
+            try context.save()
+            let request = NSFetchRequest<Book>(entityName: "Book")
+            request.sortDescriptors = [NSSortDescriptor(key: "title", ascending: true)]
+            let controller = LowercaseTitles(fetchRequest: request, managedObjectContext: context,
+                                             sectionNameKeyPath: "title", cacheName: nil)
+            try controller.performFetch()
+            #expect(controller.sectionIndexTitles == ["oak"])
+            let events = CoreDataFetchedResultsTests.Recorder()
+            controller.delegate = events
+            try controller.performFetch()
+            #expect(controller.sectionIndexTitles == ["oak"])
+            let plain = NSFetchedResultsController(fetchRequest: request, managedObjectContext: context,
+                                                   sectionNameKeyPath: "title", cacheName: nil)
+            plain.delegate = events
+            try plain.performFetch()
+            #expect(plain.sectionIndexTitles == ["O"])
+        }
+    }
 }
