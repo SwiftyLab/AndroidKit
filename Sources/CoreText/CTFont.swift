@@ -560,10 +560,10 @@ public func CTFontCopyLocalizedName(_ font: CTFont, _ nameKey: CFString,
     return name
 }
 
-/// The OpenType name IDs behind the name keys.
+/// The OpenType name IDs behind the name keys. The style key aliases the subfamily key.
 let _CTFontNameIDs: [String: UInt32] = [
     kCTFontCopyrightNameKey as String: 0, kCTFontFamilyNameKey as String: 1, kCTFontSubFamilyNameKey as String: 2,
-    kCTFontStyleNameKey as String: 2, kCTFontUniqueNameKey as String: 3, kCTFontFullNameKey as String: 4,
+    kCTFontUniqueNameKey as String: 3, kCTFontFullNameKey as String: 4,
     kCTFontVersionNameKey as String: 5, kCTFontPostScriptNameKey as String: 6, kCTFontTrademarkNameKey as String: 7,
     kCTFontManufacturerNameKey as String: 8, kCTFontDesignerNameKey as String: 9, kCTFontDescriptionNameKey as String: 10,
     kCTFontVendorURLNameKey as String: 11, kCTFontDesignerURLNameKey as String: 12, kCTFontLicenseNameKey as String: 13,

@@ -72,8 +72,10 @@ public func CTParagraphStyleCreate(_ settings: UnsafePointer<CTParagraphStyleSet
         case .headIndent: if let v = float() { style._headIndent = v }
         case .tailIndent: if let v = float() { style._tailIndent = v }
         case .tabStops:
+            // CFArray is a Swift array here. Its storage must be loaded as an aligned, managed value.
+            guard Int(bitPattern: s.value).isMultiple(of: MemoryLayout<CFArray>.alignment) else { continue }
             if s.valueSize == MemoryLayout<CFArray>.size {
-                style._tabStops = s.value.loadUnaligned(as: CFArray.self).compactMap { $0 as? CTTextTab }
+                style._tabStops = s.value.load(as: CFArray.self).compactMap { $0 as? CTTextTab }
             } else if s.valueSize == MemoryLayout<NSArray>.size, let array = s.value.load(as: AnyObject.self) as? NSArray {
                 style._tabStops = array.compactMap { $0 as? CTTextTab }
             }

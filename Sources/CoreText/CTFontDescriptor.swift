@@ -68,13 +68,11 @@ func _CTDouble(_ value: Any?) -> Double? {
 /// A transform from a matrix attribute: a `CGAffineTransform`, or `CFData` holding one, as iOS keeps it.
 func _CTMatrix(_ value: Any?) -> CGAffineTransform? {
     if let t = value as? CGAffineTransform { return t }
-    if let data = value as? NSData, data.length == 6 * MemoryLayout<CGFloat>.size {
-        var values = [CGFloat](repeating: 0, count: 6)
-        values.withUnsafeMutableBytes { data.getBytes($0.baseAddress!, length: $0.count) }
-        return CGAffineTransform(a: values[0], b: values[1], c: values[2], d: values[3], tx: values[4], ty: values[5])
-    }
-    if let data = value as? Data { return _CTMatrix(data as NSData) }
-    return nil
+    // Data and NSData bridge in both directions, including for malformed attributes.
+    guard let data = value as? NSData, data.length == 6 * MemoryLayout<CGFloat>.size else { return nil }
+    var values = [CGFloat](repeating: 0, count: 6)
+    values.withUnsafeMutableBytes { data.getBytes($0.baseAddress!, length: $0.count) }
+    return CGAffineTransform(a: values[0], b: values[1], c: values[2], d: values[3], tx: values[4], ty: values[5])
 }
 
 func _CTMatrixData(_ t: CGAffineTransform) -> NSData {
