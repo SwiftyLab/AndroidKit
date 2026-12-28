@@ -333,12 +333,14 @@ extension Stepper {
     }
 
     @available(*, deprecated, renamed: "Stepper(value:step:label:onEditingChanged:)")
+    @_disfavoredOverload
     public init<V: Strideable>(value: Binding<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in },
                                @ViewBuilder label: () -> Label) {
         self.init(value: value, step: step, label: label, onEditingChanged: onEditingChanged)
     }
 
     @available(*, deprecated, renamed: "Stepper(value:in:step:label:onEditingChanged:)")
+    @_disfavoredOverload
     public init<V: Strideable>(value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in },
                                @ViewBuilder label: () -> Label) {
         self.init(value: value, in: bounds, step: step, label: label, onEditingChanged: onEditingChanged)

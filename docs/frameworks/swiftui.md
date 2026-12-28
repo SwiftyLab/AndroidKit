@@ -263,7 +263,8 @@ with a shape layer, and stacks, padding and frames only position their children.
   `.offset(to:)` writes months and years as weeks and days, as Android's Foundation can't name them in a length of
   time, and `.reference(to:)` names one field (the largest that isn't zero) and doesn't use `thresholdField`.
   `Text(timerInterval:)` shows the time when the view updates rather than counting by itself.
-- **Controls.** `MultiDatePicker` and the graphical date picker style draw a plain month grid. `TextField`'s
+- **Controls.** `Stepper` sends editing callbacks around each button activation. Holding a button does
+  not repeat the step. `MultiDatePicker` and the graphical date picker style draw a plain month grid. `TextField`'s
   `selection:` initializers don't report the selection, and formatter initializers read text back only with
   number and date formatters. A collapsed `Section` hides its rows behind its header, which toggles it. Gauges, date
   pickers, group boxes, forms and the other styled controls read their style from the environment, where the style

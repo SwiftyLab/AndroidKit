@@ -398,12 +398,14 @@ public struct Stepper<Label: View>: View {
     let label: Label
     let onIncrement: (() -> Void)?
     let onDecrement: (() -> Void)?
+    private let onEditingChanged: (Bool) -> Void
     let canIncrement: Bool
     let canDecrement: Bool
     @Environment(\.labelsHidden) private var labelsHidden
 
     public init(@ViewBuilder label: () -> Label, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?, onEditingChanged: @escaping (Bool) -> Void = { _ in }) {
         self.label = label()
+        self.onEditingChanged = onEditingChanged
         self.onIncrement = onIncrement
         self.onDecrement = onDecrement
         canIncrement = onIncrement != nil
@@ -412,6 +414,7 @@ public struct Stepper<Label: View>: View {
 
     public init<V: Strideable>(value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, @ViewBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) {
         self.label = label()
+        self.onEditingChanged = onEditingChanged
         onIncrement = { value.wrappedValue = min(bounds.upperBound, value.wrappedValue.advanced(by: step)) }
         onDecrement = { value.wrappedValue = max(bounds.lowerBound, value.wrappedValue.advanced(by: -step)) }
         canIncrement = value.wrappedValue < bounds.upperBound
@@ -420,10 +423,18 @@ public struct Stepper<Label: View>: View {
 
     public init<V: Strideable>(value: Binding<V>, step: V.Stride = 1, @ViewBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) {
         self.label = label()
+        self.onEditingChanged = onEditingChanged
         onIncrement = { value.wrappedValue = value.wrappedValue.advanced(by: step) }
         onDecrement = { value.wrappedValue = value.wrappedValue.advanced(by: -step) }
         canIncrement = true
         canDecrement = true
+    }
+
+    private func step(_ change: (() -> Void)?) {
+        guard let change else { return }
+        onEditingChanged(true)
+        change()
+        onEditingChanged(false)
     }
 
     public var body: some View {
@@ -433,10 +444,10 @@ public struct Stepper<Label: View>: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 0) {
-                Button { onDecrement?() } label: { Image(systemName: "minus").frame(width: 44, height: 32) }
+                Button { step(onDecrement) } label: { Image(systemName: "minus").frame(width: 44, height: 32) }
                     .disabled(!canDecrement)
                 Divider().frame(height: 18)
-                Button { onIncrement?() } label: { Image(systemName: "plus").frame(width: 44, height: 32) }
+                Button { step(onIncrement) } label: { Image(systemName: "plus").frame(width: 44, height: 32) }
                     .disabled(!canIncrement)
             }
             .background(Color(uiColor: .tertiarySystemFill))

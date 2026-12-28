@@ -362,6 +362,12 @@ extension Text {
     }
 }
 
+// An unconfigured DateIntervalFormatter can crash in swift-corelibs-foundation.
+func _formattedDateInterval(_ dates: ClosedRange<Date>) -> String {
+    let style = Date.IntervalFormatStyle(date: .numeric, time: .shortened)
+    return style.format(dates.lowerBound..<dates.upperBound)
+}
+
 extension LocalizedStringKey.StringInterpolation {
     /// A value formatted by a format style that makes attributed text, as its characters.
     public mutating func appendInterpolation<F: FormatStyle>(_ input: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == AttributedString {
@@ -370,7 +376,7 @@ extension LocalizedStringKey.StringInterpolation {
 
     /// The dates between two, in a range style.
     public mutating func appendInterpolation(_ dates: ClosedRange<Date>) {
-        appendInterpolation(DateIntervalFormatter().string(from: dates.lowerBound, to: dates.upperBound))
+        appendInterpolation(_formattedDateInterval(dates))
     }
 
     /// The dates of an interval, in a range style.

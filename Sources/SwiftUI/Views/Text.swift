@@ -196,7 +196,7 @@ public struct Text: Equatable, View, _PrimitiveView {
 
     /// Shows the dates between two in a range style.
     public init(_ dates: ClosedRange<Date>) {
-        storage = .verbatim(DateIntervalFormatter().string(from: dates.lowerBound, to: dates.upperBound))
+        storage = .verbatim(_formattedDateInterval(dates))
     }
 
     public typealias Body = Never

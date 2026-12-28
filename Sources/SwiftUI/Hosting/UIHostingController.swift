@@ -200,10 +200,12 @@ public struct SafeAreaRegions: OptionSet, Sendable {
         hostingView.sizingOptions = sizingOptions
         hostingView.safeAreaRegions = safeAreaRegions
         hostingView.host.didUpdate = { [weak self] in self?.updatePreferredContentSize() }
-        hostingView.environmentDidChange()
         hostingView.backgroundColor = .systemBackground
         self.hostingView = hostingView
         view = hostingView
+        // Environment-dependent modifiers such as presentationBackground can read the controller's
+        // view immediately. Install it first so those reads don't enter loadView again.
+        hostingView.environmentDidChange()
         updatePreferredContentSize()
     }
 
