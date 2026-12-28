@@ -52,12 +52,16 @@ public struct ActionSignatures {
         guard !trimmed.isEmpty else { return [] }
         return splitTopLevel(trimmed).map { param in
             let head = param.split(separator: ":", maxSplits: 1).first.map(String.init) ?? param
-            let names = head.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }).map(String.init)
-                .filter { !$0.hasPrefix("@") && $0 != "inout" && $0 != "borrowing" && $0 != "consuming" }
+            let words: [String] = head.split(whereSeparator: { (c: Character) -> Bool in c.isWhitespace }).map(String.init)
+            let names: [String] = words.filter { (word: String) -> Bool in
+                !word.hasPrefix("@") && !Self.ownershipModifiers.contains(word)
+            }
             guard let first = names.first else { return nil }
             return first == "_" ? nil : first
         }
     }
+
+    private static let ownershipModifiers: Set<String> = ["inout", "borrowing", "consuming"]
 
     private static func splitTopLevel(_ s: String) -> [String] {
         var parts: [String] = []
