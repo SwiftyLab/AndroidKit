@@ -44,6 +44,7 @@ import UIKit
     func _start(resumeData: Data? = nil) {
         DispatchQueue.main.async { [self] in
             MainActor.assumeIsolated {
+                guard !finished else { return }
                 let completion: @Sendable (URL?, URLResponse?, (any Error)?) -> Void = { [weak self] location, response, error in
                     // The temporary file goes away when this returns: move it somewhere the main thread can pick it up.
                     var kept: URL?
@@ -69,7 +70,14 @@ import UIKit
                     return
                 }
                 if let resumeData {
-                    task = URLSession.shared.downloadTask(withResumeData: resumeData, completionHandler: completion)
+                    let download = URLSession.shared.downloadTask(withResumeData: resumeData, completionHandler: completion)
+                    // With invalid resume data FoundationNetworking can return a task with no
+                    // request. Resuming it can trap when the session looks up its completion.
+                    guard download.currentRequest != nil || download.originalRequest != nil else {
+                        _done(nil, nil, URLError(.cannotDecodeContentData))
+                        return
+                    }
+                    task = download
                 } else if let originalRequest {
                     task = URLSession.shared.downloadTask(with: originalRequest, completionHandler: completion)
                 }
