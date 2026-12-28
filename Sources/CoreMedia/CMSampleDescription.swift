@@ -346,6 +346,7 @@ private func _fromSoundDescription(_ bytes: [UInt8], flavor: CFString?) -> (CMFo
         guard let boxes = wr.boxes() else { return false }
         var rest = _Writer()
         for (t, c) in boxes {
+            if t == 0 && c.isEmpty { break } // End of the wave atom, outside the codec cookie.
             if t == _fourCC("frma") { continue }
             if t == _fourCC("enda") { littleEndian = c.last == 1; continue }
             rest.box(t, c)
