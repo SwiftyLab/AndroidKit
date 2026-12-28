@@ -355,11 +355,14 @@ extension CMFormatDescription.Extensions {
         let tb = try CMTimebase(sourceClock: clock)
         #expect(tb.time == .zero && tb.rate == 0)
         try tb.setTime(CMTime(value: 10, timescale: 1))
+        // At twice the host clock's rate: between twice the sleep and twice the host time that really passed.
+        let start = clock.time.seconds
         try tb.setRate(2)
         #expect(tb.effectiveRate == 2)
         try await Task.sleep(nanoseconds: 100_000_000)
         let elapsed = tb.time.seconds - 10
-        #expect(elapsed > 0.15 && elapsed < 1.5)
+        let host = clock.time.seconds - start
+        #expect(elapsed >= 0.2 - 1e-6 && elapsed <= 2 * host + 1e-6)
 
         let child = try CMTimebase(sourceTimebase: tb)
         try child.setRate(0.5)
