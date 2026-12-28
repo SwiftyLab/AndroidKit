@@ -169,23 +169,41 @@ open class UIColor: NSObject, @unchecked Sendable {
 
     // MARK: Fixed colors
 
-    open class var black: UIColor { UIColor(white: 0, alpha: 1) }
-    open class var darkGray: UIColor { UIColor(white: 1.0 / 3.0, alpha: 1) }
-    open class var lightGray: UIColor { UIColor(white: 2.0 / 3.0, alpha: 1) }
-    open class var white: UIColor { UIColor(white: 1, alpha: 1) }
-    open class var gray: UIColor { UIColor(white: 0.5, alpha: 1) }
-    open class var red: UIColor { UIColor(red: 1, green: 0, blue: 0, alpha: 1) }
-    open class var green: UIColor { UIColor(red: 0, green: 1, blue: 0, alpha: 1) }
-    open class var blue: UIColor { UIColor(red: 0, green: 0, blue: 1, alpha: 1) }
-    open class var cyan: UIColor { UIColor(red: 0, green: 1, blue: 1, alpha: 1) }
-    open class var yellow: UIColor { UIColor(red: 1, green: 1, blue: 0, alpha: 1) }
-    open class var magenta: UIColor { UIColor(red: 1, green: 0, blue: 1, alpha: 1) }
-    open class var orange: UIColor { UIColor(red: 1, green: 0.5, blue: 0, alpha: 1) }
-    open class var purple: UIColor { UIColor(red: 0.5, green: 0, blue: 0.5, alpha: 1) }
-    open class var brown: UIColor { UIColor(red: 0.6, green: 0.4, blue: 0.2, alpha: 1) }
-    open class var clear: UIColor { UIColor(white: 0, alpha: 0) }
-    open class var lightText: UIColor { UIColor(white: 1, alpha: 0.6) }
-    open class var darkText: UIColor { UIColor(white: 0, alpha: 1) }
+    // Each named color is one instance, as on iOS: dynamic colors compare by identity.
+    open class var black: UIColor { _namedBlack }
+    private static let _namedBlack = UIColor(white: 0, alpha: 1)
+    open class var darkGray: UIColor { _namedDarkGray }
+    private static let _namedDarkGray = UIColor(white: 1.0 / 3.0, alpha: 1)
+    open class var lightGray: UIColor { _namedLightGray }
+    private static let _namedLightGray = UIColor(white: 2.0 / 3.0, alpha: 1)
+    open class var white: UIColor { _namedWhite }
+    private static let _namedWhite = UIColor(white: 1, alpha: 1)
+    open class var gray: UIColor { _namedGray }
+    private static let _namedGray = UIColor(white: 0.5, alpha: 1)
+    open class var red: UIColor { _namedRed }
+    private static let _namedRed = UIColor(red: 1, green: 0, blue: 0, alpha: 1)
+    open class var green: UIColor { _namedGreen }
+    private static let _namedGreen = UIColor(red: 0, green: 1, blue: 0, alpha: 1)
+    open class var blue: UIColor { _namedBlue }
+    private static let _namedBlue = UIColor(red: 0, green: 0, blue: 1, alpha: 1)
+    open class var cyan: UIColor { _namedCyan }
+    private static let _namedCyan = UIColor(red: 0, green: 1, blue: 1, alpha: 1)
+    open class var yellow: UIColor { _namedYellow }
+    private static let _namedYellow = UIColor(red: 1, green: 1, blue: 0, alpha: 1)
+    open class var magenta: UIColor { _namedMagenta }
+    private static let _namedMagenta = UIColor(red: 1, green: 0, blue: 1, alpha: 1)
+    open class var orange: UIColor { _namedOrange }
+    private static let _namedOrange = UIColor(red: 1, green: 0.5, blue: 0, alpha: 1)
+    open class var purple: UIColor { _namedPurple }
+    private static let _namedPurple = UIColor(red: 0.5, green: 0, blue: 0.5, alpha: 1)
+    open class var brown: UIColor { _namedBrown }
+    private static let _namedBrown = UIColor(red: 0.6, green: 0.4, blue: 0.2, alpha: 1)
+    open class var clear: UIColor { _namedClear }
+    private static let _namedClear = UIColor(white: 0, alpha: 0)
+    open class var lightText: UIColor { _namedLightText }
+    private static let _namedLightText = UIColor(white: 1, alpha: 0.6)
+    open class var darkText: UIColor { _namedDarkText }
+    private static let _namedDarkText = UIColor(white: 0, alpha: 1)
 
     // MARK: System colors (light, dark)
 
@@ -200,53 +218,89 @@ open class UIColor: NSObject, @unchecked Sendable {
         return UIColor(dynamicProvider: { $0.userInterfaceStyle != .dark ? l : $0.userInterfaceLevel == .elevated ? e : d })
     }
 
-    open class var systemBlue: UIColor { _system((0, 122, 255, 1), (10, 132, 255, 1)) }
-    open class var systemRed: UIColor { _system((255, 59, 48, 1), (255, 69, 58, 1)) }
-    open class var systemGreen: UIColor { _system((52, 199, 89, 1), (48, 209, 88, 1)) }
-    open class var systemOrange: UIColor { _system((255, 149, 0, 1), (255, 159, 10, 1)) }
-    open class var systemYellow: UIColor { _system((255, 204, 0, 1), (255, 214, 10, 1)) }
-    open class var systemPink: UIColor { _system((255, 45, 85, 1), (255, 55, 95, 1)) }
-    open class var systemPurple: UIColor { _system((175, 82, 222, 1), (191, 90, 242, 1)) }
-    open class var systemTeal: UIColor { _system((48, 176, 199, 1), (64, 200, 224, 1)) }
-    open class var systemIndigo: UIColor { _system((88, 86, 214, 1), (94, 92, 230, 1)) }
-    open class var systemBrown: UIColor { _system((162, 132, 94, 1), (172, 142, 104, 1)) }
-    open class var systemMint: UIColor { _system((0, 199, 190, 1), (99, 230, 226, 1)) }
-    open class var systemCyan: UIColor { _system((50, 173, 230, 1), (100, 210, 255, 1)) }
-    open class var systemGray: UIColor { _system((142, 142, 147, 1), (142, 142, 147, 1)) }
-    open class var systemGray2: UIColor { _system((174, 174, 178, 1), (99, 99, 102, 1)) }
-    open class var systemGray3: UIColor { _system((199, 199, 204, 1), (72, 72, 74, 1)) }
-    open class var systemGray4: UIColor { _system((209, 209, 214, 1), (58, 58, 60, 1)) }
-    open class var systemGray5: UIColor { _system((229, 229, 234, 1), (44, 44, 46, 1)) }
-    open class var systemGray6: UIColor { _system((242, 242, 247, 1), (28, 28, 30, 1)) }
+    open class var systemBlue: UIColor { _namedSystemBlue }
+    private static let _namedSystemBlue = _system((0, 122, 255, 1), (10, 132, 255, 1))
+    open class var systemRed: UIColor { _namedSystemRed }
+    private static let _namedSystemRed = _system((255, 59, 48, 1), (255, 69, 58, 1))
+    open class var systemGreen: UIColor { _namedSystemGreen }
+    private static let _namedSystemGreen = _system((52, 199, 89, 1), (48, 209, 88, 1))
+    open class var systemOrange: UIColor { _namedSystemOrange }
+    private static let _namedSystemOrange = _system((255, 149, 0, 1), (255, 159, 10, 1))
+    open class var systemYellow: UIColor { _namedSystemYellow }
+    private static let _namedSystemYellow = _system((255, 204, 0, 1), (255, 214, 10, 1))
+    open class var systemPink: UIColor { _namedSystemPink }
+    private static let _namedSystemPink = _system((255, 45, 85, 1), (255, 55, 95, 1))
+    open class var systemPurple: UIColor { _namedSystemPurple }
+    private static let _namedSystemPurple = _system((175, 82, 222, 1), (191, 90, 242, 1))
+    open class var systemTeal: UIColor { _namedSystemTeal }
+    private static let _namedSystemTeal = _system((48, 176, 199, 1), (64, 200, 224, 1))
+    open class var systemIndigo: UIColor { _namedSystemIndigo }
+    private static let _namedSystemIndigo = _system((88, 86, 214, 1), (94, 92, 230, 1))
+    open class var systemBrown: UIColor { _namedSystemBrown }
+    private static let _namedSystemBrown = _system((162, 132, 94, 1), (172, 142, 104, 1))
+    open class var systemMint: UIColor { _namedSystemMint }
+    private static let _namedSystemMint = _system((0, 199, 190, 1), (99, 230, 226, 1))
+    open class var systemCyan: UIColor { _namedSystemCyan }
+    private static let _namedSystemCyan = _system((50, 173, 230, 1), (100, 210, 255, 1))
+    open class var systemGray: UIColor { _namedSystemGray }
+    private static let _namedSystemGray = _system((142, 142, 147, 1), (142, 142, 147, 1))
+    open class var systemGray2: UIColor { _namedSystemGray2 }
+    private static let _namedSystemGray2 = _system((174, 174, 178, 1), (99, 99, 102, 1))
+    open class var systemGray3: UIColor { _namedSystemGray3 }
+    private static let _namedSystemGray3 = _system((199, 199, 204, 1), (72, 72, 74, 1))
+    open class var systemGray4: UIColor { _namedSystemGray4 }
+    private static let _namedSystemGray4 = _system((209, 209, 214, 1), (58, 58, 60, 1))
+    open class var systemGray5: UIColor { _namedSystemGray5 }
+    private static let _namedSystemGray5 = _system((229, 229, 234, 1), (44, 44, 46, 1))
+    open class var systemGray6: UIColor { _namedSystemGray6 }
+    private static let _namedSystemGray6 = _system((242, 242, 247, 1), (28, 28, 30, 1))
 
     // Semantic colors, from the theme (Theme/UITheme.swift).
 
     open class var tintColor: UIColor { _tintColor }
     /// One object, so that controls can tell the theme's tint from an app's.
     private static let _tintColor = _themed(\.primary)
-    open class var link: UIColor { _themed(\.link) }
+    open class var link: UIColor { _namedLink }
+    private static let _namedLink = _themed(\.link)
 
-    open class var label: UIColor { _themed(\.label) }
-    open class var secondaryLabel: UIColor { _themed(\.secondaryLabel) }
-    open class var tertiaryLabel: UIColor { _themed(\.tertiaryLabel) }
-    open class var quaternaryLabel: UIColor { _themed(\.quaternaryLabel) }
-    open class var placeholderText: UIColor { _themed(\.placeholderText) }
+    open class var label: UIColor { _namedLabel }
+    private static let _namedLabel = _themed(\.label)
+    open class var secondaryLabel: UIColor { _namedSecondaryLabel }
+    private static let _namedSecondaryLabel = _themed(\.secondaryLabel)
+    open class var tertiaryLabel: UIColor { _namedTertiaryLabel }
+    private static let _namedTertiaryLabel = _themed(\.tertiaryLabel)
+    open class var quaternaryLabel: UIColor { _namedQuaternaryLabel }
+    private static let _namedQuaternaryLabel = _themed(\.quaternaryLabel)
+    open class var placeholderText: UIColor { _namedPlaceholderText }
+    private static let _namedPlaceholderText = _themed(\.placeholderText)
 
-    open class var systemBackground: UIColor { _themed(\.systemBackground) }
-    open class var secondarySystemBackground: UIColor { _themed(\.secondarySystemBackground) }
-    open class var tertiarySystemBackground: UIColor { _themed(\.tertiarySystemBackground) }
-    open class var systemGroupedBackground: UIColor { _themed(\.systemGroupedBackground) }
-    open class var secondarySystemGroupedBackground: UIColor { _themed(\.secondarySystemGroupedBackground) }
-    open class var tertiarySystemGroupedBackground: UIColor { _themed(\.tertiarySystemGroupedBackground) }
+    open class var systemBackground: UIColor { _namedSystemBackground }
+    private static let _namedSystemBackground = _themed(\.systemBackground)
+    open class var secondarySystemBackground: UIColor { _namedSecondarySystemBackground }
+    private static let _namedSecondarySystemBackground = _themed(\.secondarySystemBackground)
+    open class var tertiarySystemBackground: UIColor { _namedTertiarySystemBackground }
+    private static let _namedTertiarySystemBackground = _themed(\.tertiarySystemBackground)
+    open class var systemGroupedBackground: UIColor { _namedSystemGroupedBackground }
+    private static let _namedSystemGroupedBackground = _themed(\.systemGroupedBackground)
+    open class var secondarySystemGroupedBackground: UIColor { _namedSecondarySystemGroupedBackground }
+    private static let _namedSecondarySystemGroupedBackground = _themed(\.secondarySystemGroupedBackground)
+    open class var tertiarySystemGroupedBackground: UIColor { _namedTertiarySystemGroupedBackground }
+    private static let _namedTertiarySystemGroupedBackground = _themed(\.tertiarySystemGroupedBackground)
     open class var groupTableViewBackground: UIColor { systemGroupedBackground }
 
-    open class var systemFill: UIColor { _themed(\.systemFill) }
-    open class var secondarySystemFill: UIColor { _themed(\.secondarySystemFill) }
-    open class var tertiarySystemFill: UIColor { _themed(\.tertiarySystemFill) }
-    open class var quaternarySystemFill: UIColor { _themed(\.quaternarySystemFill) }
+    open class var systemFill: UIColor { _namedSystemFill }
+    private static let _namedSystemFill = _themed(\.systemFill)
+    open class var secondarySystemFill: UIColor { _namedSecondarySystemFill }
+    private static let _namedSecondarySystemFill = _themed(\.secondarySystemFill)
+    open class var tertiarySystemFill: UIColor { _namedTertiarySystemFill }
+    private static let _namedTertiarySystemFill = _themed(\.tertiarySystemFill)
+    open class var quaternarySystemFill: UIColor { _namedQuaternarySystemFill }
+    private static let _namedQuaternarySystemFill = _themed(\.quaternarySystemFill)
 
-    open class var separator: UIColor { _themed(\.separator) }
-    open class var opaqueSeparator: UIColor { _themed(\.opaqueSeparator) }
+    open class var separator: UIColor { _namedSeparator }
+    private static let _namedSeparator = _themed(\.separator)
+    open class var opaqueSeparator: UIColor { _namedOpaqueSeparator }
+    private static let _namedOpaqueSeparator = _themed(\.opaqueSeparator)
 
     // MARK: HDR, prominence, archives, assets (UIColor+Extras.swift)
 
