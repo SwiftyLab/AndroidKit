@@ -195,7 +195,7 @@ endpoint calls, and `nw_txt_record_*` (dictionaries and wire bytes, over `NWTXTR
 </details>
 
 <details>
-<summary>Limits (20 items)</summary>
+<summary>Limits (21 items)</summary>
 
 - **Unavailable on Android** (a compile error naming the reason): QUIC (`NWProtocolQUIC`, `NWParameters(quic:)`,
   `quic(alpn:)`, `quicDatagram(alpn:)` and the newer `QUIC`, `QUICStream` and `QUICDatagram`), as Android gives apps
@@ -246,6 +246,9 @@ endpoint calls, and `nw_txt_record_*` (dictionaries and wire bytes, over `NWTXTR
   throws `NWError.posix(.ENODATA)` once the peer has ended, where `messages` ends. A `Connectable` that isn't an
   endpoint AndroidKit knows makes a connection that fails with `NWError.posix(.EAFNOSUPPORT)`. Handlers
   (`onStateUpdate` and the others) run one at a time, in order, on a task of their own.
+- **Receives pending when a connection is cancelled** complete with `NWError.posix(.ECANCELED)`, where iOS
+  completes them with no data, no error and `isComplete` set. A receive made after the cancellation fails with
+  `ECANCELED` on both.
 - **C API:** the radio type in data transfer reports is `nw_interface_radio_type_unknown`, and C strings a `get`
   function returns live as long as the object.
 - **TLS has the platform's defaults:** no ALPN, client certificates, pinning or custom verification (they go
