@@ -50,6 +50,11 @@ if [[ $mode == combined ]]; then
   fi
   python3 Scripts/device-api.py report "$bundle/public-api.json.gz" "$results" < "$lcov"
   cat "$results/public-api.txt"
-  # Codecov matches source files against the checkout, outside the build container.
-  sed 's|^SF:/src/|SF:|' "$lcov" > "$results/coverage.lcov"
+  # Codecov matches source files against the checkout, outside the build container. A line count llvm-cov
+  # derived by subtracting counters can come out negative, from counters that threads bumped at once, and is
+  # printed wrapped to near 2^64. Codecov reads counts as signed 64-bit and drops the whole report for one,
+  # so such a line counts as not run.
+  sed 's|^SF:/src/|SF:|' "$lcov" \
+    | awk -F'[:,]' '/^DA:/ && length($3) >= 19 && $3 > 9223372036854775807 {print "DA:" $2 ",0"; next} {print}' \
+    > "$results/coverage.lcov"
 fi
