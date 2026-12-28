@@ -149,9 +149,17 @@ open class NSManagedObjectContext: NSObject, NSLocking, @unchecked Sendable {
 
     // MARK: Queues
 
+    // A main queue callback can run on a worker thread on Linux and Android. A synchronous
+    // dispatch back to that queue would deadlock even when Thread.isMainThread is false.
+    nonisolated(unsafe) private static let _mainQueueKey: DispatchSpecificKey<Bool> = {
+        let key = DispatchSpecificKey<Bool>()
+        DispatchQueue.main.setSpecific(key: key, value: true)
+        return key
+    }()
+
     private var _isOnQueue: Bool {
         if _queue != nil { return DispatchQueue.getSpecific(key: _queueKey) == ObjectIdentifier(self) }
-        return Thread.isMainThread
+        return Thread.isMainThread || DispatchQueue.getSpecific(key: Self._mainQueueKey) == true
     }
 
     /// Runs `block` on the context's queue, later.

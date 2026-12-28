@@ -136,7 +136,12 @@ open class NSFetchedResultsController<ResultType: NSFetchRequestResult>: NSObjec
             if sections.last?.name == name {
                 sections[sections.count - 1].items.append(object)
             } else {
-                let title = _erasedSelf.map { delegate?.controller($0, sectionIndexTitleForSectionName: name) } ?? sectionIndexTitle(forSectionName: name)
+                let title: String?
+                if let delegate, let controller = _erasedSelf {
+                    title = delegate.controller(controller, sectionIndexTitleForSectionName: name)
+                } else {
+                    title = sectionIndexTitle(forSectionName: name)
+                }
                 sections.append(Section(name: name, indexTitle: title, items: [object]))
             }
         }
