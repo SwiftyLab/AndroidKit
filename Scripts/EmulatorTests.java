@@ -21,6 +21,7 @@ class EmulatorTests {
     // The device's settings before this run changed them, restored on every exit, Ctrl-C included.
     final Map<String, String> originalProperties = new LinkedHashMap<>();
     String originalSize, originalDensity;
+    final List<String> originalCutouts = new ArrayList<>();
     volatile boolean audioGranted, restored;
     String pid;
     String suiteLog = "suite.log";
@@ -68,6 +69,15 @@ class EmulatorTests {
 
     String text(String... args) throws Exception {
         return new String(command(args), java.nio.charset.StandardCharsets.UTF_8).trim();
+    }
+
+    // A camera cutout (as on a Pixel 6 profile) makes the status bar taller and moves every screen down.
+    // Snapshots are recorded without one, so turn off the emulated cutout for the run.
+    void hideCutouts() throws Exception {
+        var enabled = Pattern.compile("^\\[x\\] (\\S*display\\.cutout\\.emulation\\S*)", Pattern.MULTILINE)
+            .matcher(text("shell", "cmd", "overlay", "list", "android"));
+        while (enabled.find()) originalCutouts.add(enabled.group(1));
+        for (String cutout : originalCutouts) command("shell", "cmd", "overlay", "disable", cutout);
     }
 
     String override(String setting) throws Exception {
@@ -123,6 +133,7 @@ class EmulatorTests {
         stageLoopbackIdentity();
         originalSize = override("size");
         originalDensity = override("density");
+        hideCutouts();
         try {
             command("shell", "wm", "size", WIDTH + "x" + HEIGHT);
             command("shell", "wm", "density", "320");
@@ -212,6 +223,7 @@ class EmulatorTests {
             steps.add(new String[] {"shell", "setprop", key, value.isEmpty() ? "''" : value}));
         if (originalSize != null) steps.add(new String[] {"shell", "wm", "size", originalSize});
         if (originalDensity != null) steps.add(new String[] {"shell", "wm", "density", originalDensity});
+        for (String cutout : originalCutouts) steps.add(new String[] {"shell", "cmd", "overlay", "enable", cutout});
         for (String[] step : steps) {
             try {
                 command(step);

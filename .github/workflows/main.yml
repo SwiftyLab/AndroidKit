@@ -189,7 +189,9 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME" build/emulator-tests
-          echo no | avdmanager create avd -n tests -k "$IMAGE" -d pixel_6
+          # A plain 1080 x 2400 screen at 420 dpi, as the snapshots were recorded on: no device profile, no cutout.
+          echo no | avdmanager create avd -n tests -k "$IMAGE"
+          printf '%s\n' hw.lcd.width=1080 hw.lcd.height=2400 hw.lcd.density=420 >> "$ANDROID_AVD_HOME/tests.avd/config.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx tests
           "$ANDROID_HOME/emulator/emulator" -avd tests -port 5554 -no-window -no-audio -no-boot-anim \
             -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 -cores 4 \
