@@ -77,6 +77,8 @@ when to run it. The common ones:
 | `Tools/IBCodegen` | `swift test --package-path Tools/IBCodegen` (also checks `make ib-fixtures` is up to date) |
 | `Tools/UIKitStubGen` | `swift test --package-path Tools/UIKitStubGen` (macOS) |
 | Docs, README, CONTRIBUTING | `python3 Scripts/check-docs.py` |
+| Any test | `make lint-tests` |
+| `.github/workflows`, `Scripts/*.sh` | actionlint and ShellCheck (CI's checks job runs both) |
 
 The tool packages build and test on the Mac directly. Everything else goes through `make`, which runs the container.
 `make dock CMD="…"` runs any command there.
@@ -111,6 +113,36 @@ The tool packages build and test on the Mac directly. Everything else goes throu
   `make` and `-s <serial>` to `adb`.
 - **Behind a TLS-inspecting proxy**, Docker can't fetch packages until it trusts the proxy's root certificates. See
   [Toolchain setup](docs/getting-started.md#toolchain-setup-macos). Never turn off TLS verification.
+
+## Writing tests
+
+Tests are how a change proves it matches iOS. A coverage number is a by-product, not the goal: a test that only
+reaches a line proves nothing an app can see. `make lint-tests` (and CI's checks job) flags the mechanical
+signs of the rules below in what a change adds or modifies.
+
+- **Test behavior an iOS app can observe**, through public API, with the values iOS gives. Name the file and the
+  test after that behavior (`TableReloadKeepsSelection`), never after coverage (no Coverage, LLVM, Residual,
+  ServicePath, Reachability or SecondPass in names).
+- **Don't weaken an existing expectation to get a change through.** Don't remove one, loosen it (`==` to `<=`,
+  a wider tolerance or bound), or wrap it in `#if os(...)`. If the behavior really differs on a platform, fix the
+  code or document the difference in the limits, and keep a check that still means something there. When a
+  change like that is right, say why in the file: `// lint-allow: <rule>: <reason>`.
+- **No assertions on `description` or `debugDescription` text** unless the format is iOS API. Check the
+  properties.
+- **Keep internals out of assertions.** A test whose expectations are mostly on `_`-prefixed members tests the
+  implementation; `@testable` is for setup, not for what's asserted. Don't widen `private` to reach code from a
+  test: add a seam (an injected clock, scheduler or parser) when one is needed.
+- **No linker `--wrap` or symbol interposition** in any package: it breaks silently when a name changes. Fault
+  injection goes through a seam or a fake service.
+- **Don't test what iOS doesn't expose**: internal initializers, defaults no app can reach, strings the
+  implementation made up. Don't enumerate every overload or default without a behavior to check.
+- **No fixed sleeps.** Wait for a condition with a deadline, or step a fake clock. A test that passes alone and
+  fails in the full run is a bug in the test.
+- **Fixes and test infrastructure go in separate commits.** A source change made while adding tests is its own
+  `fix(<scope>)` commit with a test that fails without it.
+- **Screenshot baselines come from the architecture CI renders on** (x86_64): compare locally recorded ones with a
+  CI run's captures before merging them.
+- **New CI jobs run on a branch first**, including a pull request from a fork, before they're required.
 
 ## Common tasks
 

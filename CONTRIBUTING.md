@@ -28,6 +28,7 @@ The package builds for Linux and Android only, in a Docker container. Follow
 | [Package API tests and coverage on Android](docs/examples.md#emulator-tests) | `make api-tests` on an API 36 emulator |
 | [Emulator checks and UI snapshots](docs/examples.md#emulator-tests) | `make e2e` on an API 36 emulator |
 | [Combined device coverage](docs/examples.md#emulator-tests) | `make e2e-coverage` after both emulator runs |
+| Test changes that weaken tests or chase coverage, if you change tests (see [Writing tests](AGENTS.md#writing-tests)) | `make lint-tests` |
 | Bundle packer tests | `make test-tools` |
 | JNI lookups match the Java, if you change `Android/java` or a JNI call (needs a JDK and the Android SDK) | `make check-jni` |
 | The other frameworks on an emulator or device, if you change one that goes through Java | `make run EXAMPLE=FrameworksDemo`, then `adb logcat -s FrameworksDemo` |
@@ -54,6 +55,10 @@ cover. If a change affects what's drawn, input or anything that goes through Jav
   `extension SwiftUISharedStateTests`. All test targets run in one process: a suite in another target that drives
   UIKit (makes windows, views or view controllers, or changes the platform) takes `_SharedStateLock` around each
   test with a `.sharedState` trait, as those two parents and MapKitTests do.
+- Tests check what an iOS app can observe, through public API, with the values iOS gives. Don't loosen,
+  remove or platform-gate an existing expectation to make a change pass, don't assert on `description` strings,
+  and don't interpose symbols with linker `--wrap`. `make lint-tests` flags these; see
+  [Writing tests](AGENTS.md#writing-tests).
 - Don't copy Apple's code, documentation or artwork, including SF Symbols.
 - When behavior differs from iOS, say so in the docs: for UIKit in [Limits](docs/uikit/limits.md), for the other
   frameworks in the limits on their module's page under [Other frameworks](docs/frameworks/README.md).

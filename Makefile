@@ -326,7 +326,10 @@ screenshot: ## Save DEVICE's screen to build/screenshot.png
 	$(ADB) exec-out screencap -p > build/screenshot.png
 	@echo "Wrote build/screenshot.png"
 
-.PHONY: api-tests api-tests-build api-tests-run api-tests-index e2e e2e-run e2e-coverage
+.PHONY: lint-tests api-tests api-tests-build api-tests-run api-tests-index e2e e2e-run e2e-coverage
+lint-tests: ## Flag test changes that weaken the tests or chase coverage (BASE=<ref>, default: the merge base with origin/main)
+	python3 Scripts/lint-tests.py $(if $(BASE),--base $(BASE))
+
 e2e-coverage: ## Merge package and activity profiles after running api-tests and e2e on the same build
 	ANDROID_NDK="$(ANDROID_NDK)" bash Scripts/report-device-coverage.sh "$(API_DIR)" build/device-coverage build/emulator-tests/activity.profraw build/emulator-tests/recovery.profraw
 

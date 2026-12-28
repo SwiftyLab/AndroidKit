@@ -74,8 +74,39 @@ jobs:
       - name: Build the frameworks example for Android
         run: make example-android EXAMPLE=FrameworksDemo
 
+  # Fast checks of the scripts, the workflow and the tests' changes, before the long emulator jobs.
+  checks:
+    name: Scripts, workflow and test changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          # lint-tests.py compares the tests with the base of the change.
+          fetch-depth: 0
+      - name: Lint the workflows
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: Lint the shell scripts
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.10.0 -S warning Scripts/*.sh Docker/*.sh
+      - name: Test the scripts
+        run: |
+          python3 Scripts/test-device-api.py
+          python3 Scripts/test-device-coverage.py
+          python3 Scripts/test-lint-tests.py
+      - name: Check the docs
+        run: python3 Scripts/check-docs.py
+      - name: Check the tests' changes
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new branch's first push has no previous commit: compare with its parent then.
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE=HEAD~1; fi
+          python3 Scripts/lint-tests.py --base "$BASE"
+
   emulator-build:
     name: Build emulator ${{ matrix.suite }}
+    needs: checks
     strategy:
       fail-fast: false
       matrix:
