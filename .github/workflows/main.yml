@@ -123,6 +123,12 @@ jobs:
       ANDROID_ARCH: x86_64
     steps:
       - uses: actions/checkout@v6
+      - name: Put the Android SDK's tools on PATH
+        run: |
+          # The runner image has the SDK (ANDROID_HOME) but no longer puts its command-line tools on PATH.
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          if [ -z "$sdkmanager" ]; then echo "No sdkmanager under $ANDROID_HOME/cmdline-tools" >&2; exit 1; fi
+          { dirname "$sdkmanager"; echo "$ANDROID_HOME/platform-tools"; echo "$ANDROID_HOME/emulator"; } >> "$GITHUB_PATH"
       - name: Install Android build tools
         run: |
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
@@ -162,6 +168,12 @@ jobs:
         with:
           name: emulator-${{ matrix.suite }}
           path: ${{ matrix.destination }}
+      - name: Put the Android SDK's tools on PATH
+        run: |
+          # The runner image has the SDK (ANDROID_HOME) but no longer puts its command-line tools on PATH.
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          if [ -z "$sdkmanager" ]; then echo "No sdkmanager under $ANDROID_HOME/cmdline-tools" >&2; exit 1; fi
+          { dirname "$sdkmanager"; echo "$ANDROID_HOME/platform-tools"; echo "$ANDROID_HOME/emulator"; } >> "$GITHUB_PATH"
       - name: Install LLVM coverage tools
         if: matrix.suite == 'api'
         run: |
@@ -231,6 +243,12 @@ jobs:
         with:
           name: profiles-ui
           path: build/emulator-tests
+      - name: Put the Android SDK's tools on PATH
+        run: |
+          # The runner image has the SDK (ANDROID_HOME) but no longer puts its command-line tools on PATH.
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          if [ -z "$sdkmanager" ]; then echo "No sdkmanager under $ANDROID_HOME/cmdline-tools" >&2; exit 1; fi
+          { dirname "$sdkmanager"; echo "$ANDROID_HOME/platform-tools"; echo "$ANDROID_HOME/emulator"; } >> "$GITHUB_PATH"
       - name: Merge device profiles
         run: |
           sdkmanager "ndk;30.0.16248370"
