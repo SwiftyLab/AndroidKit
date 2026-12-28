@@ -48,7 +48,10 @@ public struct PKIdentityError: CustomNSError, Hashable, @unchecked Sendable {
     public static var regionNotSupported: Code { .regionNotSupported }
 
     public static func == (lhs: PKIdentityError, rhs: PKIdentityError) -> Bool { lhs._nsError.isEqual(rhs._nsError) }
-    public func hash(into hasher: inout Hasher) { hasher.combine(_nsError) }
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(_nsError.domain)
+        hasher.combine(_nsError.code)
+    }
 }
 
 extension PKIdentityError.Code {
