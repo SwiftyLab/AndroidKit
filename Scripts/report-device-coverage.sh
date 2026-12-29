@@ -53,8 +53,10 @@ if [[ $mode == combined ]]; then
   # Codecov matches source files against the checkout, outside the build container. A line count llvm-cov
   # derived by subtracting counters can come out negative, from counters that threads bumped at once, and is
   # printed wrapped to near 2^64. Codecov reads counts as signed 64-bit and drops the whole report for one,
-  # so such a line counts as not run.
+  # so such a line counts as not run. Codecov gets line records only: the function records, Swift's mangled
+  # names, are 14 of the report's 16 MB, and Codecov's processing never finished with them. Functions stay in
+  # coverage.txt and the HTML report.
   sed 's|^SF:/src/|SF:|' "$lcov" \
-    | awk -F'[:,]' '/^DA:/ && length($3) >= 19 && $3 > 9223372036854775807 {print "DA:" $2 ",0"; next} {print}' \
+    | awk -F'[:,]' '/^FN/ {next} /^DA:/ && length($3) >= 19 && $3 > 9223372036854775807 {print "DA:" $2 ",0"; next} {print}' \
     > "$results/coverage.lcov"
 fi
