@@ -86,6 +86,8 @@ import DeveloperToolsSupport
         var contentLength: CGFloat = 0
         var leadingInset: CGFloat = 0
         var trailingInset: CGFloat = 0
+        /// The section's own leading content inset along the orthogonal axis (before any centering room).
+        var contentLeading: CGFloat = 0
         /// Where each group starts and ends along the orthogonal axis, in the scroll view's content.
         var groupSpans: [(start: CGFloat, end: CGFloat)] = []
         /// The area of the section's own content (after headers and footers).
@@ -287,6 +289,7 @@ import DeveloperToolsSupport
             // Groups run across the scrolling axis, in the section's own scroll view.
             laid.orthogonal = true
             laid.leadingInset = leadingInset
+            laid.contentLeading = leadingInset
             laid.trailingInset = trailingInset
             let orthogonalAxis = _Axis(vertical: !axis.vertical)
             // Fractions across the scrolling axis are of the section's width (less its insets), as on iOS.
@@ -639,25 +642,38 @@ import DeveloperToolsSupport
         }
         for section in _sections where section.end >= lo && section.start <= hi {
             var visible: [UICollectionViewLayoutAttributes] = []
-            for a in section.items {
+            // Laid-out attributes whose shown frame meets the rect.
+            var laidOut: [UICollectionViewLayoutAttributes] = []
+            for a in section.items + section.itemSupplementaries {
                 let shown = _shown(a, in: section)
-                if shown.frame.intersects(rect) { visible.append(shown) }
-            }
-            for a in section.itemSupplementaries {
-                let shown = _shown(a, in: section)
-                if shown.frame.intersects(rect) { visible.append(shown) }
+                if shown.frame.intersects(rect) { visible.append(shown); laidOut.append(a) }
             }
             if let handler = section.section.visibleItemsInvalidationHandler, let environment = _environment {
-                let wrapped = visible.map { _CollectionLayoutVisibleItem(attributes: $0.copy() as! UICollectionViewLayoutAttributes, name: $0.representedElementKind ?? "") }
                 let offset: CGPoint
+                let wrapped: [_CollectionLayoutVisibleItem]
                 if section.orthogonal {
-                    let o = _orthogonalOffsets[section.index] ?? -section.leadingInset
+                    // As on iOS: frames in the section's own coordinates (its leading inset included), and the
+                    // offset they are moved back by to show.
+                    let lead = section.contentLeading
+                    let o = (_orthogonalOffsets[section.index] ?? -section.leadingInset) + lead
                     offset = vertical ? CGPoint(x: o, y: 0) : CGPoint(x: 0, y: o)
+                    wrapped = laidOut.map {
+                        let copy = $0.copy() as! UICollectionViewLayoutAttributes
+                        copy.frame = vertical ? copy.frame.offsetBy(dx: lead, dy: 0) : copy.frame.offsetBy(dx: 0, dy: lead)
+                        return _CollectionLayoutVisibleItem(attributes: copy, name: $0.representedElementKind ?? "")
+                    }
+                    handler(wrapped, offset, environment)
+                    visible = wrapped.map {
+                        let a = $0.attributes
+                        a.frame = vertical ? a.frame.offsetBy(dx: -o, dy: 0) : a.frame.offsetBy(dx: 0, dy: -o)
+                        return a
+                    }
                 } else {
                     offset = collectionView?.contentOffset ?? .zero
+                    wrapped = visible.map { _CollectionLayoutVisibleItem(attributes: $0.copy() as! UICollectionViewLayoutAttributes, name: $0.representedElementKind ?? "") }
+                    handler(wrapped, offset, environment)
+                    visible = wrapped.map(\.attributes)
                 }
-                handler(wrapped, offset, environment)
-                visible = wrapped.map(\.attributes)
             }
             result += visible
             for (a, item) in section.boundary {
