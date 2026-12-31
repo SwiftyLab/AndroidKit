@@ -44,6 +44,8 @@ import DeveloperToolsSupport
     private(set) var _extraTopInset: CGFloat = 0
     /// Refreshing began during the current drag: the inset is added when the drag ends.
     private var _armedDuringDrag = false
+    /// A pull starts at most one refresh: set when this drag started one, cleared when the finger lifts.
+    private var _firedThisDrag = false
 
     private func _setup() {
         isOpaque = false
@@ -167,8 +169,9 @@ import DeveloperToolsSupport
             let threshold = _style.threshold
             _spinner.progress = min(1, pull / threshold)
             // Pulled far enough while dragging: refreshing starts.
-            if sv.isDragging, pull >= threshold, isEnabled {
+            if sv.isDragging, !_firedThisDrag, pull >= threshold, isEnabled {
                 _isRefreshing = true
+                _firedThisDrag = true
                 _armedDuringDrag = true
                 _spinner.isSpinning = true
                 sendActions(for: .valueChanged)
@@ -179,6 +182,7 @@ import DeveloperToolsSupport
 
     /// The finger lifted: a refresh begun by this pull now keeps its room above the content.
     func _scrollViewWillEndDragging() {
+        _firedThisDrag = false
         guard _armedDuringDrag else { return }
         _armedDuringDrag = false
         if _isRefreshing { _setExtraInset(_style.height) }

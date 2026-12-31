@@ -841,6 +841,30 @@ extension SharedStateTests {
         #expect(abs(scroll.contentOffset.y + scroll.adjustedContentInset.top) < 1)
     }
 
+    @Test func onePullStartsOneRefreshEvenWhenItEndsAtOnce() {
+        useTestFonts()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 900))
+        window.isHidden = false
+        let scroll = UIScrollView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        scroll.contentSize = CGSize(width: 400, height: 2000)
+        window.addSubview(scroll)
+        let refresh = UIRefreshControl()
+        var fired = 0
+        // A refresh with nothing to load ends while the finger is still down, past the threshold.
+        refresh.addAction(UIAction { _ in fired += 1; refresh.endRefreshing() }, for: .valueChanged)
+        scroll.refreshControl = refresh
+        window.layoutIfNeeded()
+        let driver = ScrollTouchDriver(window: window)
+        _ = driver.drag(from: CGPoint(x: 200, y: 100), to: CGPoint(x: 200, y: 700), steps: 30, duration: 0.6)
+        driver.run(scroll, for: 1)
+        #expect(fired == 1)
+        #expect(!refresh.isRefreshing)
+        // The next pull starts the next refresh.
+        _ = driver.drag(from: CGPoint(x: 200, y: 100), to: CGPoint(x: 200, y: 700), steps: 30, duration: 0.6)
+        driver.run(scroll, for: 1)
+        #expect(fired == 2)
+    }
+
     @Test func contentUnavailableConfigurations() {
         var empty = UIContentUnavailableConfiguration.empty()
         empty.text = "No Items"
