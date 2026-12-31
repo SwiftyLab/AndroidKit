@@ -162,6 +162,7 @@ class EmulatorTests {
             testUIKitControls();
             testSwiftUIControls();
             testControllerStacks();
+            testWorkshopJourneys();
             verifyCoverage();
             snapshot("browse");
             // Exercise a window resize with an active Vulkan surface and the browsing state still visible.
@@ -324,7 +325,62 @@ class EmulatorTests {
         tap(90, 579, "studio-restored");
         tap(25, 48, "directory-return");
         compare("studios", "directory-return", stableFrame());
-        tap(326, 48, "browse");
+        tap(326, 48, "feed");
+    }
+
+    /// A feed of pages with a paging carousel, a filters sheet, a studio page with sticky tabs, and a booking sheet.
+    void testWorkshopJourneys() throws Exception {
+        snapshot("feed");
+        swipe(300, 240, 60, 240, 300, "feed-carousel");
+        snapshot("feed-carousel");
+        tap(203, 354, "feed-ceramics");
+        snapshot("feed-ceramics");
+        tap(186, 102, "feed-week");
+        snapshot("feed-week");
+        swipe(40, 450, 320, 450, 300, "feed-swiped-back");
+        compare("feed-ceramics", "feed-swiped-back", stableFrame());
+        swipe(320, 450, 40, 450, 300, "feed-swiped");
+        swipe(180, 200, 180, 480, 600, "feed-refreshed");
+        snapshot("feed-refreshed");
+        tap(73, 102, "feed-nearby");
+
+        tap(290, 56, "filters");
+        snapshot("filters");
+        tap(180, 298, "filters-sort");
+        tap(100, 486, "filters-craft");
+        snapshot("filters-craft");
+        swipe(180, 500, 180, 300, 400, null);
+        tap(100, 502, "filters-expanded");
+        snapshot("filters-expanded");
+        tap(290, 208, "filters-cleared");
+        tap(180, 100, "filters-cancelled");
+        compare("feed-ceramics", "filters-cancelled", stableFrame());
+        tap(290, 56, "filters");
+        tap(180, 298, "filters-sort");
+        tap(100, 486, "filters-craft");
+        tap(180, 558, "feed-filtered");
+
+        tap(180, 240, "profile");
+        snapshot("profile");
+        // Slow enough that the page comes to rest where the finger lifts, then settles on the nearest section.
+        swipe(180, 450, 180, 150, 1500, "profile-scrolled");
+        snapshot("profile-scrolled");
+        tap(289, 98, "profile-reviews");
+        tap(70, 98, "profile-times");
+        tap(330, 180, "profile-slot");
+        snapshot("profile-slot");
+
+        tap(180, 554, "booking-sheet");
+        snapshot("booking-sheet");
+        tap(198, 338, "booking-guests");
+        tap(262, 479, "booking-time");
+        swipe(180, 250, 180, 620, 400, "booking-dismissed");
+        compare("profile-slot", "booking-dismissed", stableFrame());
+        tap(180, 554, "booking-sheet");
+        compare("booking-sheet", "booking-reopened", stableFrame());
+        // Confirming books, then the journey hands the window to the next screen.
+        tap(180, 570, null);
+        awaitScreens("booked", "browse");
     }
 
     static Set<String> hierarchy(Map<String, String> parents, String root) {
@@ -370,6 +426,14 @@ class EmulatorTests {
         for (var type : controllers) {
             if (!passed.contains(type)) missing.add("Controllers." + type);
         }
+        missing.addAll(List.of("Feed.Pages", "Feed.DiffableSections", "Feed.GroupPaging", "Feed.ChipFilters",
+                               "Feed.PillSelectsPage", "Feed.EmptyState", "Feed.SwipeFollowsPills", "Feed.PageKeepsState",
+                               "Filters.StartsEmpty", "Filters.SortCounts", "Filters.CraftCounts", "Filters.ExpandBySnapshot",
+                               "Filters.ClearAll", "Filters.DimmingDismiss", "Filters.Applied", "UIPresentationController",
+                               "Profile.ChildStack", "Profile.BarHidden", "Profile.StickyTabs", "Profile.TabFollowsScroll",
+                               "Profile.AnchorTabs", "Profile.SlotCentered", "UISheetPresentationController",
+                               "Booking.OpensOnChosenTime", "Booking.GuestChips", "Booking.PickerRow", "Booking.DragDismiss",
+                               "Booking.Confirmed"));
         missing.addAll(List.of("UISearchResultsUpdating", "UITabBar", "UIBarButtonItem", "UINavigationBar",
                                "UIKit.AndroidBack", "UIKit.HiddenBottomBar"));
         missing.addAll(List.of("Android input connection edits", "Android accessibility button activation",
@@ -614,6 +678,29 @@ class EmulatorTests {
             Thread.sleep(150);
         } while (System.nanoTime() < end);
         throw new AssertionError("Timed out waiting for " + expected);
+    }
+
+    void swipe(int x1, int y1, int x2, int y2, int milliseconds, String expected) throws Exception {
+        command("shell", "input", "swipe", Integer.toString(x1 * 2), Integer.toString(y1 * 2), Integer.toString(x2 * 2),
+                Integer.toString(y2 * 2), Integer.toString(milliseconds));
+        if (expected != null) awaitScreen(expected);
+    }
+
+    void awaitScreens(String... expected) throws Exception {
+        int previous = screens.size();
+        var wanted = List.of(expected);
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        do {
+            readEvents();
+            var seen = screens.subList(previous, screens.size());
+            if (!wanted.subList(0, Math.min(seen.size(), wanted.size())).equals(seen.subList(0, Math.min(seen.size(), wanted.size())))
+                    || seen.size() > wanted.size()) {
+                throw new AssertionError("Expected " + wanted + ", saw " + seen);
+            }
+            if (seen.size() == wanted.size()) return;
+            Thread.sleep(150);
+        } while (System.nanoTime() < end);
+        throw new AssertionError("Timed out waiting for " + wanted);
     }
 
     void tap(int x, int y, String expected) throws Exception {

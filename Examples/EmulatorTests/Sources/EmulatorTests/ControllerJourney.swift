@@ -158,7 +158,10 @@ final class StudioTabs: UITabBarController, UITabBarControllerDelegate, UINaviga
         do {
             try check("UIBarButtonItem", directory.navigationItem.rightBarButtonItem?.title == "Next"
                       && tabBar.frame.minY < view.bounds.maxY && directory.tableView.indexPathForSelectedRow == nil)
-            view.window?.rootViewController = DiscoveryViewController()
+            guard let window = view.window else { return }
+            let feed = FeedViewController()
+            feed.finished = { [weak window] in window?.rootViewController = DiscoveryViewController() }
+            window.rootViewController = feed
         } catch { report("FAIL \(error)") }
     }
 }

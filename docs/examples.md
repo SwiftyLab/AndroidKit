@@ -282,6 +282,13 @@ documents, sharing, drag and drop and media. Some checks drive mounted views dir
 that would otherwise depend on the installed keyboard. The runner searches a table, opens a detail,
 switches tabs, pushes a pass that hides the tab bar, then returns with Android Back and the navigation
 bar back button. It checks the independent stacks, selected row, badge and restored screens.
+A workshop feed then mirrors a busy discovery screen: pages switched from a pill strip or by swiping, each a
+compositional layout fed by a diffable data source, with a paging carousel that scales its cards from
+`visibleItemsInvalidationHandler`, filter chips, pinned headers and an empty page pulled to refresh. A
+filters sheet in a custom presentation controller dims the feed, keeps a live count on its apply button,
+expands a section by changing the snapshot and dismisses on a tap outside. A studio page stacks child
+view controllers in a scroll view, fades in a bar, pins anchor tabs under it and centers a chosen time. A
+booking sheet with a custom detent and grabber picks guests and a time, and is dragged away and reopened.
 The workshop booking checks filtering, the disabled
 submit button, returning to filtered results, choosing a time, confirming and starting over. A failed check,
 missing event, process exit or snapshot mismatch fails the run. When adding a product, add its dependency
