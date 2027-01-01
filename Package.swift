@@ -403,10 +403,11 @@ let package = Package(
         // Security because iOS's Network brings it (OSStatus in `NWError.tls`).
         .target(name: "Network", dependencies: ["UIKitPlatform", "Security"]),
         .target(name: "CoreTelephony", dependencies: ["UIKitPlatform", "UIKitFoundationShims"]),
-        // Security for the Android Keystore's key attestation, which App Attest is made on.
+        // Security for the Android Keystore's key attestation, which App Attest is made on, and UIKitPlatform for the Play
+        // Integrity bridge.
         .target(
             name: "DeviceCheck",
-            dependencies: ["UIKitFoundationShims", "Security", .product(name: "Crypto", package: "swift-crypto")]
+            dependencies: ["UIKitFoundationShims", "UIKitPlatform", "Security", .product(name: "Crypto", package: "swift-crypto")]
         ),
         .target(name: "AppTrackingTransparency", dependencies: ["UIKitFoundationShims", "UIKitPlatform"]),
         .target(name: "AdSupport", dependencies: ["UIKitFoundationShims", "UIKitPlatform"]),

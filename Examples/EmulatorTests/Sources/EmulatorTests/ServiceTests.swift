@@ -106,7 +106,7 @@ private func testDeviceServices() async throws {
     try check("Typed accessibility change", changes == 1)
     AccessibilityNotification.PageScrolled("Page 2 of 3").post()
 
-    // The stock APK has no Play Integrity provider: DCDevice's failure path.
+    // The stock APK doesn't have the Play Integrity library: DCDevice's failure path.
     var unsupported = false
     do { _ = try await DCDevice.current.generateToken() }
     catch let failure as DCError { unsupported = failure.code == .featureUnsupported }

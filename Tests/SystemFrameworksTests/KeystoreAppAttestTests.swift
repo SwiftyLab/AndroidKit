@@ -214,6 +214,6 @@ extension Decoded: Hashable {}
 extension DeviceCheckTests {
     @Test func appAttestUsesTheKeystoreByDefault() {
         #expect(DCAppAttestService.provider is KeystoreAppAttestProvider)
-        #expect(DCDevice.provider is UnsupportedDeviceCheckProvider)
+        #expect(DCDevice.provider is PlayIntegrityDeviceCheckProvider)
     }
 }

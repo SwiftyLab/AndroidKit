@@ -1,9 +1,9 @@
 import Foundation
 
-/// What answers DCDevice on Android: a device attestation service, such as Play Integrity. AndroidKit has none
-/// built in (Play Integrity needs Google Play services' library), so the default, `UnsupportedDeviceCheckProvider`,
-/// reports the feature unsupported. App Attest is answered by `KeystoreAppAttestProvider`, on the Android
-/// Keystore's key attestation. Set `DCDevice.provider` or `DCAppAttestService.provider` to use another service.
+/// What answers DCDevice on Android: a device attestation service. The default, `PlayIntegrityDeviceCheckProvider`,
+/// uses Google's Play Integrity API when the app's Gradle dependencies have its library, and is unsupported
+/// otherwise. App Attest is answered by `KeystoreAppAttestProvider`, on the Android Keystore's key attestation.
+/// Set `DCDevice.provider` or `DCAppAttestService.provider` to use another service.
 /// Your server must verify the tokens, attestations and assertions it makes, which differ from Apple's.
 public protocol DeviceCheckProvider: AnyObject, Sendable {
     var isSupported: Bool { get }
@@ -19,8 +19,7 @@ public protocol AppAttestProvider: AnyObject, Sendable {
     func generateAssertion(_ keyId: String, clientDataHash: Data) async throws -> Data
 }
 
-/// DCDevice's default: no device check service. `isSupported` is false and every call throws
-/// `DCError.featureUnsupported`.
+/// No device check service: `isSupported` is false and every call throws `DCError.featureUnsupported`.
 public final class UnsupportedDeviceCheckProvider: DeviceCheckProvider, AppAttestProvider {
     public init() {}
     public var isSupported: Bool { false }
@@ -52,12 +51,12 @@ func complete<T: Sendable>(_ completion: @escaping @Sendable (T?, (any Error)?) 
 open class DCDevice: NSObject, @unchecked Sendable {
     public static let current = DCDevice()
 
-    /// The device check service. AndroidKit only: Android has no built-in one.
+    /// The device check service. AndroidKit only: `PlayIntegrityDeviceCheckProvider` by default.
     public static var provider: any DeviceCheckProvider {
         get { storage.wrapped }
         set { storage.wrapped = newValue }
     }
-    private static let storage = Locked<any DeviceCheckProvider>(UnsupportedDeviceCheckProvider())
+    private static let storage = Locked<any DeviceCheckProvider>(PlayIntegrityDeviceCheckProvider())
 
     open var isSupported: Bool { Self.provider.isSupported }
 

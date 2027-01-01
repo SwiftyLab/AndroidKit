@@ -122,18 +122,24 @@ Android and needs no Play library:
 A server checks these as a WebAuthn `android-key` attestation and assertion: the chain up to Google's hardware
 attestation root, the challenge in the leaf, the key in the leaf matching the COSE key, and the signature.
 
-DCDevice's default, `UnsupportedDeviceCheckProvider`, has `isSupported` false, and every call throws
-`DCError.featureUnsupported`. Android's device tokens come from Play Integrity, in a Play library: the app adds
-`com.google.android.play:integrity:<version>` to `DEPENDENCIES` with `PACKAGING=gradle` (see
-[Packaging with Gradle](../uikit/packaging.md#packaging-with-gradle)) and sets a provider that calls it.
+DCDevice's default, `PlayIntegrityDeviceCheckProvider`, gets device tokens from Google's Play Integrity API when the
+app depends on `com.google.android.play:integrity` (see [Play libraries](../uikit/packaging.md#play-libraries)):
+`generateToken()` returns a classic integrity token, a JWE, for a fresh nonce, as UTF-8 bytes. The app's server
+decrypts it, or has Google's `decodeIntegrityToken` do so, and checks its verdicts, as it sends a DeviceCheck token
+to Apple. An app that isn't distributed through Google Play names its Google Cloud project with the number under
+`PlayIntegrityCloudProjectNumber` in its Info.plist. Play's network and server errors are
+`DCError.serverUnavailable`, and a device without the Play Store or Play services `featureUnsupported`. Without the
+library, `isSupported` is false and every call throws `DCError.featureUnsupported`, as `UnsupportedDeviceCheckProvider`
+does.
 
 </details>
 
 <details>
 <summary>Limits (5 items)</summary>
 
-- **No device tokens.** `DCDevice` is unsupported unless the app sets a provider, for example one on Play
-  Integrity.
+- **Play Integrity tokens.** `DCDevice`'s tokens are Play Integrity tokens, which a server reads with Google's API,
+  not Apple's; there are no per-device bits to query or update, so Apple's two-bit state has no counterpart. Without
+  the Play Integrity library, `DCDevice` is unsupported.
 - **Different attestations.** App Attest's attestations and assertions are WebAuthn `android-key` objects that chain
   to Google's attestation root, not Apple's. A server checks them as such, with the package name in place of the
   team and bundle ID.
