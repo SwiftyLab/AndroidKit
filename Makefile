@@ -326,7 +326,8 @@ screenshot: ## Save DEVICE's screen to build/screenshot.png
 	$(ADB) exec-out screencap -p > build/screenshot.png
 	@echo "Wrote build/screenshot.png"
 
-.PHONY: lint-tests api-tests api-tests-build api-tests-run api-tests-index e2e e2e-run e2e-coverage
+.PHONY: lint-tests api-tests api-tests-build api-tests-run api-tests-index e2e e2e-run e2e-coverage e2e-environments \
+	ios-parity api-breakage bench fuzz smoke-run
 lint-tests: ## Flag test changes that weaken the tests or chase coverage (BASE=<ref>, default: the merge base with origin/main)
 	python3 Scripts/lint-tests.py $(if $(BASE),--base $(BASE))
 
@@ -363,8 +364,31 @@ e2e: ## Build and run the on-device checks and snapshots on DEVICE (RECORD=1 upd
 	$(MAKE) apk EXAMPLE=EmulatorTests CONFIG=debug
 	$(MAKE) e2e-run
 
-e2e-run: ## Install and test an already built EmulatorTests APK
-	java -Djava.awt.headless=true $(if $(VALIDATION),-Dandroidkit.validation=true) Scripts/EmulatorTests.java "$(ANDROID_HOME)/platform-tools/adb" "$(DEVICE)" $(if $(filter 1,$(RECORD)),--record)
+e2e-run: ## Install and test an already built EmulatorTests APK (NO_SNAPSHOTS=1 saves the screens without comparing them)
+	java -Djava.awt.headless=true $(if $(VALIDATION),-Dandroidkit.validation=true) Scripts/EmulatorTests.java "$(ANDROID_HOME)/platform-tools/adb" "$(DEVICE)" $(if $(filter 1,$(RECORD)),--record) $(if $(filter 1,$(NO_SNAPSHOTS)),--no-snapshots)
+
+e2e-environments: ## Check an already built EmulatorTests APK under a right-to-left language, dark mode and the largest text (API 33+)
+	java -Djava.awt.headless=true Scripts/EmulatorTests.java "$(ANDROID_HOME)/platform-tools/adb" "$(DEVICE)" --environments
+
+# --- Other checks ----------------------------------------------------------------------------------
+
+ios-parity: ## Compare Tests/UIKitTests/Parity's values with what the iOS simulator gives (RECORD=1 rewrites them; SIMULATOR=<udid>; on the Mac)
+	bash Scripts/record-ios-parity.sh $(if $(filter 1,$(RECORD)),,--check) $(SIMULATOR)
+
+API_BASE ?= origin/main
+api-breakage: container ## List the public API changes since API_BASE (default origin/main) that would break an app
+	$(DOCKER) bash -c 'git config --global --add safe.directory /src && swift package diagnose-api-breaking-changes "$(API_BASE)" --build-system native --scratch-path .build/api-breakage'
+
+bench: container ## Run the Linux benchmarks and compare them with Tests/Benchmarks/baselines.json (RECORD=1 rewrites it)
+	docker run $(DOCKER_ARGS) -e ANDROIDKIT_BENCHMARKS=1 $(if $(filter 1,$(RECORD)),-e ANDROIDKIT_BENCHMARKS_RECORD=1) $(BUILDER_IMAGE) \
+		swift test -c release -Xswiftc -enable-testing --build-system native --scratch-path .build/linux-release --filter Benchmarks
+
+FUZZ_SECONDS ?= 60
+fuzz: container ## Run each libFuzzer target in Fuzz/ for FUZZ_SECONDS (default 60), keeping crashes in build/fuzz
+	$(DOCKER) bash Scripts/run-fuzzers.sh "$(FUZZ_SECONDS)"
+
+smoke-run: ## Install a release build of FrameworksDemo (build/FrameworksDemo.apk) on DEVICE, launch it and check it keeps running
+	ANDROID_HOME="$(ANDROID_HOME)" bash Scripts/smoke-launch.sh "$(DEVICE)" build/FrameworksDemo.apk com.soumyamahunt.frameworksdemo
 
 # --- Cleanup ---------------------------------------------------------------------------------------
 

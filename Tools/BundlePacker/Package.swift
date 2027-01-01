@@ -7,6 +7,11 @@ import PackageDescription
 let package = Package(
     name: "BundlePacker",
     platforms: [.macOS(.v14)],
+    products: [
+        .executable(name: "BundlePacker", targets: ["BundlePacker"]),
+        // For Fuzz/, which fuzzes its string-table readers.
+        .library(name: "BundlePackerCore", targets: ["BundlePackerCore"]),
+    ],
     targets: [
         .target(name: "BundlePackerCore", swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(name: "BundlePacker", dependencies: ["BundlePackerCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
