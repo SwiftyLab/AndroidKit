@@ -27,7 +27,7 @@ final class MediaUIVideoPlayerDemoViewController: MediaUIDemoBase, PHPickerViewC
         urlField.borderStyle = .roundedRect
         urlField.autocapitalizationType = .none
         urlField.keyboardType = .URL
-        urlField.text = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
+        urlField.text = "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4"
         stack.addArrangedSubview(urlField)
         button("Play the URL") { [weak self] in
             guard let self, let url = URL(string: self.urlField.text ?? "") else { return }
@@ -78,6 +78,8 @@ final class MediaUIVideoPlayerDemoViewController: MediaUIDemoBase, PHPickerViewC
         playerController.player?.pause()
     }
 
+    private var statusObservation: NSKeyValueObservation?
+
     private func load(_ url: URL) {
         if let timeObserver, let old = playerController.player { old.removeTimeObserver(timeObserver) }
         let player = AVPlayer(url: url)
@@ -85,6 +87,9 @@ final class MediaUIVideoPlayerDemoViewController: MediaUIDemoBase, PHPickerViewC
         if let speed = playerController.selectedSpeed { playerController.selectSpeed(speed) }
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateState() }
+        }
+        statusObservation = player.currentItem?.observe(\.status) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.updateState() }
         }
         pictureInPicture = nil
         player.play()
@@ -97,6 +102,10 @@ final class MediaUIVideoPlayerDemoViewController: MediaUIDemoBase, PHPickerViewC
         let total = player.currentItem?.duration.seconds ?? .nan
         let time = total.isFinite ? String(format: "%.1f / %.1f s", now, total) : String(format: "%.1f s", now)
         let speed = playerController.selectedSpeed?.localizedName ?? "?"
+        if let item = player.currentItem, item.status == .failed {
+            stateLabel.text = "Failed: \(item.error?.localizedDescription ?? "unknown error")"
+            return
+        }
         stateLabel.text = "\(player.rate > 0 ? "Playing" : "Paused") \(time), speed \(speed), ready: \(playerController.isReadyForDisplay ? "yes" : "no")"
     }
 
@@ -134,6 +143,10 @@ final class MediaUIVideoPlayerDemoViewController: MediaUIDemoBase, PHPickerViewC
 
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         Task { @MainActor in self.pipLabel.text = "Picture in Picture started." }
+    }
+
+    nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        Task { @MainActor in self.pipLabel.text = "Picture in Picture stopped." }
     }
 
     nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,

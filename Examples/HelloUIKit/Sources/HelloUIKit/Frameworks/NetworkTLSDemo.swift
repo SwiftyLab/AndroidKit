@@ -17,6 +17,7 @@ final class NetworkTLSDemoViewController: NetworkDemoScreen {
         hostField.text = template.text
         hostField.autocapitalizationType = .none
         hostField.autocorrectionType = .no
+        hostField.keyboardType = .URL
         resultLabel.numberOfLines = 0
         resultLabel.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         stack.addArrangedSubview(heading("HTTPS by hand"))

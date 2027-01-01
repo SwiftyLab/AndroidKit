@@ -11,13 +11,13 @@ private final class PictureInPicturePlayerView: UIView {
 /// it, starting on its own when the app is left while the video plays, and the delegate's calls as they come.
 final class MediaUIPictureInPictureDemoViewController: MediaUIDemoBase, AVPictureInPictureControllerDelegate {
     private let playerView = PictureInPicturePlayerView()
-    private let player = AVPlayer(url: URL(string: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4")!)
+    private let player = AVPlayer(url: URL(string: "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4")!)
     private var controller: AVPictureInPictureController?
     private var stateLabel = UILabel()
     private var logLabel = UILabel()
     private var log: [String] = []
     private let automatic = UISwitch()
-    private var timer: Timer?
+    private var timer: MainTicker?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -57,8 +57,8 @@ final class MediaUIPictureInPictureDemoViewController: MediaUIDemoBase, AVPictur
         controller = AVPictureInPictureController(playerLayer: playerView.playerLayer)
         controller?.delegate = self
         player.play()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateState() }
+        timer = MainTicker(every: 0.5) { [weak self] in
+            self?.updateState()
         }
         updateState()
     }

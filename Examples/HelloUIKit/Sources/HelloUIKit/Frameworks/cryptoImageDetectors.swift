@@ -88,11 +88,17 @@ final class CryptoImageDetectorViewController: CryptoImageStackViewController, U
         faceResult.text = faces.isEmpty ? "No faces found" : faces.enumerated().map { index, face in
             "Face \(index + 1): \(Int(face.bounds.width))×\(Int(face.bounds.height)) at \(Self.text(face.bounds.origin))"
         }.joined(separator: "\n")
-        // Draw the photo with a box around each face and dots on the eyes and mouth; Core Image's y goes up.
+        // Draw the photo with a box around each face and dots on the eyes and mouth; Core Image's y goes up. A
+        // camera photo is drawn at no more than 1600 pixels a side: at its own size and the screen's scale it would
+        // take hundreds of megabytes, on iOS as here.
         let extent = image.extent
         guard let cg = context.createCGImage(image, from: extent) else { return }
-        let renderer = UIGraphicsImageRenderer(size: extent.size)
+        let shrink = min(1, 1600 / max(extent.width, extent.height))
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: extent.width * shrink, height: extent.height * shrink), format: format)
         photoView.image = renderer.image { drawing in
+            drawing.cgContext.scaleBy(x: shrink, y: shrink)
             UIImage(cgImage: cg).draw(in: CGRect(origin: .zero, size: extent.size))
             let flip = { (point: CGPoint) in CGPoint(x: point.x - extent.minX, y: extent.maxY - point.y) }
             let line = max(2, extent.width / 200)
