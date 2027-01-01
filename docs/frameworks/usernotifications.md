@@ -66,10 +66,14 @@ and the `UIKitNotificationReceiver` receiver (in the APK and manifest, as for
 <details>
 <summary>Remote push</summary>
 
-**Remote push.** AndroidKit bundles no push service. A `RemotePushProvider` connects one (Firebase Cloud Messaging,
-through its Android SDK): set `RemotePush.provider`, and `UIApplication.registerForRemoteNotifications()` asks it for
-a token, which the app delegate's `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)` gets (or
-`didFailToRegisterForRemoteNotificationsWithError`). The provider hands each message to
+**Remote push.** Android's push service is Firebase Cloud Messaging. `RemotePush.provider` (a `RemotePushProvider`)
+is `FirebaseRemotePushProvider` by default, which calls FCM when the app depends on
+`com.google.firebase:firebase-messaging` and has its Firebase project's values (google-services.json's, as Android
+resources; see [Play libraries](../uikit/packaging.md#play-libraries)). `UIApplication.registerForRemoteNotifications()`
+asks the provider for a token, which the app delegate's `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)`
+gets (or `didFailToRegisterForRemoteNotificationsWithError`): FCM's registration token, as UTF-8 bytes, which the
+app's server sends to through FCM rather than APNs. When FCM replaces the token, the delegate gets the new one the same
+way. Set `RemotePush.provider` to use another push service. The provider hands each message to
 `RemotePush.receive(_:completion:)` as a `RemotePushMessage` (its data and notification part), which:
 
 1. turns it into the user info an APNs push would have, with `RemotePush.userInfo(from:)`: a data value `aps` that
@@ -102,9 +106,10 @@ notification shows in. `UNNotificationAction` has both initializers, with and wi
 <details>
 <summary>Limits (9 items)</summary>
 
-- **No push service built in.** Without a `RemotePushProvider`, registering fails and nothing arrives. Messages reach
-  the app only while it runs: a provider's Android side must post data messages that come while the app isn't
-  running itself (FCM shows notification messages on its own while the app is in the background).
+- **FCM, not APNs.** Without the Firebase Messaging library (or another provider), registering fails and nothing
+  arrives. Tokens are FCM's, and servers send through FCM. Messages reach the app only while it runs: FCM shows
+  notification messages on its own while the app is in the background, but a data message that comes while the app
+  isn't running waits, unshown, and reaches the app only if it's opened before Android ends the process.
 - **Not kept across reboots.** Alarms and proximity alerts are cleared when the device restarts (there's no
   `BOOT_COMPLETED` receiver), and a pending request whose time passed while the device was off doesn't fire.
 - **Location triggers** after a relaunch have a new `CLCircularRegion` with the same circle as their `region`, but

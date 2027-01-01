@@ -119,6 +119,7 @@ the bridges were built against; copy the lines the app wants:
 | `com.google.android.play:age-signals` | DeclaredAgeRange, on Play Age Signals |
 | `com.google.android.gms:play-services-wallet` | PassKit's payment sheet, on Google Pay |
 | `androidx.credentials:credentials` (with `credentials-play-services-auth`) | PassKit's identity documents, on Credential Manager |
+| `com.google.firebase:firebase-messaging` | UserNotifications' remote push, on Firebase Cloud Messaging |
 
 [Scripts/package-gradle.sh](../../Scripts/package-gradle.sh) compiles a bridge (`Android/java-play/<folder>`) when the
 `DEPENDENCIES` file names its library, with any version, and merges the folder's `manifest.xml` into the app's

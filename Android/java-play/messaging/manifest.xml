@@ -1,0 +1,6 @@
+        <!-- AndroidKit's Messaging bridge: FCM's messages and new tokens. -->
+        <service android:name="com.soumyamahunt.androidkit.play.PushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>

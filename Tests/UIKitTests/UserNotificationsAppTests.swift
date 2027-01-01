@@ -46,13 +46,14 @@ extension SharedStateTests {
 
     func withApp(_ body: (UIApplication, AppLog) async throws -> Void) async rethrows {
         let savedApp = UIApplication._shared
+        let savedProvider = RemotePush.provider
         let app = UIApplication()
         let log = AppLog()
         app.delegate = log
         UIApplication._shared = app
         defer {
             UIApplication._shared = savedApp
-            RemotePush.provider = nil
+            RemotePush.provider = savedProvider
         }
         try await body(app, log)
     }
@@ -64,6 +65,7 @@ extension SharedStateTests {
     @Test func registeringGoesThroughThePushProvider() async {
         await withApp { app, log in
             app.unregisterForRemoteNotifications()
+            RemotePush.provider = nil
             app.registerForRemoteNotifications()
             await waitUntil { log.failure != nil }
             #expect(log.failure != nil && !app.isRegisteredForRemoteNotifications)

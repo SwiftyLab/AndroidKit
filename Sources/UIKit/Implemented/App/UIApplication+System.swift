@@ -170,10 +170,10 @@ extension UIApplication {
 
     // MARK: Remote notifications
 
-    /// Registers with the push service set in `RemotePush.provider` (UserNotifications), whose token goes to the
-    /// delegate's `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)`. Without one, the delegate's
-    /// `application(_:didFailToRegisterForRemoteNotificationsWithError:)` hears why: Android delivers push through
-    /// a push service's SDK (Firebase Cloud Messaging), which AndroidKit doesn't include.
+    /// Registers with the push service set in `RemotePush.provider` (UserNotifications; Firebase Cloud Messaging by
+    /// default), whose token goes to the delegate's `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)`.
+    /// When it can't register (no provider, or no FCM library or Firebase project in the app), the delegate's
+    /// `application(_:didFailToRegisterForRemoteNotificationsWithError:)` hears why.
     public func registerForRemoteNotifications() {
         _UserNotificationsBridge.install()
         guard let provider = RemotePush.provider else {

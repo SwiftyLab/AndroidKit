@@ -1,8 +1,9 @@
 import Foundation
 
-// Remote notifications. Android delivers push through a push service's SDK (Firebase Cloud Messaging), which
-// AndroidKit doesn't bundle: a `RemotePushProvider` connects one. It registers for a token, and hands each message
-// it gets to `RemotePush.receive(_:)`, which turns it into an APNs-style user info dictionary, tells the app delegate
+// Remote notifications. Android delivers push through a push service's SDK: a `RemotePushProvider` connects one.
+// The default, `FirebaseRemotePushProvider`, uses Firebase Cloud Messaging when the app depends on its library. A
+// provider registers for a token, and hands each message it gets to `RemotePush.receive(_:)`, which turns it into an
+// APNs-style user info dictionary, tells the app delegate
 // (`application(_:didReceiveRemoteNotification:fetchCompletionHandler:)`), runs the service extension for
 // `mutable-content`, and shows the alert through the notification center.
 
@@ -55,7 +56,7 @@ public struct RemotePushMessage: Sendable {
     }
 }
 
-/// A push service: FCM, say, through its Android SDK. AndroidKit has none built in.
+/// A push service: FCM, say, through its Android SDK.
 public protocol RemotePushProvider: AnyObject {
     /// Gets the device's push token (FCM's registration token as UTF-8 bytes, say) or fails. Called on the main thread;
     /// call the completion on any thread.
@@ -65,8 +66,9 @@ public protocol RemotePushProvider: AnyObject {
 
 /// Where remote notifications come in.
 public enum RemotePush {
-    /// The push service `UIApplication.registerForRemoteNotifications()` uses. Without one, registering fails.
-    nonisolated(unsafe) public static var provider: (any RemotePushProvider)?
+    /// The push service `UIApplication.registerForRemoteNotifications()` uses: `FirebaseRemotePushProvider` by
+    /// default. Without one, registering fails.
+    nonisolated(unsafe) public static var provider: (any RemotePushProvider)? = FirebaseRemotePushProvider()
 
     /// Makes the extension that changes `mutable-content` notifications before they show.
     nonisolated(unsafe) public static var serviceExtension: (() -> UNNotificationServiceExtension)?
