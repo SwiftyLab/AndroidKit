@@ -20,6 +20,7 @@ final class FakeAudioRoutes: AudioRouteService {
     private(set) var communicationCalls: [Bool] = []
     var onDevicesChanged: ((Bool) -> Void)?
 
+
     var currentRoute: AudioRoute { AudioRoute(inputs: inputs, outputs: outputs) }
     var availableInputs: [AudioDevice] { inputs }
 
@@ -118,6 +119,18 @@ extension SharedStateTests {
             #expect(session.availableInputs?.map(\.portType) == [.builtInMic])
             #expect(AVAudioSession.Port.bluetoothA2DP.rawValue == "BluetoothA2DPOutput")
             #expect(AVAudioSession.Port.builtInReceiver.rawValue == "Receiver")
+        }
+    }
+
+    @Test func thePhonesMicrophonesAreOneInput() async throws {
+        try await withRoutes { routes, session in
+            // Android lists each of a phone's microphones as a device of its own; iOS has one built-in microphone
+            // port, whatever the number of microphones.
+            let second = AudioDevice(id: 4, kind: .builtInMic, name: "Microphone", isOutput: false)
+            let headset = AudioDevice(id: 10, kind: .bluetoothHFP, name: "Headset", isOutput: false)
+            routes.inputs = [FakeAudioRoutes.mic, headset, second]
+            #expect(session.availableInputs?.map(\.portType) == [.builtInMic, .bluetoothHFP])
+            #expect(session.availableInputs?.first?.uid == "3")
         }
     }
 

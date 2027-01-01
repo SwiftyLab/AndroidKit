@@ -199,11 +199,18 @@ open class AVAudioSession: NSObject, @unchecked Sendable {
         }
     }
 
-    /// The connected inputs.
+    /// The connected inputs. Android lists each of a phone's microphones; as on iOS, they're one built-in
+    /// microphone port, the first Android lists.
     open var availableInputs: [AVAudioSessionPortDescription]? {
         Self._onMain {
             guard let service = AudioRouteOverride.current else { return AVAudioSessionRouteDescription.builtIn.inputs }
-            return service.availableInputs.map(AVAudioSessionPortDescription.init)
+            var sawBuiltInMic = false
+            let inputs = service.availableInputs.filter { device in
+                guard device.kind == .builtInMic else { return true }
+                defer { sawBuiltInMic = true }
+                return !sawBuiltInMic
+            }
+            return inputs.map(AVAudioSessionPortDescription.init)
         }
     }
 
