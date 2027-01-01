@@ -3,3 +3,6 @@
 # there, with any version. The "# bridge" lines say which folder of Android/java-play each library turns on. The
 # versions below are the ones the bridges were built against.
 #
+# StoreKit: AppStore.requestReview and SKStoreReviewController, on Play's In-App Review.
+# bridge review com.google.android.play:review
+com.google.android.play:review:2.0.2

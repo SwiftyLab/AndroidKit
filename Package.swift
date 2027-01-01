@@ -477,7 +477,11 @@ let package = Package(
         .testTarget(name: "MessagesTests", dependencies: ["Messages", "UIKitPlatform"], swiftSettings: swift5),
         .testTarget(name: "UserNotificationsUITests", dependencies: ["UserNotificationsUI", "UIKitPlatform"], swiftSettings: swift5),
         // Values and the stores; the controllers' tests are in UIKitTests (they need UIKit's one app).
-        .testTarget(name: "SystemAppsTests", dependencies: ["PassKit", "Contacts", "EventKit", "StoreKit", "zlib", "CryptoKit"], swiftSettings: swift5),
+        .testTarget(
+            name: "SystemAppsTests",
+            dependencies: ["PassKit", "Contacts", "EventKit", "StoreKit", "zlib", "CryptoKit", "UIKitPlatform"],
+            swiftSettings: swift5
+        ),
         .testTarget(name: "CoreImageTests", dependencies: ["CoreImage", "CoreGraphics", "Rasterizer", "UIKitPlatform"], swiftSettings: swift5),
         .testTarget(name: "CoreMediaTests", dependencies: ["CoreMedia"]),
         .testTarget(name: "CoreDataTests", dependencies: ["CoreData"], swiftSettings: swift5),

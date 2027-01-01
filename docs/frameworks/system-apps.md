@@ -251,9 +251,11 @@ provider has its own. `AppStore.deviceVerificationID` is a UUID kept in `UserDef
 Reviews: `AppStore.requestReview(in:)` and `SKStoreReviewController.requestReview(in:)` (and the deprecated
 `requestReview()`) go through `ReviewProviders.current`, a `ReviewProvider`
 ([Review.swift](../../Sources/StoreKit/Review.swift)). iOS decides whether to show its prompt; on Android the Play In-App
-Review API decides, and a provider that calls it can be set. Two come with StoreKit:
+Review API decides. Three come with StoreKit:
 
-- `NoReviewProvider`, the default, shows nothing and logs the request, as iOS does when it decides not to prompt.
+- `PlayReviewProvider`, the default, runs Play's In-App Review flow when the app depends on
+  `com.google.android.play:review`, and otherwise does what `NoReviewProvider` does.
+- `NoReviewProvider` shows nothing and logs the request, as iOS does when it decides not to prompt.
 - `StoreListingReviewProvider(packageName:)` opens the app's Play Store page (`market://details?id=`, or the web page
   without a store app), at most once every 120 days by default. It remembers when in `UserDefaults`.
 
@@ -268,8 +270,8 @@ Review API decides, and a provider that calls it can be set. Two come with Store
   `products(for:)`, its billing flow for `purchase`, its purchases for the history, acknowledging or consuming in
   `finish(_:)`. Play signs purchases with RSA, not the App Store's ES256 chain; a provider checks Play's signature
   (or its server does) and hands back `.verified` or `.unverified`.
-- **No in-app review prompt by default.** The app adds `com.google.android.play:review:<version>` and sets a
-  `ReviewProvider` that calls it.
+- **The review prompt is Play's.** Without `com.google.android.play:review` in the app, nothing shows; with it, Play
+  decides when its rating card appears, as iOS does, and says nothing about whether it did.
 - **Signatures aren't Apple's.** `LocalStoreProvider` signs with its own key, which `verificationKey` checks; servers
   that check App Store signatures reject them. Without a provider that signs, the default subscription statuses carry
   renewal info as verified as its transaction, with an empty signature, and `AppTransaction.shared` is made from the

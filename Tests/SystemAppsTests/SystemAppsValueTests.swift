@@ -194,19 +194,23 @@ import UIKitPlatform
         }
     }
 
-    @Test func theDefaultProviderShowsNothing() throws {
-        let provider = try #require(ReviewProviders.current as? NoReviewProvider)
-        let before = provider.requestCount
-        ReviewProviders.current.requestReview(in: nil)
-        #expect(provider.requestCount == before + 1)
+    @Test func theDefaultProviderAsksPlay() {
+        #expect(ReviewProviders.current is PlayReviewProvider)
+    }
+
+    @Test func showingNothingCountsTheRequest() {
+        let provider = NoReviewProvider()
+        provider.requestReview(in: nil)
+        #expect(provider.requestCount == 1)
     }
 
     @Test func theStoreListingOpensAtMostOnceAnInterval() throws {
         let defaults = try #require(UserDefaults(suiteName: "StoreKitValueTests-\(UUID().uuidString)"))
         let opener = Opener()
         let provider = StoreListingReviewProvider(packageName: "com.example.app", minimumInterval: 3600, defaults: defaults, open: opener.open)
+        let original = ReviewProviders.current
         ReviewProviders.current = provider
-        defer { ReviewProviders.current = NoReviewProvider() }
+        defer { ReviewProviders.current = original }
         ReviewProviders.current.requestReview(in: nil)
         #expect(opener.opened.map(\.absoluteString) == ["market://details?id=com.example.app"])
         ReviewProviders.current.requestReview(in: nil)
@@ -220,3 +224,41 @@ import UIKitPlatform
         #expect(web.opened.map(\.absoluteString) == ["https://play.google.com/store/apps/details?id=com.example.app"])
     }
 }
+
+/// StoreKit's review request on Google Play's In-App Review flow.
+@MainActor @Suite struct PlayReviewTests {
+    /// Waits for the provider's main-actor bookkeeping after the bridge answered.
+    private func settle(_ done: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(5)
+        while !done(), Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    @Test func aReviewRequestRunsPlaysFlow() async throws {
+        let play = FakePlayLibraries(available: ["Review"])
+        play.answer("Review", "request", with: .succeeded([:]))
+        let provider = PlayReviewProvider(libraries: { play })
+        provider.requestReview(in: nil)
+        try await settle { provider.completedCount == 1 }
+        #expect(play.calls == [.init(bridge: "Review", operation: "request", arguments: [:])])
+        #expect(provider.completedCount == 1 && provider.failedCount == 0)
+    }
+
+    @Test func aFlowPlayCouldntStartShowsNothing() async throws {
+        let play = FakePlayLibraries(available: ["Review"])
+        play.answer("Review", "request", with: .failed(code: -1, message: "no Play Store"))
+        let provider = PlayReviewProvider(libraries: { play })
+        provider.requestReview(in: nil)
+        try await settle { provider.failedCount == 1 }
+        #expect(provider.completedCount == 0 && provider.failedCount == 1)
+    }
+
+    @Test func withoutTheReviewLibraryNothingIsAsked() {
+        let play = FakePlayLibraries(available: [])
+        let provider = PlayReviewProvider(libraries: { play })
+        provider.requestReview(in: nil)
+        PlayReviewProvider(libraries: { nil }).requestReview(in: nil)
+        #expect(play.calls.isEmpty)
+        #expect(provider.completedCount == 0 && provider.failedCount == 0)
+    }
+}
+

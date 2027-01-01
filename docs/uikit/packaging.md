@@ -113,6 +113,7 @@ the bridges were built against; copy the lines the app wants:
 
 | Library | Framework |
 | --- | --- |
+| `com.google.android.play:review` | StoreKit's review requests, on Play's In-App Review |
 
 [Scripts/package-gradle.sh](../../Scripts/package-gradle.sh) compiles a bridge (`Android/java-play/<folder>`) when the
 `DEPENDENCIES` file names its library, with any version, and merges the folder's `manifest.xml` into the app's

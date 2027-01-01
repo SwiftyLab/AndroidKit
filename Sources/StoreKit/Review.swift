@@ -2,9 +2,9 @@ import UIKit
 import UIKitPlatform
 
 /// What asking for a review does. iOS shows its rating prompt, at most a few times a year and never on request
-/// alone; Android's equivalent is the Play In-App Review API, in a Play library that AndroidKit doesn't depend on:
-/// an app adds it with `PACKAGING=gradle DEPENDENCIES=...` and sets `ReviewProviders.current` to a provider that
-/// calls it (or anything else) to have `AppStore.requestReview(in:)` and `SKStoreReviewController` use it.
+/// alone; Android's equivalent is Google Play's In-App Review API, which the default, `PlayReviewProvider`, calls
+/// when the app's Gradle dependencies have `com.google.android.play:review`. Set `ReviewProviders.current` to have
+/// `AppStore.requestReview(in:)` and `SKStoreReviewController` do something else.
 @preconcurrency @MainActor public protocol ReviewProvider: AnyObject {
     /// Asks for a review while `scene` (nil for the app's active one) is in front. Like iOS, it may show nothing.
     func requestReview(in scene: UIWindowScene?)
@@ -12,8 +12,45 @@ import UIKitPlatform
 
 /// The review provider in use.
 @preconcurrency @MainActor public enum ReviewProviders {
-    /// `NoReviewProvider` by default.
-    public static var current: any ReviewProvider = NoReviewProvider()
+    /// `PlayReviewProvider` by default.
+    public static var current: any ReviewProvider = PlayReviewProvider()
+}
+
+/// Google Play's In-App Review flow, through AndroidKit's Review bridge. As on iOS, Play decides whether a rating
+/// card shows, and limits how often. Without the bridge (the app doesn't depend on `com.google.android.play:review`)
+/// it shows nothing and logs, as `NoReviewProvider` does.
+@preconcurrency @MainActor public final class PlayReviewProvider: ReviewProvider {
+    private let libraries: @Sendable () -> (any PlayLibraryService)?
+    private let fallback = NoReviewProvider()
+    /// How many flows Play finished, and how many it couldn't start.
+    public private(set) var completedCount = 0
+    public private(set) var failedCount = 0
+
+    public convenience init() {
+        self.init(libraries: { PlayLibraries.current })
+    }
+
+    package init(libraries: @escaping @Sendable () -> (any PlayLibraryService)?) {
+        self.libraries = libraries
+    }
+
+    public func requestReview(in scene: UIWindowScene?) {
+        guard let service = libraries(), service.isAvailable("Review") else {
+            fallback.requestReview(in: scene)
+            return
+        }
+        service.call("Review", "request", arguments: [:]) { [weak self] outcome in
+            Task { @MainActor in
+                guard let self else { return }
+                if case .succeeded = outcome {
+                    self.completedCount += 1
+                } else {
+                    self.failedCount += 1
+                    Platforms.current?.log(.info, "StoreKit: Play's review flow didn't start: \(outcome)")
+                }
+            }
+        }
+    }
 }
 
 /// Shows nothing, as iOS does when it decides not to prompt; logs the request.
