@@ -142,11 +142,32 @@ public final class AudioRouteBridge {
         return json(manager, java.util.Collections.singletonList(first(outputs, preferred)));
     }
 
-    /** The input in use: a headset's microphone when one is connected, else the built-in one. */
+    /**
+     * The input in use: in a call, the one that goes with the communication device (Android 12 and later: the
+     * receiver and the speaker record from the built-in microphone, a headset from its own); else a headset's
+     * microphone when one is connected, else the built-in one.
+     */
     public static String currentInputs(Context context) {
         AudioManager manager = manager(context);
         if (manager == null) return "[]";
         AudioDeviceInfo[] inputs = manager.getDevices(AudioManager.GET_DEVICES_INPUTS);
+        if (Build.VERSION.SDK_INT >= 31 && inCall(manager)) {
+            AudioDeviceInfo output = manager.getCommunicationDevice();
+            int type = output == null ? -1 : output.getType();
+            int[] matching = null;
+            if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) matching = new int[] {AudioDeviceInfo.TYPE_BLUETOOTH_SCO};
+            else if (type == AudioDeviceInfo.TYPE_BLE_HEADSET) matching = new int[] {AudioDeviceInfo.TYPE_BLE_HEADSET};
+            else if (type == AudioDeviceInfo.TYPE_USB_HEADSET) matching = new int[] {AudioDeviceInfo.TYPE_USB_HEADSET};
+            else if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET) matching = new int[] {AudioDeviceInfo.TYPE_WIRED_HEADSET};
+            else if (type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE || type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                     || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES) {
+                matching = new int[] {AudioDeviceInfo.TYPE_BUILTIN_MIC};
+            }
+            if (matching != null) {
+                AudioDeviceInfo device = first(inputs, matching);
+                if (device != null) return json(manager, java.util.Collections.singletonList(device));
+            }
+        }
         int[] preferred = inCall(manager)
             ? new int[] {AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
                          AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_BUILTIN_MIC}
