@@ -36,6 +36,7 @@ The package builds for Linux and Android only, in a Docker container. Follow
 | Test changes that weaken tests or chase coverage, if you change tests (see [Writing tests](AGENTS.md#writing-tests)) | `make lint-tests` |
 | Bundle packer tests | `make test-tools` |
 | JNI lookups match the Java, if you change `Android/java` or a JNI call (needs a JDK and the Android SDK) | `make check-jni` |
+| The Play library bridges compile and the Swift calls to them match, if you change `Android/java-play`, `PlayLibraries` or a call to a bridge (needs a JDK, the Android SDK and network) | `make check-play-bridges` |
 | The other frameworks on an emulator or device, if you change one that goes through Java | `make run EXAMPLE=FrameworksDemo`, then `adb logcat -s FrameworksDemo` |
 | Gradle packaging, if you change it, `Android/gradle` or `Bundle.main` | `make apk PACKAGING=gradle` (after `make gradle-builder`), then `make run PACKAGING=gradle` |
 | Stub generator tests (macOS) | `swift test --package-path Tools/UIKitStubGen` |

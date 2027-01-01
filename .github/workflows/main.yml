@@ -395,6 +395,8 @@ jobs:
         uses: actions/checkout@v6
       - name: Check the Swift sources' JNI lookups against the Java
         run: python3 Scripts/check-jni.py
+      - name: Compile the Play library bridges and check the Swift calls to them
+        run: python3 Scripts/check-play-bridges.py
 
   stub-generator:
     name: Stub generator tests

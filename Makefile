@@ -222,6 +222,9 @@ test: container ## Run the tests on Linux (FILTER=<suite or test> to pick some, 
 check-jni: ## Check that each Java method the Swift sources call through JNI exists with that signature (on the host; needs a JDK and the Android SDK)
 	ANDROID_HOME="$(ANDROID_HOME)" python3 Scripts/check-jni.py
 
+check-play-bridges: ## Compile the Play library bridges (Android/java-play) against their AARs and check the Swift calls to them (on the host; needs a JDK, the Android SDK and network)
+	ANDROID_HOME="$(ANDROID_HOME)" python3 Scripts/check-play-bridges.py
+
 test-fonts: ## Copy Roboto and Noto Color Emoji from the device into build/fonts, for the TextEngine tests
 	@mkdir -p $(FONTS_DIR)
 	$(ADB) pull /system/fonts/Roboto-Regular.ttf $(FONTS_DIR)/

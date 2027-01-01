@@ -71,6 +71,7 @@ when to run it. The common ones:
 | Anything public, or `@available(Android, …)` | `make build-android` (Linux ignores Android availability) |
 | Drawing, input, layout or anything through Java | `make run` and look at HelloUIKit on the emulator (`make screenshot`, `make logs`) |
 | `Android/java`, or a JNI lookup | `make check-jni` (needs a JDK and the Android SDK) |
+| `Android/java-play`, or a call to a Play library bridge | `make check-play-bridges`, then `make apk PACKAGING=gradle DEPENDENCIES=Android/java-play/dependencies.txt` |
 | A framework that goes through Java | `make run EXAMPLE=FrameworksDemo`, then `adb -s emulator-5554 logcat -s FrameworksDemo` |
 | Gradle packaging, `Bundle.main`, BundlePacker | `make test-tools`, then `make apk PACKAGING=gradle` |
 | `Tools/ObjCMigrate`, the ObjectiveC macros, `OutletStripper` | `swift test --package-path Tools/ObjCMigrate` |
