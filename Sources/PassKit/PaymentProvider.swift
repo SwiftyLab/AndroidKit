@@ -1,10 +1,10 @@
 import Foundation
 
-/// What takes payments behind PassKit's API. iOS has Apple Pay; Android's wallet is Google Pay, which needs Play
-/// Services libraries (or a payment processor's SDK) that AndroidKit doesn't depend on; an app adds one with
-/// `PACKAGING=gradle DEPENDENCIES=...`, then sets `PaymentProviders.current` to a provider wrapping it, as early as
-/// it launches, and PassKit's controllers and button then work as they do with Apple Pay. Without one,
-/// `UnavailablePaymentProvider` says payments can't be made, as iOS does on a device without Apple Pay.
+/// What takes payments behind PassKit's API. iOS has Apple Pay; Android's wallet is Google Pay, which the default,
+/// `GooglePayPaymentProvider`, uses when the app's Gradle dependencies have Google Pay's library
+/// (`com.google.android.gms:play-services-wallet`). Without it, it says payments can't be made, as iOS does on a
+/// device without Apple Pay. An app that pays through a payment processor's SDK sets `PaymentProviders.current` to
+/// a provider wrapping it, as early as it launches, and PassKit's controllers and button then use it.
 @preconcurrency @MainActor public protocol PaymentProvider: AnyObject {
     /// Whether the device can pay at all.
     func canMakePayments() -> Bool
@@ -35,8 +35,8 @@ extension PaymentProvider {
 
 /// The payment provider in use.
 @preconcurrency @MainActor public enum PaymentProviders {
-    /// `UnavailablePaymentProvider` by default.
-    public static var current: any PaymentProvider = UnavailablePaymentProvider()
+    /// `GooglePayPaymentProvider` by default.
+    public static var current: any PaymentProvider = GooglePayPaymentProvider()
 
     /// The provider, from code that isn't isolated to the main actor, as iOS's class methods aren't: on the main
     /// thread directly, elsewhere by waiting for the main thread.

@@ -15,3 +15,6 @@ com.google.android.play:integrity:1.7.0
 # DeclaredAgeRange: on the Play Age Signals API.
 # bridge agesignals com.google.android.play:age-signals
 com.google.android.play:age-signals:0.0.6
+# PassKit: Apple Pay's payment sheet, on the Google Pay API.
+# bridge wallet com.google.android.gms:play-services-wallet
+com.google.android.gms:play-services-wallet:20.0.0

@@ -117,6 +117,7 @@ the bridges were built against; copy the lines the app wants:
 | `com.android.billingclient:billing` | StoreKit's products, purchases and transactions, on Google Play Billing |
 | `com.google.android.play:integrity` | DeviceCheck's `DCDevice`, on Play Integrity |
 | `com.google.android.play:age-signals` | DeclaredAgeRange, on Play Age Signals |
+| `com.google.android.gms:play-services-wallet` | PassKit's payment sheet, on Google Pay |
 
 [Scripts/package-gradle.sh](../../Scripts/package-gradle.sh) compiles a bridge (`Android/java-play/<folder>`) when the
 `DEPENDENCIES` file names its library, with any version, and merges the folder's `manifest.xml` into the app's

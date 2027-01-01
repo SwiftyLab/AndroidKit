@@ -609,8 +609,9 @@ extension SharedStateTests {
         #expect(!PKPaymentAuthorizationViewController.canMakePayments())
         #expect(PKPaymentAuthorizationViewController(paymentRequest: paymentRequest()) == nil)
         let provider = FakePaymentProvider()
+        let originalProvider = PaymentProviders.current
         PaymentProviders.current = provider
-        defer { PaymentProviders.current = UnavailablePaymentProvider() }
+        defer { PaymentProviders.current = originalProvider }
         #expect(PKPaymentAuthorizationViewController.canMakePayments())
         #expect(PKPaymentAuthorizationViewController.canMakePayments(usingNetworks: [.visa, .amex]))
         #expect(!PKPaymentAuthorizationViewController.canMakePayments(usingNetworks: [.amex]))
@@ -664,6 +665,10 @@ extension SharedStateTests {
     }
 
     @Test func paymentButtonShowsTheProvidersTitleInItsStyle() throws {
+        // Without a wallet, the button says what it's for.
+        let originalProvider = PaymentProviders.current
+        PaymentProviders.current = UnavailablePaymentProvider()
+        defer { PaymentProviders.current = originalProvider }
         let plain = PKPaymentButton(paymentButtonType: .book, paymentButtonStyle: .black)
         #expect(plain.title(for: .normal) == "Book")
         #expect(plain.backgroundColor == UIColor.black)
@@ -675,7 +680,6 @@ extension SharedStateTests {
 
         let provider = FakePaymentProvider()
         PaymentProviders.current = provider
-        defer { PaymentProviders.current = UnavailablePaymentProvider() }
         let titled = PKPaymentButton(paymentButtonType: .plain, paymentButtonStyle: .whiteOutline)
         #expect(titled.title(for: .normal) == "Wallet")
         #expect(titled.backgroundColor == UIColor.white)
@@ -733,8 +737,9 @@ extension SharedStateTests {
         #expect(!PKPaymentAuthorizationController.supportsDisbursements())
 
         let provider = FakePaymentProvider()
+        let originalProvider = PaymentProviders.current
         PaymentProviders.current = provider
-        defer { PaymentProviders.current = UnavailablePaymentProvider() }
+        defer { PaymentProviders.current = originalProvider }
         #expect(PKPaymentAuthorizationController.canMakePayments(usingNetworks: [.visa]))
         let request = paymentRequest()
         let ground = PKShippingMethod(label: "Ground", amount: NSDecimalNumber(string: "5"))
@@ -782,8 +787,9 @@ extension SharedStateTests {
 
     @Test func olderDelegateFormsStillAnswer() async throws {
         let provider = FakePaymentProvider()
+        let originalProvider = PaymentProviders.current
         PaymentProviders.current = provider
-        defer { PaymentProviders.current = UnavailablePaymentProvider() }
+        defer { PaymentProviders.current = originalProvider }
         let root = UIViewController()
         _ = window(root)
         let log = LegacyPaymentLog()
@@ -817,8 +823,9 @@ extension SharedStateTests {
 
     @Test func aDisbursementNeedsAProviderThatPaysOut() async throws {
         let provider = FakePaymentProvider()
+        let originalProvider = PaymentProviders.current
         PaymentProviders.current = provider
-        defer { PaymentProviders.current = UnavailablePaymentProvider() }
+        defer { PaymentProviders.current = originalProvider }
         let root = UIViewController()
         _ = window(root)
         let disbursement = PKDisbursementRequest(merchantIdentifier: "merchant.example", currency: Locale.Currency("usd"),

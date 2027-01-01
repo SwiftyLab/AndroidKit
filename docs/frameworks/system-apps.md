@@ -86,10 +86,20 @@ whose default has the async form answer, so whichever one the delegate has answe
 change keeps the request as it is. `PKPaymentAuthorizationController.present` reports false when the provider can't
 pay; `dismiss` asks the provider to close its sheet (`dismissPaymentSheet(for:)`), and the controller stays alive while
 its sheet is up, as on iOS. A disbursement goes to the provider as the same details in a `PKPaymentRequest`, with
-`session.disbursementRequest` set. A Google Pay provider would build a `PaymentDataRequest` from the request and put
-the token it gets back in `PKPaymentToken.paymentData`. The default, `UnavailablePaymentProvider`, can't pay:
-`canMakePayments()` is false and `PKPaymentAuthorizationViewController(paymentRequest:)` returns nil, as on an iPhone
-without Apple Pay.
+`session.disbursementRequest` set.
+
+The default, `GooglePayPaymentProvider` ([GooglePay.swift](../../Sources/PassKit/GooglePay.swift)), shows Google
+Pay's sheet when the app depends on `com.google.android.gms:play-services-wallet`. The request becomes Google Pay's
+`PaymentDataRequest` JSON: the summary items' total, the currency and country, the networks and capabilities as
+allowed card networks and authentication methods, and the contact fields and shipping countries asked for. The
+sheet's answer is the payment: its token (the gateway's or the direct one) in `PKPaymentToken.paymentData`, the card's
+network and funding source in `PKPaymentMethod`, and the billing and shipping contacts. The tokenization is configured
+in the Info.plist's `GooglePay` dictionary (`Environment` `TEST` or `PRODUCTION`, `MerchantName`, `MerchantID`,
+`Gateway`, `GatewayMerchantID`, or `DirectPublicKey`). `canMakePayments()` is true when Google Pay is there, and
+`canMakePayments(usingNetworks:)` is Google Pay's `isReadyToPay` answer for a card on those networks. Without the
+library it can't pay: `canMakePayments()` is false and `PKPaymentAuthorizationViewController(paymentRequest:)`
+returns nil, as on an iPhone without Apple Pay. `UnavailablePaymentProvider` is that, for an app that wants no
+payments.
 
 Wallet passes: `PKPass(data:)` reads a `.pkpass` file itself, in Swift: the zip archive (stored or deflated, through
 zlib), the pass JSON, the `.lproj` strings for the user's languages, the icon, and the manifest, whose SHA-1 hashes it
@@ -106,10 +116,14 @@ stands over the presenter like the other controllers that open another app, and 
 <details>
 <summary>Limits (11 items)</summary>
 
-- **No wallet in the box.** There's no built-in Google Pay or payment processor backend. The app adds the SDK it wants (Google
-  Pay is `com.google.android.gms:play-services-wallet:<version>`) to `DEPENDENCIES` with `PACKAGING=gradle` (see
-  [Packaging with Gradle](../uikit/packaging.md#packaging-with-gradle)) and sets a `PaymentProvider` that calls it. Until a provider is
-  set, no payment can be made, and `supportsDisbursements` is false until a provider says otherwise.
+- **Google Pay, not Apple Pay.** Payments go through Google Pay when the app depends on
+  `com.google.android.gms:play-services-wallet` (see [Play libraries](../uikit/packaging.md#play-libraries)), with
+  its gateway or direct tokenization; the token is Google Pay's, which the payment processor must accept. Google Pay
+  collects the contact fields it has (no phonetic names), doesn't let the app update the sheet while it's up (the
+  delegate's shipping, payment method and coupon changes aren't called), and has no disbursements or merchant
+  sessions. `canMakePayments(usingNetworks:)` is false until Google Pay's first answer for those networks arrives.
+  Without the library no payment can be made, and `supportsDisbursements` is false unless another provider says
+  otherwise.
 - **Android additions.** `PKPayment(token:)`, `PKPayment(token:billingContact:shippingContact:shippingMethod:)`,
   `PKPaymentToken(paymentData:transactionIdentifier:paymentMethod:)` and `PKPaymentMethod(displayName:network:type:)`
   exist so providers can hand payments back. `PKPaymentMethod.secureElementPass` is always nil.
