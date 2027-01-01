@@ -407,7 +407,9 @@ Audio (iOS's AVFAudio, which AVFoundation re-exports) is Swift over Android's AA
   (Android 13 and later), else the connected device Android prefers (Bluetooth, then a USB or wired headset, then
   the speaker); the current input is a headset's microphone when there is one, else the built-in one. Port names
   are Android's product names, `uid` is Android's device ID, and data sources are nil. `channels` has as many
-  channels as `AudioDeviceInfo`'s channel counts or masks give (nil when they give none), named "<port name> 1",
+  channels as `AudioDeviceInfo`'s channel counts or masks give; when they give none (Android's "any count"), the
+  port's usual count: two for speakers, headphones, line out, Bluetooth media, HDMI, USB and car audio, one for the
+  receiver, microphones, headset microphones and Bluetooth calls. They're named "<port name> 1",
   "<port name> 2" and so on, with an unknown `channelLabel`: Android doesn't name or label a device's channels.
   An output's `isSpatialAudioEnabled` is whether Android's `Spatializer` is on, available on the current route and
   would spatialize multichannel media (Android 12L and later; false before, and for inputs): Android says this for

@@ -32,7 +32,11 @@ import UIKitPlatform
         """)
         #expect(ports.map(\.name) == ["Microphone", "Speaker", "Receiver", AudioDeviceKind.headsetMic.rawValue])
         #expect(ports.map(\.isOutput) == [false, true, true, false])
-        #expect(ports.allSatisfy { $0.channelCount == 0 && !$0.isSpatialized })
+        // Without a count (Android's "any"), each port gets its kind's usual count; a reported one is kept.
+        #expect(ports.map(\.channelCount) == [1, 2, 1, 1])
+        #expect(ports.allSatisfy { !$0.isSpatialized })
+        let reported = JNIAudioRoutes.devices(json: #"[{"id":7,"type":4,"out":true,"channels":6},{"id":8,"type":8,"out":true}]"#)
+        #expect(reported.map(\.channelCount) == [6, 2])
     }
 
     @Test func partialLibraryMetadataPreservesIdentityWithoutInventingTrackProperties() throws {

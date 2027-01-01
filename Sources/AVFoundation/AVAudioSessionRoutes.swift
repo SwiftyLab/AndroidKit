@@ -78,8 +78,9 @@ open class AVAudioSessionPortDescription: NSObject, @unchecked Sendable {
     /// Whether audio to the port is spatialized: for an output, Android's `Spatializer` is on, available on the
     /// current route and would spatialize multichannel media (Android 12L and later; false before).
     open private(set) var isSpatialAudioEnabled = false
-    /// The device's channels, as many as `AudioDeviceInfo` says it has, named "<port name> <number>" (Android
-    /// doesn't name them) with an unknown label; nil when Android doesn't give a count.
+    /// The device's channels, as many as `AudioDeviceInfo` says it has (when it gives no count, the usual count for
+    /// the kind of port: two for speakers, headphones and other media outputs, one for the receiver, microphones and
+    /// call audio), named "<port name> <number>" (Android doesn't name them) with an unknown label.
     open private(set) var channels: [AVAudioSessionChannelDescription]?
 
     init(_ device: AudioDevice) {
@@ -87,18 +88,22 @@ open class AVAudioSessionPortDescription: NSObject, @unchecked Sendable {
         portName = device.name
         uid = String(device.id)
         isSpatialAudioEnabled = device.isSpatialized
-        if device.channelCount > 0 {
-            let name = device.name, uid = uid
-            channels = (1...device.channelCount).map {
-                AVAudioSessionChannelDescription(channelName: "\(name) \($0)", owningPortUID: uid, channelNumber: $0)
-            }
-        }
+        let count = device.channelCount > 0 ? device.channelCount : device.kind.defaultChannelCount(isOutput: device.isOutput)
+        channels = Self.channels(count: count, portName: device.name, uid: uid)
     }
 
-    init(portType: AVAudioSession.Port, portName: String, uid: String) {
+    /// A port made here, with that many channels (none listed for 0).
+    init(portType: AVAudioSession.Port, portName: String, uid: String, channelCount: Int = 0) {
         self.portType = portType
         self.portName = portName
         self.uid = uid
+        if channelCount > 0 { channels = Self.channels(count: channelCount, portName: portName, uid: uid) }
+    }
+
+    private static func channels(count: Int, portName: String, uid: String) -> [AVAudioSessionChannelDescription] {
+        (1...max(1, count)).map {
+            AVAudioSessionChannelDescription(channelName: "\(portName) \($0)", owningPortUID: uid, channelNumber: $0)
+        }
     }
 
     open override func isEqual(_ object: Any?) -> Bool {
@@ -125,8 +130,10 @@ open class AVAudioSessionRouteDescription: NSObject, @unchecked Sendable {
 
     /// Without the platform's audio routes: the built-in speaker and microphone.
     static var builtIn: AVAudioSessionRouteDescription {
-        AVAudioSessionRouteDescription(inputs: [AVAudioSessionPortDescription(portType: .builtInMic, portName: "Microphone", uid: "builtInMic")],
-                                       outputs: [AVAudioSessionPortDescription(portType: .builtInSpeaker, portName: "Speaker", uid: "builtInSpeaker")])
+        AVAudioSessionRouteDescription(inputs: [AVAudioSessionPortDescription(portType: .builtInMic, portName: "Microphone", uid: "builtInMic",
+                                                                               channelCount: 1)],
+                                       outputs: [AVAudioSessionPortDescription(portType: .builtInSpeaker, portName: "Speaker", uid: "builtInSpeaker",
+                                                                               channelCount: 2)])
     }
 
     open override func isEqual(_ object: Any?) -> Bool {

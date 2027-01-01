@@ -99,17 +99,20 @@ extension SharedStateTests {
         let builtIn = AVAudioSession.sharedInstance().currentRoute
         #expect(builtIn.outputs.map(\.portType) == [.builtInSpeaker])
         #expect(builtIn.inputs.map(\.portType) == [.builtInMic])
+        // Without the platform's routes the built-in ports still list their channels, as iOS's always do.
+        #expect(builtIn.outputs.first?.channels?.count == 2 && builtIn.inputs.first?.channels?.count == 1)
         try await withRoutes { routes, session in
             routes.outputs = [FakeAudioRoutes.headset]
             let route = session.currentRoute
             #expect(route.outputs.map(\.portType) == [.bluetoothA2DP])
             #expect(route.outputs.first?.portName == "Headset" && route.outputs.first?.uid == "9")
-            // A device's channel count becomes its channels; with no count there are none listed.
+            // A device's channel count becomes its channels; with no count (Android's "any"), the port kind's usual
+            // count: one for the built-in microphone.
             let channels = try #require(route.outputs.first?.channels)
             #expect(channels.map(\.channelNumber) == [1, 2])
             #expect(channels.map(\.channelName) == ["Headset 1", "Headset 2"])
             #expect(channels.allSatisfy { $0.owningPortUID == "9" && $0.channelLabel == 0xFFFF_FFFF })
-            #expect(session.availableInputs?.first?.channels == nil)
+            #expect(session.availableInputs?.first?.channels?.map(\.channelName) == ["Microphone 1"])
             #expect(route.outputs.first?.isSpatialAudioEnabled == true)
             #expect(session.availableInputs?.first?.isSpatialAudioEnabled == false)
             #expect(session.availableInputs?.map(\.portType) == [.builtInMic])

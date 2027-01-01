@@ -8,6 +8,17 @@ public enum AudioDeviceKind: String, Sendable, CaseIterable {
     case headphones, headsetMic, lineOut, lineIn
     case bluetoothA2DP, bluetoothHFP, bluetoothLE
     case hdmi, usbAudio, carAudio, airPlay
+
+    /// How many channels a port of the kind has when the system doesn't say (Android's `AudioDeviceInfo` gives no
+    /// counts for a device that takes any): stereo for speakers, headphones, line, Bluetooth media, HDMI, USB and car
+    /// outputs and line inputs; one channel for the receiver, microphones, headset microphones and call audio.
+    public func defaultChannelCount(isOutput: Bool) -> Int {
+        switch self {
+        case .builtInReceiver, .builtInMic, .headsetMic, .bluetoothHFP: return 1
+        case .lineIn: return 2
+        default: return isOutput ? 2 : 1
+        }
+    }
 }
 
 /// One audio input or output.

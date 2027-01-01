@@ -87,9 +87,11 @@ public final class JNIAudioRoutes: AudioRouteService {
             let output = (entry["out"] as? Bool) ?? ((entry["out"] as? NSNumber)?.boolValue ?? false)
             guard let kind = kind(type: type, output: output) else { return nil }
             let name = (entry["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? Self.defaultName(kind)
-            let channels = (entry["channels"] as? NSNumber)?.intValue ?? 0
+            // No count means the device takes any; iOS always lists a port's channels, so the kind's usual count.
+            let reported = (entry["channels"] as? NSNumber)?.intValue ?? 0
+            let channels = reported > 0 ? reported : kind.defaultChannelCount(isOutput: output)
             let spatial = (entry["spatial"] as? Bool) ?? ((entry["spatial"] as? NSNumber)?.boolValue ?? false)
-            return AudioDevice(id: id, kind: kind, name: name, isOutput: output, channelCount: max(0, channels),
+            return AudioDevice(id: id, kind: kind, name: name, isOutput: output, channelCount: channels,
                                isSpatialized: spatial)
         }
     }
