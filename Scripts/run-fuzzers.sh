@@ -13,7 +13,7 @@ mkdir -p "$out/crashes"
 # swiftc keeps only the last -sanitize= it's given, and SwiftPM passes --sanitize=fuzzer and --sanitize=address as
 # two, which leaves Swift code without coverage: the combined flag goes last so the fuzzer sees what each input reaches.
 flags=(--package-path "$root/Fuzz" --build-system native --scratch-path "$root/.build/fuzz" -c debug
-    --sanitize=fuzzer --sanitize=address -Xswiftc -sanitize=fuzzer,address)
+    --sanitize=fuzzer --sanitize=address -Xswiftc "-sanitize=fuzzer,address")
 swift build "${flags[@]}"
 bin=$(swift build "${flags[@]}" --show-bin-path)
 status=0
