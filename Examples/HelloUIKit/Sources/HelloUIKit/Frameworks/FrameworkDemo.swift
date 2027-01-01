@@ -26,6 +26,7 @@ extension FrameworkDemo {
             ("Combine and web views", combineWebKit),
             ("Core Data", coreData),
             ("StoreKit", storeKit),
+            ("Google Play libraries", playLibraries),
             ("Network", network),
             ("Intents", intents),
             ("Core Text", coreText),
