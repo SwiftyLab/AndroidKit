@@ -1,0 +1,5 @@
+# Google's Play and Firebase libraries AndroidKit has bridges to. Put the ones the app wants in its DEPENDENCIES file
+# (PACKAGING=gradle, see docs/uikit/packaging.md): a bridge is compiled into the APK only when its library is listed
+# there, with any version. The "# bridge" lines say which folder of Android/java-play each library turns on. The
+# versions below are the ones the bridges were built against.
+#

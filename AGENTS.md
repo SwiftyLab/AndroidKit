@@ -103,8 +103,9 @@ The tool packages build and test on the Mac directly. Everything else goes throu
 
   Before adding a module named like an Apple framework, search `.build/*/checkouts` for `canImport(<Name>)`.
 - **Dependencies:** crypto comes from swift-crypto (`CryptoKit`, `Security`), and macros use swift-syntax. Combine and
-  every other framework are implemented here. AndroidKit uses no Maven libraries itself: Java goes in `Android/java`.
-  Ask before adding a dependency.
+  every other framework are implemented here. AndroidKit uses no Maven libraries itself: Java goes in `Android/java`,
+  and bridges to Google's libraries, compiled only into apps that list them, in `Android/java-play`. Ask before adding
+  a dependency.
 - **Main-actor isolation:** UIKit types are `@MainActor`, as on iOS. Android's main thread runs Android's looper, not a
   `RunLoop`, so `DispatchQueue.main` and `@MainActor` work but spinning `RunLoop.main` doesn't.
 - **Generated stubs trap** with "<Framework>: <symbol> is not implemented on Android". When a test or the app hits

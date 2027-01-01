@@ -98,6 +98,34 @@ Gradle and, on arm64, x86-64 glibc to the build image.
 
 </details>
 
+## Play libraries
+
+Several frameworks' defaults call Google's Play and Firebase libraries, which AndroidKit doesn't depend on itself.
+An app turns one on by listing its library in its `DEPENDENCIES` file with `PACKAGING=gradle`: Gradle downloads it,
+and the packaging compiles AndroidKit's bridge to it into the APK. Without the library the framework behaves as on an
+iPhone without that service.
+
+<details>
+<summary>More about Play libraries</summary>
+
+[Android/java-play/dependencies.txt](../../Android/java-play/dependencies.txt) lists the libraries, with the versions
+the bridges were built against; copy the lines the app wants:
+
+| Library | Framework |
+| --- | --- |
+
+[Scripts/package-gradle.sh](../../Scripts/package-gradle.sh) compiles a bridge (`Android/java-play/<folder>`) when the
+`DEPENDENCIES` file names its library, with any version, and merges the folder's `manifest.xml` into the app's
+manifest (FCM's messaging service, Google Pay's sheet activity). The Swift side finds each bridge at run time through
+`PlayLibraries` ([Android/java](../../Android/java/com/soumyamahunt/androidkit/PlayLibraries.java)): calls go to the
+main thread, and answers and events (a push message, a purchase made outside the app) come back through JNI. Each
+framework's page says what it reads from the `Info.plist` (Google Pay's tokenization, Play Billing's licensing key
+and consumables, Play Integrity's cloud project) and how its answers differ from iOS's. Firebase also needs the
+app's Firebase project values as string resources (`google_app_id`, `gcm_defaultSenderId`, `project_id`,
+`google_api_key`) in `RES`, as the google-services Gradle plugin would write them.
+
+</details>
+
 <details>
 <summary>Limits (5 items)</summary>
 

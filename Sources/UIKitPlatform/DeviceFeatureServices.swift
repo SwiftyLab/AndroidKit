@@ -1,6 +1,7 @@
 // Smaller services other frameworks use: whether Do Not Disturb is on (Intents' `INFocusStatusCenter`), the
 // system's password manager (Security's shared web credentials) and face detection (Core Image's `CIDetector`).
-// LocalAuthentication's prompt is in BiometricPromptService.swift, the advertising ID in AdvertisingIdServices.swift.
+// LocalAuthentication's prompt is in BiometricPromptService.swift, the advertising ID in AdvertisingIdServices.swift,
+// and the Play library bridges in PlayLibraryServices.swift.
 // Android has them only in Java (`NotificationManager`, `CredentialManager`, `android.media.FaceDetector`), so
 // AndroidJNIServices provides them through JNI and NDKPlatform adopts `DeviceFeatureServicesProviding`.
 
@@ -76,6 +77,8 @@ public protocol DeviceFeatureServicesProviding: AnyObject {
     var credentials: (any CredentialService)? { get }
     var faceDetection: (any FaceDetectionService)? { get }
     var biometricPrompt: (any BiometricPromptService)? { get }
+    /// Google's Play and Firebase libraries, through AndroidKit's bridges to them.
+    var playLibraries: (any PlayLibraryService)? { get }
     var advertisingId: (any AdvertisingIdService)? { get }
 }
 
@@ -84,6 +87,7 @@ extension DeviceFeatureServicesProviding {
     public var credentials: (any CredentialService)? { nil }
     public var faceDetection: (any FaceDetectionService)? { nil }
     public var biometricPrompt: (any BiometricPromptService)? { nil }
+    public var playLibraries: (any PlayLibraryService)? { nil }
     public var advertisingId: (any AdvertisingIdService)? { nil }
 }
 

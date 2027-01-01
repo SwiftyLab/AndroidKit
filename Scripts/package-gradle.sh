@@ -97,6 +97,29 @@ java_dirs=()
 if ! grep -q 'android:hasCode="false"' "$manifest"; then
   java_dirs+=("$root/Android/java")
   [ -n "${JAVA_SRC:-}" ] && java_dirs+=("$JAVA_SRC")
+  # The bridges to Play and Firebase libraries (Android/java-play/<bridge>) are compiled only when the app depends on
+  # their library; Android/java-play/dependencies.txt lists which library each needs.
+  if [ -n "${DEPENDENCIES:-}" ]; then
+    while read -r bridge coordinate; do
+      case $bridge in ''|'#'*) continue ;; esac
+      if grep -vE '^[[:space:]]*#' "$DEPENDENCIES" | grep -qE "(^|[[:space:]])${coordinate//./\\.}:"; then
+        java_dirs+=("$root/Android/java-play/$bridge")
+        echo "Play library bridge: $bridge ($coordinate)"
+        # A bridge's manifest.xml holds what it adds to <application> (a service, an activity).
+        fragment="$root/Android/java-play/$bridge/manifest.xml"
+        if [ -f "$fragment" ]; then
+          python3 - "$stage/AndroidManifest.xml" "$fragment" <<'PY'
+import sys
+manifest, fragment = sys.argv[1], open(sys.argv[2]).read().strip()
+text = open(manifest).read()
+if "</application>" not in text:
+    sys.exit(manifest + " has no <application> for a Play library bridge's components")
+open(manifest, "w").write(text.replace("</application>", fragment + "\n    </application>", 1))
+PY
+        fi
+      fi
+    done < <(sed -nE 's/^#[[:space:]]*bridge[[:space:]]+([a-z]+)[[:space:]]+([^[:space:]]+).*/\1 \2/p' "$root/Android/java-play/dependencies.txt")
+  fi
 fi
 
 properties=(

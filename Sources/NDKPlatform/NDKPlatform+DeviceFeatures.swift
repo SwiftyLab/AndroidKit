@@ -41,5 +41,13 @@ extension NDKPlatform: DeviceFeatureServicesProviding {
             (Platforms.current as? NDKPlatform)?.activity
         }
     }
+
+    /// The Play library bridges the APK has; their calls run over the platform's activity of the moment.
+    public var playLibraries: (any PlayLibraryService)? {
+        guard let activity = javaServicesActivity else { return nil }
+        return JNIPlayLibraries.shared(activity: activity) {
+            (Platforms.current as? NDKPlatform)?.activity
+        }
+    }
 }
 #endif
