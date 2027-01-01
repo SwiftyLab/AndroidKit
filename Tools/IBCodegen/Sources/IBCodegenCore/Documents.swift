@@ -68,7 +68,7 @@ extension DocumentGenerator {
     func generateStoryboard() {
         var keys: [String: String] = [:]
         var references: [String: Reference] = [:]
-        var controllers: [(scene: IBNode, controller: IBNode)] = []
+        var controllers: [(scene: IBNode, controller: IBNode, id: String)] = []
         doc.root.child(named: "scenes")?.handled = true
         for scene in doc.scenes {
             scene.handled = true
@@ -86,7 +86,7 @@ extension DocumentGenerator {
                 } else if Self.controllerClasses[o.name] != nil {
                     let id = o.attributes["id"] ?? nextAnonymous()
                     keys[id] = o.attributes["storyboardIdentifier"] ?? "IB-\(id)"
-                    controllers.append((scene, o))
+                    controllers.append((scene, o, id))
                 }
             }
         }
@@ -111,8 +111,7 @@ extension DocumentGenerator {
             return nil
         }
 
-        for (scene, vcNode) in controllers {
-            let id = vcNode.attributes["id"]!
+        for (scene, vcNode, id) in controllers {
             let key = keys[id]!
             vcNode.handled = true
             let cls = className(vcNode, default: Self.controllerClasses[vcNode.name]!)
@@ -150,7 +149,7 @@ extension DocumentGenerator {
                 segueLines.append("board.segue(\(identifier.map(SwiftValue.string) ?? "nil"), key: \(SwiftValue.string(segueKey)), from: \(SwiftValue.string(key)), kind: \(segueKind(s)), destination: \(dest))")
             }
 
-            generateScene(scene, vcNode, cls: cls, fn: fn, keys: keys, references: references, destination: destination)
+            generateScene(scene, vcNode, id: id, cls: cls, fn: fn, keys: keys, references: references, destination: destination)
         }
 
         let initial = doc.root.attr("initialViewController").flatMap { keys[$0] }
@@ -188,9 +187,8 @@ extension DocumentGenerator {
     }
 
     /// The scene's `configure_` and `view_` functions.
-    func generateScene(_ scene: IBNode, _ vcNode: IBNode, cls: String, fn: String, keys: [String: String], references: [String: Reference],
+    func generateScene(_ scene: IBNode, _ vcNode: IBNode, id vcID: String, cls: String, fn: String, keys: [String: String], references: [String: Reference],
                        destination: @escaping (IBNode, String) -> String?) {
-        let vcID = vcNode.attributes["id"]!
         let vcRef = ObjectRef(expr: "vc", type: cls)
 
         // Segues from controls and bar items start when they're tapped; embed segues run as the view loads.

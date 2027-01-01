@@ -555,6 +555,42 @@ struct IndexedGeneratorTests {
         #expect(file.contents.contains("NSLayoutConstraint(item: o_v_1.safeAreaLayoutGuide, attribute: .bottom, relatedBy: .equal, toItem: o_v_2, attribute: .bottom"))
     }
 
+    /// A document that isn't UTF-8 is an error, not a crash in the XML parser.
+    @Test func aDocumentThatIsntUTF8IsRefused() {
+        let bytes = Data([UInt8(ascii: "<")] + [UInt8](repeating: 0xFF, count: 40) + [UInt8(ascii: "&")])
+        #expect(throws: (any Error).self) { try IBDocument(data: bytes, path: "/tmp/Broken.xib") }
+    }
+
+    /// A processing instruction other than the XML declaration is an error, not a crash in the XML parser.
+    @Test func aProcessingInstructionIsRefused() throws {
+        let body = xib("<view contentMode=\"scaleToFill\" id=\"v-1\"/>")
+        let withInstruction = body.replacingOccurrences(of: "<document ", with: "<?studio?>\n<document ")
+        #expect(throws: (any Error).self) { try document(withInstruction) }
+        #expect(throws: Never.self) { try document(body) }
+    }
+
+    /// A hand-edited storyboard can have a controller without an id: it's still generated, under a name of its own.
+    @Test func aControllerWithoutAnIdStillGenerates() throws {
+        let board = try document("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22000" targetRuntime="iOS.CocoaTouch">
+                <scenes>
+                    <scene sceneID="s-1">
+                        <objects>
+                            <viewController storyboardIdentifier="studios" sceneMemberID="viewController">
+                                <view key="view" contentMode="scaleToFill" id="v-1">
+                                    <rect key="frame" x="0.0" y="0.0" width="320" height="480"/>
+                                </view>
+                            </viewController>
+                        </objects>
+                    </scene>
+                </scenes>
+            </document>
+            """, name: "NoID.storyboard")
+        let file = Generator.generate([board], options: GeneratorOptions())[0]
+        #expect(file.contents.contains("\"studios\""))
+    }
+
     @Test func pageViewControllerScenesCarryTheirTransitionStyle() throws {
         let board = try document("""
             <?xml version="1.0" encoding="UTF-8"?>

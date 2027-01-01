@@ -67,6 +67,19 @@ enum XMLTreeReader {
     }
 
     static func read(_ data: Data) throws -> IBNode {
+        // Interface Builder writes UTF-8. Anything else is refused before the parser sees it: Foundation's parser
+        // on Linux stops the process at an element name that isn't UTF-8.
+        guard String(data: data, encoding: .utf8) != nil else {
+            throw ParseError(message: "XML error: the document isn't UTF-8")
+        }
+        // Interface Builder writes no processing instruction but the XML declaration, and Foundation's parser on
+        // Linux crashes on one without data (`<?name?>`): any other is refused.
+        let opener = Data("<?".utf8)
+        let searchStart = data.starts(with: Data("<?xml ".utf8)) ? data.index(data.startIndex, offsetBy: 2) : data.startIndex
+        if let other = data.range(of: opener, in: searchStart..<data.endIndex) {
+            let line = data[data.startIndex..<other.lowerBound].reduce(1) { $0 + ($1 == UInt8(ascii: "\n") ? 1 : 0) }
+            throw ParseError(message: "XML error at line \(line): processing instructions aren't supported")
+        }
         let delegate = Delegate()
         let parser = XMLParser(data: data)
         parser.delegate = delegate
