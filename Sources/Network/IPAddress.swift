@@ -23,7 +23,9 @@ private func splitScope(_ string: String) -> (address: String, interface: NWInte
     guard let percent = string.firstIndex(of: "%") else { return (string, nil) }
     let name = String(string[string.index(after: percent)...])
     let interface: NWInterface?
-    if let index = Int(name) { interface = NWInterface(index: index) } else { interface = NWInterface(named: name) }
+    // Only a number an interface index can be (unsigned, 32 bits) is one: "-3" or "99999999999" isn't an
+    // interface, so the address doesn't parse.
+    if let index = UInt32(name) { interface = NWInterface(index: Int(index)) } else { interface = NWInterface(named: name) }
     guard let interface else { return nil }
     return (String(string[..<percent]), interface)
 }

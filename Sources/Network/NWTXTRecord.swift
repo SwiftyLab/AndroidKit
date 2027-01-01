@@ -49,7 +49,14 @@ public struct NWTXTRecord: Equatable, Collection, CustomDebugStringConvertible, 
         public static func < (lhs: NWTXTRecord.Index, rhs: NWTXTRecord.Index) -> Bool { lhs.offset < rhs.offset }
     }
 
-    private var items: [(key: String, value: Entry)] = []
+    private var items: [(key: String, value: Entry)] = [] {
+        didSet { wire = nil }
+    }
+    /// The bytes a parsed record came from, given back by `data` until the record changes, as on iOS: entries
+    /// it couldn't read stay in them.
+    private var wire: Data?
+    /// Each parsed entry's bytes, by key folded to lowercase: written back as they came while the entry is unchanged.
+    private var parsedEntries: [String: [UInt8]] = [:]
 
     public init(_ dictionary: [String: String] = [:]) {
         for key in dictionary.keys.sorted() { setEntry(.string(dictionary[key]!), for: key) }
@@ -64,6 +71,8 @@ public struct NWTXTRecord: Equatable, Collection, CustomDebugStringConvertible, 
     }
 
     /// Parses the record's wire form: strings of one length byte and up to 255 bytes, `key`, `key=` or `key=value`.
+    /// As on iOS, a key is whatever bytes come before `=` (read as UTF-8, with replacement characters where they
+    /// aren't), and when a key comes more than once, the last one counts.
     public init(_ data: Data) {
         let bytes = [UInt8](data)
         var offset = 0
@@ -82,9 +91,10 @@ public struct NWTXTRecord: Equatable, Collection, CustomDebugStringConvertible, 
                 key = String(decoding: string, as: UTF8.self)
                 entry = .none
             }
-            // The first of a repeated key counts (RFC 6763, 6.4).
-            if !key.isEmpty, position(of: key) == nil { items.append((key, entry)) }
+            if let index = position(of: key) { items[index].value = entry } else { items.append((key, entry)) }
+            parsedEntries[key.lowercased()] = Array(string)
         }
+        wire = data
     }
 
     private func position(of key: String) -> Int? {
@@ -97,6 +107,7 @@ public struct NWTXTRecord: Equatable, Collection, CustomDebugStringConvertible, 
     public mutating func setEntry(_ entry: NWTXTRecord.Entry, for key: String) -> Bool {
         guard !key.isEmpty, key.utf8.allSatisfy({ $0 >= 0x20 && $0 <= 0x7E && $0 != UInt8(ascii: "=") }) else { return false }
         if let index = position(of: key) { items[index].value = entry } else { items.append((key, entry)) }
+        parsedEntries[key.lowercased()] = nil
         return true
     }
 
@@ -105,6 +116,7 @@ public struct NWTXTRecord: Equatable, Collection, CustomDebugStringConvertible, 
     public mutating func removeEntry(key: String) -> Bool {
         guard let index = position(of: key) else { return false }
         items.remove(at: index)
+        parsedEntries[key.lowercased()] = nil
         return true
     }
 
@@ -114,12 +126,14 @@ public struct NWTXTRecord: Equatable, Collection, CustomDebugStringConvertible, 
         Dictionary(items.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// The keys whose values are text (a key without a value is an empty string).
+    /// The keys whose values are text: as on iOS, a key without `=` isn't here, and one with `=` and no value is an
+    /// empty string.
     public var dictionary: [String: String] {
         var result: [String: String] = [:]
         for item in items {
             switch item.value {
-            case .none, .empty: result[item.key] = ""
+            case .none: break
+            case .empty: result[item.key] = ""
             case .string(let text): result[item.key] = text
             case .data(let data): if let text = String(data: data, encoding: .utf8) { result[item.key] = text }
             }
@@ -149,8 +163,14 @@ public struct NWTXTRecord: Equatable, Collection, CustomDebugStringConvertible, 
 
     /// The wire form.
     public var data: Data {
+        if let wire { return wire }
         var bytes: [UInt8] = []
         for item in items {
+            if let parsed = parsedEntries[item.key.lowercased()] {
+                bytes.append(UInt8(parsed.count))
+                bytes += parsed
+                continue
+            }
             var string = [UInt8](item.key.utf8)
             if let value = item.value.data { string.append(UInt8(ascii: "=")); string += value }
             string = Array(string.prefix(255))

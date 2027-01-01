@@ -195,7 +195,7 @@ endpoint calls, and `nw_txt_record_*` (dictionaries and wire bytes, over `NWTXTR
 </details>
 
 <details>
-<summary>Limits (21 items)</summary>
+<summary>Limits (22 items)</summary>
 
 - **Unavailable on Android** (a compile error naming the reason): QUIC (`NWProtocolQUIC`, `NWParameters(quic:)`,
   `quic(alpn:)`, `quicDatagram(alpn:)` and the newer `QUIC`, `QUICStream` and `QUICDatagram`), as Android gives apps
@@ -249,6 +249,9 @@ endpoint calls, and `nw_txt_record_*` (dictionaries and wire bytes, over `NWTXTR
 - **Receives pending when a connection is cancelled** complete with `NWError.posix(.ECANCELED)`, where iOS
   completes them with no data, no error and `isComplete` set. A receive made after the cancellation fails with
   `ECANCELED` on both.
+- **TXT records that change:** a record read from the network gives back its bytes as they came until it's
+  changed; then it's written again from its entries, so an entry it couldn't read (one cut short) is left out, where
+  iOS keeps it.
 - **C API:** the radio type in data transfer reports is `nw_interface_radio_type_unknown`, and C strings a `get`
   function returns live as long as the object.
 - **TLS has the platform's defaults:** no ALPN, client certificates, pinning or custom verification (they go
