@@ -45,6 +45,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         memoryWarnings += 1
     }
 
+    /// Only the restore journey keeps state between launches, so the suite always starts fresh.
+    static var savesState = false
+
+    func application(_ application: UIApplication, shouldSaveSecureApplicationState coder: NSCoder) -> Bool { Self.savesState }
+
+    func application(_ application: UIApplication, shouldRestoreSecureApplicationState coder: NSCoder) -> Bool { Self.savesState }
+
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Observe Android's real application notifications while the controllers are offscreen.
@@ -54,7 +61,17 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         manualGraphics.isPaused = true
         let window = UIWindow(frame: UIScreen.main.bounds)
         self.window = window
-        let controller = UIViewController()
+        // fixture://environment and fixture://restore run one journey of their own instead of the suite.
+        let fixture = (options?[.url] as? URL).flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+            .flatMap { $0.scheme == "fixture" ? $0 : nil }
+        let query = Dictionary((fixture?.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
+        let controller: UIViewController
+        if fixture?.host == "restore" {
+            Self.savesState = true
+            controller = RestoreJourneyController(step: query["step"] ?? "pick")
+        } else {
+            controller = UIViewController()
+        }
         window.rootViewController = controller
         window.makeKeyAndVisible()
         report("start")
@@ -66,6 +83,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                     try await Task.sleep(nanoseconds: 50_000_000)
                 }
                 report("window \(window.bounds) @\(UIScreen.main.scale)x, key \(window.isKeyWindow)")
+                if fixture?.host == "environment" {
+                    try runEnvironmentChecks(query["variant"] ?? "", in: window)
+                    return
+                }
+                if fixture?.host == "restore" { return }
                 try testWindow(window)
                 try check("GLKit foreground", !graphics.isPaused && manualGraphics.isPaused)
                 manualGraphics.isPaused = false

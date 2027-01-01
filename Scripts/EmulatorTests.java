@@ -15,6 +15,8 @@ class EmulatorTests {
     static final int WIDTH = 720, HEIGHT = 1280;
     final List<String> adb;
     final boolean record;
+    // --no-snapshots: run every check but only save the screens (another API level or device renders differently).
+    boolean snapshots = true;
     final Set<String> passed = new TreeSet<>();
     final List<String> screens = new ArrayList<>();
     final Set<String> recorded = new LinkedHashSet<>();
@@ -33,14 +35,20 @@ class EmulatorTests {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length < 2 || args.length > 3 || (args.length == 3 && !args[2].equals("--record"))) {
-            throw new IllegalArgumentException("Expected adb path, emulator serial and optional --record");
+        var options = new HashSet<>(Arrays.asList(args).subList(Math.min(2, args.length), args.length));
+        var known = Set.of("--record", "--no-snapshots", "--environments");
+        if (args.length < 2 || !known.containsAll(options)) {
+            throw new IllegalArgumentException("Expected adb path, emulator serial and optional --record, --no-snapshots or --environments");
         }
-        if (args.length == 3 && System.getenv("CI") != null) {
+        boolean record = options.contains("--record");
+        if (record && System.getenv("CI") != null) {
             throw new IllegalArgumentException("Snapshot recording disabled in CI");
         }
+        if (record && options.contains("--no-snapshots")) throw new IllegalArgumentException("--record needs snapshots");
         Files.createDirectories(OUTPUT);
-        new EmulatorTests(args[0], args[1], args.length == 3).run();
+        var tests = new EmulatorTests(args[0], args[1], record);
+        tests.snapshots = !options.contains("--no-snapshots");
+        if (options.contains("--environments")) tests.runEnvironments(); else tests.run();
     }
 
     byte[] command(String... args) throws Exception {
@@ -195,6 +203,7 @@ class EmulatorTests {
             }
             finishActivity("activity");
             testRendererRecovery();
+            testProcessRestore();
             if (record) {
                 // Commit new references only after repeated states and module coverage have passed.
                 Files.createDirectories(GOLDENS);
@@ -565,6 +574,85 @@ class EmulatorTests {
         System.out.println("Backdrop luminance " + List.of(dark, before, after, light));
     }
 
+    // Launches the test app afresh with a fixture URL and follows the new process's log.
+    void launchFixture(String url) throws Exception {
+        System.out.println(text("shell", "am", "start", "-W", "-n", APP + "/.TestActivity", "-d", url));
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        do {
+            pid = text("shell", "pidof", "-s", APP);
+            if (!pid.isEmpty()) break;
+            Thread.sleep(200);
+        } while (System.nanoTime() < end);
+        events = 0;
+    }
+
+    // The system ends the app while it's in the background; the next launch restores what the user had chosen.
+    void testProcessRestore() throws Exception {
+        command("shell", "am", "force-stop", APP);
+        suiteLog = "restore.log";
+        launchFixture("fixture://restore?step=pick");
+        awaitScreen("restore-fresh");
+        tap(280, 140, "restore-picked");
+        command("shell", "input", "keyevent", "KEYCODE_HOME");
+        awaitScreen("restore-saved");
+        // `am kill` ends only a process in the background, as Android does to reclaim memory.
+        command("shell", "am", "kill", APP);
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        // pidof exits with 1 once there's no such process.
+        while (!text("shell", "pidof -s " + APP + " || true").isEmpty()) {
+            if (System.nanoTime() > end) throw new AssertionError("The app kept running in the background");
+            Thread.sleep(200);
+        }
+        launchFixture("fixture://restore?step=check");
+        awaitScreen("restore-restored");
+        if (!passed.contains("Restore.AfterProcessDeath")) throw new AssertionError("State restoration wasn't checked");
+        command("shell", "am", "force-stop", APP);
+    }
+
+    // The same app under the device settings an iOS app must follow: a right-to-left language, dark mode and the
+    // largest text. Each is switched on through adb, checked in the app, screenshotted and switched back.
+    void runEnvironments() throws Exception {
+        if (!text("shell", "getprop", "ro.kernel.qemu").equals("1")) throw new IllegalStateException("Use an Android emulator");
+        command("logcat", "-G", "16M");
+        Runtime.getRuntime().addShutdownHook(new Thread(this::restoreDevice));
+        System.out.println(text("install", "-r", "build/EmulatorTests.apk"));
+        if (!text("shell", "pm", "clear", APP).equals("Success")) throw new IOException("Could not reset test app state");
+        originalSize = override("size");
+        originalDensity = override("density");
+        try {
+            command("shell", "wm", "size", WIDTH + "x" + HEIGHT);
+            command("shell", "wm", "density", "320");
+            command("shell", "input", "keyevent", "KEYCODE_WAKEUP");
+            command("shell", "wm", "dismiss-keyguard");
+            String fontScale = text("shell", "settings", "get", "system", "font_scale");
+            String[][] variants = {
+                {"rtl", "shell cmd locale set-app-locales " + APP + " --locales ar-EG", "shell cmd locale set-app-locales " + APP + " --locales en-US"},
+                {"dark", "shell cmd uimode night yes", "shell cmd uimode night no"},
+                {"large", "shell settings put system font_scale 2.0",
+                 "shell settings put system font_scale " + (fontScale.equals("null") || fontScale.isEmpty() ? "1.0" : fontScale)},
+            };
+            for (String[] variant : variants) {
+                command("shell", "am", "force-stop", APP);
+                command(variant[1].split(" "));
+                try {
+                    command("logcat", "-c");
+                    suiteLog = "environment-" + variant[0] + ".log";
+                    launchFixture("fixture://environment?variant=" + variant[0]);
+                    awaitScreen("environment-" + variant[0]);
+                    ImageIO.write(stableFrame(), "png", OUTPUT.resolve("environment-" + variant[0] + ".png").toFile());
+                } finally {
+                    command(variant[2].split(" "));
+                }
+            }
+            System.out.println("Passed " + passed.size() + " environment checks: " + passed);
+        } catch (Exception | AssertionError error) {
+            Files.write(OUTPUT.resolve("failure.png"), command("exec-out", "screencap", "-p"));
+            throw error;
+        } finally {
+            restoreDevice();
+        }
+    }
+
     // Keep the process and its UIKit tree alive between two activities.
     void testActivityDiscard() throws Exception {
         command("shell", "am", "start", "-W", "--activity-single-top", "-n", APP + "/.TestActivity",
@@ -748,6 +836,10 @@ class EmulatorTests {
 
     void compare(String name, String step, BufferedImage actual) throws IOException {
         ImageIO.write(actual, "png", OUTPUT.resolve(step + ".png").toFile());
+        if (!snapshots) {
+            System.out.printf("%s: saved, not compared%n", step);
+            return;
+        }
         Path diff = OUTPUT.resolve(step + "-diff.png");
         Files.deleteIfExists(diff);
         var expected = ImageIO.read((record ? OUTPUT : GOLDENS).resolve(name + ".png").toFile());

@@ -14,6 +14,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         window.makeKeyAndVisible()
         self.window = window
         Smoke.log("launch", .info, "launched; running the checks that need no prompt")
+        LinkedFrameworks.check()
         checks.runAutomatic()
         return true
     }
