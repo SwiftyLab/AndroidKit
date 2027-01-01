@@ -126,6 +126,19 @@ private func waitReady(_ connection: NWConnection, queue: DispatchQueue) -> Inbo
         #expect(Set([endpoint, endpoint, .url(URL(string: "wss://example.com")!)]).count == 2)
     }
 
+    /// A service endpoint reads "name.type.domain." as Apple's Network writes it, with one dot between the
+    /// parts however the type and domain end (values measured on macOS).
+    @Test(arguments: [
+        ("_demo._tcp", "local.", "Demo._demo._tcp.local."),
+        ("_demo._tcp.", "local.", "Demo._demo._tcp.local."),
+        ("_demo._tcp", "local", "Demo._demo._tcp.local."),
+        ("_demo._tcp", "", "Demo._demo._tcp"),
+        ("_demo._tcp", "example.com.", "Demo._demo._tcp.example.com."),
+    ])
+    func serviceEndpointsReadAsOnIOS(type: String, domain: String, expected: String) {
+        #expect(NWEndpoint.service(name: "Demo", type: type, domain: domain, interface: nil).debugDescription == expected)
+    }
+
     @Test func errors() {
         let error = NWError.posix(.ECONNREFUSED)
         #expect(error.errorCode == Int(POSIXErrorCode.ECONNREFUSED.rawValue))

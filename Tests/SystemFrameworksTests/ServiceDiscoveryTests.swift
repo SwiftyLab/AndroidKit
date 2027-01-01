@@ -163,7 +163,7 @@ final class FakeServiceDiscovery: ServiceDiscoveryService, @unchecked Sendable {
             listener.newConnectionHandler = { $0.cancel() }
             listener.start(queue: DispatchQueue(label: "listener"))
             #expect(states.wait { $0 == .ready } == .ready)
-            #expect(changes.wait { $0.hasPrefix("add") } == "add Demo._demo._tcplocal.")
+            #expect(changes.wait { $0.hasPrefix("add") } == "add Demo._demo._tcp.local.")
             let registered = try #require(discovery.registered.first)
             #expect(registered.name == "Demo")
             #expect(registered.type == "_demo._tcp")

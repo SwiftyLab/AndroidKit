@@ -125,7 +125,12 @@ public enum NWEndpoint: Hashable, CustomDebugStringConvertible, Sendable {
         case .hostPort(let host, let port):
             if case .ipv6 = host { return "[\(host.debugDescription)]:\(port.rawValue)" }
             return "\(host.debugDescription):\(port.rawValue)"
-        case .service(let name, let type, let domain, _): return "\(name).\(type)\(domain)"
+        case .service(let name, let type, let domain, _):
+            // "name.type.domain." as Apple's Network writes it: one dot between the parts, whether or not the
+            // type and domain end in one, and no domain part when the domain is empty.
+            func trimmed(_ s: String) -> Substring { s.hasSuffix(".") ? s.dropLast() : Substring(s) }
+            let domainPart = domain.isEmpty ? "" : ".\(trimmed(domain))."
+            return "\(name).\(trimmed(type))\(domainPart)"
         case .unix(let path): return path
         case .url(let url): return url.absoluteString
         case .opaque(let endpoint): return endpoint.description
