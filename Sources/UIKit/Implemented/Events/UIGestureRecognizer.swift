@@ -18,7 +18,10 @@ extension UIGestureRecognizer.State {
 }
 
 @preconcurrency @MainActor open class UIGestureRecognizer: NSObject {
-    private var targets: [(target: AnyObject?, action: Selector)] = []
+    /// Targets are held weakly, as on iOS: a recognizer never keeps its target alive.
+    private var targets: [(target: _WeakTarget, action: Selector)] = []
+    /// Objects the recognizer keeps for a target it made itself (Interface Builder's call forwarding).
+    final var _retainedActionTargets: [AnyObject] = []
     private var handlers: [(UIGestureRecognizer) -> Void] = []
 
     public init(target: Any?, action: Selector?) {
@@ -39,11 +42,11 @@ extension UIGestureRecognizer.State {
     public func addTarget(handler: @escaping (UIGestureRecognizer) -> Void) { handlers.append(handler) }
 
     /// The target must adopt `SelectorPerforming` to be called on Android.
-    open func addTarget(_ target: Any, action: Selector) { targets.append((target as AnyObject, action)) }
+    open func addTarget(_ target: Any, action: Selector) { targets.append((_WeakTarget(target as AnyObject), action)) }
 
     open func removeTarget(_ target: Any?, action: Selector?) {
         targets.removeAll { entry in
-            (target == nil || entry.target === (target as AnyObject)) && (action == nil || entry.action == action!)
+            (target == nil || entry.target.object === (target as AnyObject)) && (action == nil || entry.action == action!)
         }
     }
 
@@ -157,7 +160,7 @@ extension UIGestureRecognizer.State {
     private func _sendActions() {
         for h in handlers { h(self) }
         for t in targets {
-            if let performer = t.target as? SelectorPerforming { performer.perform(t.action, with: self) }
+            if let performer = t.target.object as? SelectorPerforming { performer.perform(t.action, with: self) }
         }
     }
 
@@ -692,4 +695,10 @@ extension UIGestureRecognizer.State {
 
     // MARK: @generated stubs begin UILongPressGestureRecognizer
     // MARK: @generated stubs end
+}
+
+/// A weak reference to a recognizer's target.
+struct _WeakTarget {
+    weak var object: AnyObject?
+    init(_ object: AnyObject) { self.object = object }
 }

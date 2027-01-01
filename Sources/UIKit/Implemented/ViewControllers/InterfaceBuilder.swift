@@ -234,13 +234,15 @@ extension NSCoder {
             recognizer.addTarget(handler: { r in UIApplication.shared.sendAction(action, to: nil, from: r, for: nil) })
             return
         }
-        // The recognizer keeps its targets strongly, so even a target that gets the selector itself is reached
-        // through an object that holds it weakly.
+        // The recognizer holds its targets weakly, so it keeps the forwarding object itself, and that object holds
+        // the target weakly.
         let forward = call ?? { [weak target] sender, event in
             guard let target else { return }
             UIApplication.shared.sendAction(action, to: target, from: sender, for: event)
         }
-        recognizer.addTarget(_IBActionTarget(action: action, call: forward), action: action)
+        let forwarder = _IBActionTarget(action: action, call: forward)
+        recognizer._retainedActionTargets.append(forwarder)
+        recognizer.addTarget(forwarder, action: action)
     }
 
     private static func _target(_ target: AnyObject?, _ action: Selector, _ call: (@MainActor (Any?, UIEvent?) -> Void)?,

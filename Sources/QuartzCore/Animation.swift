@@ -541,8 +541,9 @@ open class CATransaction: NSObject, @unchecked Sendable {
 }
 
 /// Calls its target every frame. The platform layer drives `_tick(timestamp:)` from the vsync callback.
+/// As on iOS, the link keeps its target until it's invalidated.
 open class CADisplayLink: NSObject, @unchecked Sendable {
-    private weak var target: AnyObject?
+    private var target: AnyObject?
     private let selector: Selector?
     private let handler: ((CADisplayLink) -> Void)?
     open private(set) var timestamp: CFTimeInterval = 0
@@ -577,7 +578,10 @@ open class CADisplayLink: NSObject, @unchecked Sendable {
         CALayer.markDirty()
     }
     open func remove(from runloop: RunLoop, forMode mode: RunLoop.Mode) { invalidate() }
-    open func invalidate() { Self.active.removeAll { $0 === self } }
+    open func invalidate() {
+        Self.active.removeAll { $0 === self }
+        target = nil
+    }
 
     /// True if any display link wants frames (the platform keeps vsync callbacks coming).
     public static var _wantsFrames: Bool { active.contains { !$0.isPaused } }
