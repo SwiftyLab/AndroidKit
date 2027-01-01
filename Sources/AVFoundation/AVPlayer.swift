@@ -533,8 +533,13 @@ open class AVPlayer: NSObject, @unchecked Sendable {
     private var _layers: [WeakLayer] = []
 
     /// The layer showing the video: the one most recently given this player.
+    /// The layer the native view follows: the latest one on screen, as every layer of a player shows its video on
+    /// iOS, or the latest of all when none is (a layer made for Picture in Picture needn't be in a window).
     var _displayLayer: AVPlayerLayer? {
-        _layers.last { $0.layer?.player === self }?.layer
+        let layers = _layers.compactMap { $0.layer?.player === self ? $0.layer : nil }
+        guard layers.count > 1, MediaPlatform.isMainQueue else { return layers.last }
+        let shown = MainActor.assumeIsolated { layers.lastIndex { $0._isOnScreen } }
+        return shown.map { layers[$0] } ?? layers.last
     }
 
     func _attach(_ layer: AVPlayerLayer) {

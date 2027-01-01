@@ -137,6 +137,12 @@ open class AVPlayerLayer: CALayer, @unchecked Sendable {
         return bounds.width > 0 && bounds.height > 0
     }
 
+    /// Whether the layer can be seen, for the player choosing which of its layers shows the video.
+    @MainActor var _isOnScreen: Bool {
+        guard let view = _hostView else { return false }
+        return _isShown(view)
+    }
+
     /// Moves the player's native view to the layer's frame in the window's pixels, if this layer shows the player.
     func _sync(force: Bool = false) {
         guard MediaPlatform.isMainQueue else {

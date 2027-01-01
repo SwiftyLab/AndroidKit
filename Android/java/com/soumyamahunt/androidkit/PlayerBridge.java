@@ -148,6 +148,20 @@ public final class PlayerBridge implements TextureView.SurfaceTextureListener {
         surface = new Surface(texture);
         if (player != null) player.setSurface(surface);
         applyScaling();
+        redrawPausedFrame();
+    }
+
+    /** The seek id of a redraw, which no one waits for. */
+    private static final int REDRAW_SEEK = -1;
+
+    /**
+     * A new texture is empty until the decoder draws into it, which a paused player doesn't do. Moving the player's
+     * view (entering or leaving picture in picture) makes a new texture, so draw the current frame into it again,
+     * as iOS keeps showing the paused frame.
+     */
+    private void redrawPausedFrame() {
+        if (player == null || !prepared || seeking || player.isPlaying() || videoWidth == 0) return;
+        startSeek(player.getCurrentPosition(), true, REDRAW_SEEK);
     }
 
     @Override
@@ -227,7 +241,7 @@ public final class PlayerBridge implements TextureView.SurfaceTextureListener {
                 startSeek(next, waitingSeekExact, waitingSeekID);
             } else {
                 seeking = false;
-                nativeEvent(id, 4, seekID, 0, 0);
+                if (seekID != REDRAW_SEEK) nativeEvent(id, 4, seekID, 0, 0);
             }
         });
         made.setOnCompletionListener(mp -> {
@@ -286,7 +300,7 @@ public final class PlayerBridge implements TextureView.SurfaceTextureListener {
             player.seekTo(millis, exact ? MediaPlayer.SEEK_CLOSEST : MediaPlayer.SEEK_CLOSEST_SYNC);
         } catch (IllegalStateException e) {
             seeking = false;
-            nativeEvent(id, 4, seek, 0, 0);
+            if (seek != REDRAW_SEEK) nativeEvent(id, 4, seek, 0, 0);
         }
     }
 

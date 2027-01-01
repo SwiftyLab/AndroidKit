@@ -935,6 +935,33 @@ extension SharedStateTests {
         }
     }
 
+    @Test func aLayerOffScreenDoesntHideTheVideoOnScreen() async throws {
+        try await withMedia { media, _ in
+            let root = UIViewController()
+            let w = window(root)
+            let view = VideoView(frame: CGRect(x: 20, y: 40, width: 160, height: 90))
+            root.view.addSubview(view)
+            let player = AVPlayer(url: URL(string: "https://example.com/a.mp4")!)
+            view.playerLayer.player = player
+            let native = try #require(media.players.first)
+            try await until { native.visible.last == true }
+
+            // A second layer for the same player, in no window (as one made for Picture in Picture is): the video
+            // stays over the view that shows it, as it does on iOS.
+            let offScreen = AVPlayerLayer(player: player)
+            let settled = native.visible.count
+            try await until { native.visible.count > settled }
+            #expect(native.visible.last == true)
+            #expect(native.frames.last?.x == Int((20 * w.screen.scale).rounded()))
+            withExtendedLifetime(offScreen) {}
+
+            // With the view gone too, nothing shows it.
+            view.removeFromSuperview()
+            try await until { native.visible.last == false }
+            #expect(native.visible.last == false)
+        }
+    }
+
     @Test func playerViewControllerShowsItsPlayer() async throws {
         try await withMedia { media, _ in
             let controller = AVPlayerViewController()
