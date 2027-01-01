@@ -88,10 +88,48 @@ extension View {
         }
     }
 
-    /// The background of bars: AndroidKit keeps the bars' own.
-    public func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View { self }
-    public func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { self }
-    public func toolbarColorScheme(_ colorScheme: ColorScheme?, for bars: ToolbarPlacement...) -> some View { self }
+    /// The background of bars while this screen shows: the navigation bar (for `.automatic` too), the tab bar or
+    /// the bottom toolbar. A color fills the bar; other styles fill it with their color, a material its blur.
+    public func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {
+        environmentReader { environment in
+            _navigationItem { controller in
+                let color = AnyShapeStyle(style)._resolve(in: environment).color
+                let material = style is Material
+                _BarAppearances.change(bars, of: controller) { appearance in
+                    if material {
+                        appearance.configureWithDefaultBackground()
+                    } else {
+                        appearance.configureWithOpaqueBackground()
+                        appearance.backgroundColor = color
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether bars draw their background while this screen shows: `.visible` draws it even where iOS leaves the
+    /// navigation bar clear at the top of a scroll view, `.hidden` leaves the bar transparent.
+    public func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
+        _navigationItem { controller in _BarAppearances.setBackground(visibility, bars, of: controller) }
+    }
+
+    /// The color scheme of bars while this screen shows: their titles and buttons take the scheme's colors, over the
+    /// background `toolbarBackground` gives them.
+    public func toolbarColorScheme(_ colorScheme: ColorScheme?, for bars: ToolbarPlacement...) -> some View {
+        _navigationItem { controller in
+            let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : colorScheme == .light ? .light : .unspecified
+            let label = style == .unspecified ? UIColor.label : UIColor.label.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+            _BarAppearances.change(bars, of: controller) { appearance in
+                if let bar = appearance as? UINavigationBarAppearance {
+                    bar.titleTextAttributes[.foregroundColor] = label
+                    bar.largeTitleTextAttributes[.foregroundColor] = label
+                }
+            }
+            if bars.isEmpty || bars.contains(where: { $0.kind == .navigationBar || $0.kind == .automatic }) {
+                controller.navigationController?.navigationBar.overrideUserInterfaceStyle = style
+            }
+        }
+    }
     public func toolbarRole(_ role: ToolbarRole) -> some View { self }
     public func navigationBarItems<L: View, T: View>(leading: L, trailing: T) -> some View {
         toolbar {
@@ -364,5 +402,49 @@ struct _ToolbarModifier: ViewModifier, _PrimitiveModifier {
 extension Array where Element == UIView? {
     fileprivate func elementsEqualIdentity(_ other: [UIView?]) -> Bool {
         count == other.count && Set(compactMap { $0.map(ObjectIdentifier.init) }) == Set(other.compactMap { $0.map(ObjectIdentifier.init) })
+    }
+}
+
+/// The appearances of the bars a screen's toolbar modifiers restyle: the navigation item's own, so other screens keep
+/// theirs, and the tab bar's and bottom toolbar's.
+@MainActor enum _BarAppearances {
+    static func change(_ bars: [ToolbarPlacement], of controller: UIViewController, _ change: (UIBarAppearance) -> Void) {
+        let kinds = bars.isEmpty ? [ToolbarPlacement.Kind.automatic] : bars.map(\.kind)
+        if kinds.contains(where: { $0 == .navigationBar || $0 == .automatic }) {
+            let item = controller.navigationItem
+            let standard = item.standardAppearance ?? UINavigationBarAppearance()
+            change(standard)
+            item.standardAppearance = standard
+            let edge = item.scrollEdgeAppearance ?? UINavigationBarAppearance(barAppearance: standard)
+            change(edge)
+            item.scrollEdgeAppearance = edge
+            item.compactAppearance = standard
+        }
+        if kinds.contains(.tabBar), let bar = controller.tabBarController?.tabBar {
+            let appearance = bar.standardAppearance
+            change(appearance)
+            bar.standardAppearance = appearance
+            bar.scrollEdgeAppearance = appearance
+        }
+        if kinds.contains(.bottomBar), let bar = controller.navigationController?.toolbar {
+            let appearance = bar.standardAppearance
+            change(appearance)
+            bar.standardAppearance = appearance
+            bar.scrollEdgeAppearance = appearance
+        }
+    }
+
+    static func setBackground(_ visibility: Visibility, _ bars: [ToolbarPlacement], of controller: UIViewController) {
+        switch visibility {
+        case .hidden:
+            change(bars, of: controller) { $0.configureWithTransparentBackground() }
+        case .visible:
+            // The bar's background at the scroll edge too.
+            change(bars, of: controller) { appearance in
+                if appearance.backgroundColor == nil, appearance.backgroundEffect == nil { appearance.configureWithDefaultBackground() }
+            }
+        default:
+            break
+        }
     }
 }

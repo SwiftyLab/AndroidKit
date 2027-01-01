@@ -10,7 +10,7 @@ extension EventModifiers {
     public typealias Element = EventModifiers
     public typealias ArrayLiteralElement = EventModifiers
 
-    public static let capsLock = EventModifiers(rawValue: 16)
+    public static let capsLock = EventModifiers(rawValue: 1)
     public static let numericPad = EventModifiers(rawValue: 32)
     public static let function = EventModifiers(rawValue: 64)
     public static let all: EventModifiers = [.shift, .control, .option, .command, .capsLock, .numericPad, .function]

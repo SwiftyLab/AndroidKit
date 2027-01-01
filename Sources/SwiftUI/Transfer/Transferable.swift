@@ -69,6 +69,10 @@ struct _TransferEntry<Item>: @unchecked Sendable {
     var importData: (@Sendable (Data) async throws -> Item)?
     var fileName: (@Sendable (Item) -> String?)?
     var condition: (@Sendable (Item) -> Bool)?
+    /// For a file representation: the file it hands over, which keeps its name.
+    var exportFile: (@Sendable (Item) async throws -> URL)?
+    /// For a file representation: makes the item from a file (and whether it's the original).
+    var importFile: (@Sendable (URL, Bool) async throws -> Item)?
 }
 
 /// A representation that knows its entries itself, instead of through its `body`.
@@ -124,15 +128,27 @@ extension Transferable {
 
     /// The value's data in `contentType`, or in its first exported type when nil.
     public func exported(as contentType: UTType?) async throws -> Data {
-        let entries = _TransferEntries.of(Self.self).filter { $0.export != nil && ($0.condition?(self) ?? true) }
-        let entry = contentType.map { type in entries.first { $0.contentType == type } ?? entries.first { $0.contentType.conforms(to: type) } }
-            ?? entries.first
-        guard let export = entry?.export else { throw _TransferError.noRepresentation(contentType) }
+        guard let export = exportEntry(for: contentType)?.export else { throw _TransferError.noRepresentation(contentType) }
         return try await export(self)
+    }
+
+    /// The entry that exports `contentType` (or the first that exports anything, for nil).
+    func exportEntry(for contentType: UTType?) -> _TransferEntry<Self>? {
+        let entries = _TransferEntries.of(Self.self).filter { $0.export != nil && ($0.condition?(self) ?? true) }
+        return contentType.map { type in entries.first { $0.contentType == type } ?? entries.first { $0.contentType.conforms(to: type) } }
+            ?? entries.first
     }
 
     /// Writes the value to a file in `destinationDirectory` and returns its URL.
     public func export(to destinationDirectory: URL, contentType: UTType?) async throws -> URL {
+        if let exportFile = exportEntry(for: contentType)?.exportFile {
+            // A file representation's file, under its own name unless one is suggested.
+            let source = try await exportFile(self)
+            let destination = destinationDirectory.appendingPathComponent(suggestedFilename ?? source.lastPathComponent)
+            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+            try FileManager.default.copyItem(at: source, to: destination)
+            return destination
+        }
         let data = try await exported(as: contentType)
         let type = contentType ?? exportedContentTypes().first
         var name = suggestedFilename ?? UUID().uuidString
@@ -161,8 +177,15 @@ extension Transferable {
 
     /// Makes a value from the contents of a file.
     public init(importing file: URL, contentType: UTType?) async throws {
+        let type = contentType ?? UTType(filenameExtension: file.pathExtension)
+        let entries = _TransferEntries.of(Self.self).filter { $0.importFile != nil }
+        if let importFile = (type.flatMap { type in entries.first { $0.contentType == type } ?? entries.first { type.conforms(to: $0.contentType) } }
+                             ?? (type == nil ? entries.first : nil))?.importFile {
+            self = try await importFile(file, false)
+            return
+        }
         let data = try Data(contentsOf: file)
-        try await self.init(importing: data, contentType: contentType ?? UTType(filenameExtension: file.pathExtension))
+        try await self.init(importing: data, contentType: type)
     }
 }
 

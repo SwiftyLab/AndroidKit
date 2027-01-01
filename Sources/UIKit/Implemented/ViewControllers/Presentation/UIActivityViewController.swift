@@ -207,11 +207,12 @@ import DeveloperToolsSupport
             }
         }
         let subject = _subject()
+        let title = _previewTitle()
         _watchReturn()
         if !files.isEmpty, let service = _DocumentPlatform.documents {
             let text = texts.isEmpty ? nil : texts.joined(separator: "\n")
             if !service.shareFiles(paths: files.map(\.path), mimeTypes: files.map { _DocumentPlatform.mimeType(forPath: $0.path) },
-                                   text: text, subject: subject, title: nil) {
+                                   text: text, subject: subject, title: title) {
                 _finish(completed: false)
             }
             return
@@ -223,7 +224,7 @@ import DeveloperToolsSupport
             _finish(completed: false)
             return
         }
-        if !service.share(shareItems, subject: subject, title: nil) {
+        if !service.share(shareItems, subject: subject, title: title) {
             _finish(completed: false)
         }
     }
@@ -248,6 +249,19 @@ import DeveloperToolsSupport
             guard let source = item as? any UIActivityItemSource else { continue }
             if let subject = _OptionalRequirement.probe({ source.activityViewController(self, subjectForActivityType: nil) }), !subject.isEmpty {
                 return subject
+            }
+        }
+        return nil
+    }
+
+    /// The title of the first item source's link metadata, which iOS's sheet shows in its header: Android's
+    /// sheet shows it as the shared content's title.
+    private func _previewTitle() -> String? {
+        for item in _items {
+            guard let source = item as? any UIActivityItemSource else { continue }
+            if let metadata = _OptionalRequirement.probe({ source.activityViewControllerLinkMetadata(self) }),
+               let title = metadata?.title, !title.isEmpty {
+                return title
             }
         }
         return nil

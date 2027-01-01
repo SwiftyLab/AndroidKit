@@ -92,6 +92,8 @@ import DeveloperToolsSupport
     // MARK: Text
 
     open weak var delegate: (any UISearchBarDelegate)?
+    /// Called when the field's selection changes while it's edited (SwiftUI's `searchSelection`).
+    package var _selectionDidChange: (@MainActor () -> Void)?
 
     open var searchTextField: UISearchTextField { _field }
 
@@ -555,6 +557,7 @@ final class _SearchFieldDelegate: NSObject, UITextFieldDelegate {
         searchBar?._shouldChange(range, string) ?? true
     }
     func textFieldShouldClear(_ textField: UITextField) -> Bool { true }
+    func textFieldDidChangeSelection(_ textField: UITextField) { searchBar?._selectionDidChange?() }
     /// Search: the delegate's `searchBarSearchButtonClicked`; the field keeps editing, as on iOS.
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         searchBar?._searchPressed()

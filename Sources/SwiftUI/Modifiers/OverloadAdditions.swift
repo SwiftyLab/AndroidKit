@@ -13,11 +13,8 @@ extension View {
         }
     }
 
-    /// A keyboard shortcut for the control, or none. As the other forms, it's accepted and does nothing.
-    public func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> some View { self }
-
-    /// The space between the sections of a list. As `listSectionSpacing(_:)` with a number, lists keep their own.
-    public func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View { self }
+    /// The space between the sections of a grouped list: `.compact` closes them up, `.default` keeps the list's.
+    public func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View { environment(\._listSectionSpacing, spacing.spacing) }
 }
 
 /// Control sizes in order from the smallest, as iOS compares them.

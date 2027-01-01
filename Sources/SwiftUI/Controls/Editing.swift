@@ -176,6 +176,11 @@ struct _EditableRow: View {
     let onMove: ((IndexSet, Int) -> Void)?
 
     var body: some View {
+        let deletable = ViewInspection.layoutValue(_DeleteDisabledKey.self, in: view) != true
+        let movable = ViewInspection.layoutValue(_MoveDisabledKey.self, in: view) != true
+        let onDelete = deletable ? onDelete : nil
+        let onMove = movable ? onMove : nil
+        let offset = offset
         HStack(spacing: 12) {
             if editing, let onDelete {
                 Button { onDelete(IndexSet(integer: offset)) } label: {
@@ -194,6 +199,28 @@ struct _EditableRow: View {
                     .disabled(offset >= count - 1)
             }
         }
+        // The row's own layout values (its insets, background, swipe actions) reach the list through the edit
+        // buttons around it; out of edit mode a deletable row offers Delete as its trailing swipe action.
+        .modifier(_RowValueForwarding())
+        .layoutValue(key: _DefaultDeleteSwipeKey.self, value: onDelete.map { delete in _RowDelete { delete(IndexSet(integer: offset)) } })
+    }
+}
+
+/// Gives a list the layout values of the row inside an edit row's stack, rather than the stack's own (none).
+struct _RowValueForwarding: ViewModifier, _PrimitiveModifier {
+    typealias Body = Never
+    func makeNode() -> ViewNode { RowValueForwardingNode() }
+}
+
+@MainActor final class RowValueForwardingNode: ModifierNode<_RowValueForwarding> {
+    override func layoutValue(_ key: ObjectIdentifier) -> Any? {
+        var node: ViewNode? = child
+        while let current = node, !(current is StackNode) { node = (current as? SingleChildNode)?.child }
+        guard let stack = node as? StackNode else { return child?.layoutValue(key) }
+        for item in stack.child?.layoutItems ?? [] {
+            if let value = item.layoutValue(key) { return value }
+        }
+        return nil
     }
 }
 

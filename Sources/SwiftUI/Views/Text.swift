@@ -420,6 +420,17 @@ extension Text {
         }
     }
 
+    /// The style text starts from: the environment's font and color, with the underlines, strikethroughs, kerning
+    /// and baseline offsets that the view modifiers around it set.
+    static func environmentStyle(_ environment: EnvironmentValues) -> TextStyle {
+        let root = TextStyle(font: environment.font ?? .body, color: environment.foregroundColor)
+        let modifiers = environment._textModifiers
+        guard !modifiers.isEmpty else { return root }
+        var carrier = Text(verbatim: "")
+        carrier.modifiers = modifiers
+        return carrier.style(root, environment)
+    }
+
     func style(_ base: TextStyle, _ environment: EnvironmentValues) -> TextStyle {
         var style = base
         for modifier in modifiers {
@@ -444,7 +455,7 @@ extension Text {
 
     /// The attributed string the label draws.
     func attributedString(in environment: EnvironmentValues, base: TextStyle? = nil) -> NSAttributedString {
-        let base = base ?? TextStyle(font: environment.font ?? .body, color: environment.foregroundColor)
+        let base = base ?? Text.environmentStyle(environment)
         let style = style(base, environment)
         let result = NSMutableAttributedString(string: "")
         switch storage {
@@ -561,7 +572,21 @@ extension Text {
         if label.lineBreakMode != mode { label.lineBreakMode = mode }
         label.adjustsFontSizeToFitWidth = environment.minimumScaleFactor < 1
         label.minimumScaleFactor = environment.minimumScaleFactor
+        label.allowsDefaultTighteningForTruncation = environment.allowsTightening
         label.accessibilityLabel = label.attributedText?.string
+        updateSelection(environment._textSelectable)
+    }
+
+    /// Lets a long press on selectable text show a menu with Copy, which copies the whole text.
+    private var selection: _TextSelectionMenu?
+
+    private func updateSelection(_ selectable: Bool) {
+        if selectable, selection == nil {
+            selection = _TextSelectionMenu(label: label)
+        } else if !selectable, let selection {
+            selection.remove()
+            self.selection = nil
+        }
     }
 
     /// The tallest line height text drawn at `Text.Scale.secondary` had before it was scaled; 0 if none was.
@@ -647,5 +672,42 @@ extension Text {
     override func lastBaseline(size: CGSize) -> CGFloat? {
         guard let text = label.attributedText, text.length > 0, let font = text.attribute(.font, at: text.length - 1, effectiveRange: nil) as? UIFont else { return nil }
         return size.height + font.descender
+    }
+}
+
+/// The menu of selectable text: a long press shows Copy above the text.
+@MainActor final class _TextSelectionMenu: NSObject, UIEditMenuInteractionDelegate {
+    private weak var label: UILabel?
+    private var interaction: UIEditMenuInteraction!
+    private let press = UILongPressGestureRecognizer()
+
+    init(label: UILabel) {
+        self.label = label
+        super.init()
+        interaction = UIEditMenuInteraction(delegate: self)
+        press.addTarget { [weak self] recognizer in
+            guard recognizer.state == .began, let self, let label = self.label else { return }
+            self.showMenu(at: recognizer.location(in: label))
+        }
+        label.addInteraction(interaction)
+        label.addGestureRecognizer(press)
+        label.isUserInteractionEnabled = true
+    }
+
+    func remove() {
+        label?.removeInteraction(interaction)
+        label?.removeGestureRecognizer(press)
+        label?.isUserInteractionEnabled = false
+    }
+
+    /// Shows the menu pointing at `point` in the label.
+    func showMenu(at point: CGPoint) {
+        interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        let text = label?.attributedText?.string ?? label?.text ?? ""
+        return UIMenu(children: [UIAction(title: "Copy") { _ in UIPasteboard.general.string = text }])
     }
 }

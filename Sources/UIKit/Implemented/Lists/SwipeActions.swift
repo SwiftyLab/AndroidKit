@@ -92,8 +92,8 @@ import DeveloperToolsSupport
 
 // MARK: - Swipe tracking
 
-/// What a table or list collection view tells the swipe controller about its rows.
-@MainActor protocol _UISwipeActionsOwner: UIScrollView {
+/// What a table or list collection view (or SwiftUI's list) tells the swipe controller about its rows.
+@MainActor package protocol _UISwipeActionsOwner: UIScrollView {
     func _swipeConfiguration(at indexPath: IndexPath, leading: Bool) -> UISwipeActionsConfiguration?
     func _swipeIndexPath(at point: CGPoint) -> IndexPath?
     func _swipeCell(at indexPath: IndexPath) -> UIView?
@@ -104,7 +104,7 @@ import DeveloperToolsSupport
 
 /// Swipes a row sideways to reveal its actions: the row slides over a view of action buttons laid behind
 /// it (a sibling, so the row's own background moves with it). A long enough swipe runs the first action.
-@MainActor final class _UISwipeActionsController: NSObject, UIGestureRecognizerDelegate {
+@MainActor package final class _UISwipeActionsController: NSObject, UIGestureRecognizerDelegate {
     private weak var owner: (any _UISwipeActionsOwner)?
     private let pan = _UISwipeActionsPanGestureRecognizer(target: nil, action: nil)
 
@@ -119,7 +119,7 @@ import DeveloperToolsSupport
     private var startOffset: CGFloat = 0
     private var fullSwipeArmed = false
 
-    init(owner: any _UISwipeActionsOwner) {
+    package init(owner: any _UISwipeActionsOwner) {
         self.owner = owner
         super.init()
         pan.delegate = self
@@ -127,11 +127,11 @@ import DeveloperToolsSupport
         owner.addGestureRecognizer(pan)
     }
 
-    var isOpen: Bool { indexPath != nil }
+    package var isOpen: Bool { indexPath != nil }
 
     /// Whether the touch is on the revealed actions: the actions view spans the whole row behind it, so a
     /// touch on the part of the row still showing isn't (it closes the actions, as on iOS).
-    func contains(_ touch: UITouch) -> Bool {
+    package func contains(_ touch: UITouch) -> Bool {
         guard let v = actionsView, v.superview != nil, v.bounds.contains(touch.location(in: v)) else { return false }
         if let cell, cell.bounds.contains(touch.location(in: cell)) { return false }
         return true
@@ -139,18 +139,18 @@ import DeveloperToolsSupport
 
     /// While a row's actions show, a touch anywhere else in the list is the list's, which closes them: the other
     /// rows' own controls (a delete button, a reorder grip) don't act on it.
-    func hitTest(_ point: CGPoint, hit: UIView?) -> UIView? {
+    package func hitTest(_ point: CGPoint, hit: UIView?) -> UIView? {
         guard isOpen, let owner, let hit, hit !== owner, let v = actionsView, v.superview != nil else { return hit }
         if let cell, cell.bounds.contains(cell.convert(point, from: owner)) { return owner }
         return v.bounds.contains(v.convert(point, from: owner)) ? hit : owner
     }
 
     /// The row's frame moved by the swipe, for the owner placing its cells.
-    func displacement(for view: UIView) -> CGFloat { view === cell ? offset : 0 }
+    package func displacement(for view: UIView) -> CGFloat { view === cell ? offset : 0 }
 
     // MARK: Gesture
 
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    package func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let owner, !owner._listIsEditing else { return false }
         let t = pan.translation(in: owner)
         guard abs(t.x) > abs(t.y) else { return false }
@@ -277,14 +277,14 @@ import DeveloperToolsSupport
     }
 
     /// Opens the trailing (or leading) actions of a row without a swipe (a delete accessory's tap).
-    func reveal(at ip: IndexPath, leading: Bool) {
+    package func reveal(at ip: IndexPath, leading: Bool) {
         guard let owner, !isOpen, let config = owner._swipeConfiguration(at: ip, leading: leading), !config.actions.isEmpty,
               let cell = owner._swipeCell(at: ip) else { return }
         _open(ip, cell: cell, leading: leading, configuration: config)
         UIView.animate(withDuration: 0.3, delay: 0, options: .allowUserInteraction) { self._setOffset(leading ? self.openWidth : -self.openWidth) }
     }
 
-    func close(animated: Bool) {
+    package func close(animated: Bool) {
         guard isOpen else { return }
         let cell = self.cell
         let view = actionsView
@@ -313,7 +313,7 @@ import DeveloperToolsSupport
 
     /// Runs an action's handler; the row closes when it calls the completion (a destructive action that
     /// succeeded leaves it to the app to delete the row).
-    func _perform(_ action: UIContextualAction) {
+    package func _perform(_ action: UIContextualAction) {
         guard let view = actionsView else { return }
         let source = view.button(for: action) ?? view
         action.handler(action, source) { [weak self] _ in

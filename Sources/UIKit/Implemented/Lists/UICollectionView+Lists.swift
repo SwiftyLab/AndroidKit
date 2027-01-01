@@ -627,18 +627,18 @@ extension UICollectionViewListCell {
 // MARK: - Swipe actions owner
 
 extension UICollectionView: _UISwipeActionsOwner {
-    func _swipeConfiguration(at indexPath: IndexPath, leading: Bool) -> UISwipeActionsConfiguration? {
+    package func _swipeConfiguration(at indexPath: IndexPath, leading: Bool) -> UISwipeActionsConfiguration? {
         guard let layout = collectionViewLayout as? UICollectionViewCompositionalLayout,
               let section = layout._sections.first(where: { $0.index == indexPath.section }), let list = section.section._list else { return nil }
         let provider = leading ? list.configuration.leadingSwipeActionsConfigurationProvider : list.configuration.trailingSwipeActionsConfigurationProvider
         return provider?(indexPath)
     }
 
-    func _swipeIndexPath(at point: CGPoint) -> IndexPath? { indexPathForItem(at: point) }
+    package func _swipeIndexPath(at point: CGPoint) -> IndexPath? { indexPathForItem(at: point) }
 
-    func _swipeCell(at indexPath: IndexPath) -> UIView? { cellForItem(at: indexPath) }
+    package func _swipeCell(at indexPath: IndexPath) -> UIView? { cellForItem(at: indexPath) }
 
-    func _swipeStateDidChange(_ cell: UIView, swiped: Bool) {
+    package func _swipeStateDidChange(_ cell: UIView, swiped: Bool) {
         (cell as? UICollectionViewCell)?._isSwiped = swiped
         if !swiped { setNeedsLayout() }
     }

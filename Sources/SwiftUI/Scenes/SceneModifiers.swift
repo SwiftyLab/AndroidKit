@@ -74,14 +74,21 @@ extension Scene {
     /// The label style of the window's toolbar items, which Android has no window toolbar for.
     nonisolated public func windowToolbarLabelStyle(_ toolbarLabelStyle: Binding<ToolbarLabelStyle>) -> some Scene { self }
 
-    /// Adds commands to the app's menus. Android has no menu bar or shortcut overlay, so they're not shown.
-    nonisolated public func commands<Content>(@CommandsBuilder content: () -> Content) -> some Scene where Content: Commands { self }
+    /// Adds commands to the app's main menu. Android has no menu bar: the commands' keyboard shortcuts work from a
+    /// hardware keyboard while the scene shows, and holding Ctrl lists them.
+    nonisolated public func commands<Content>(@CommandsBuilder content: () -> Content) -> some Scene where Content: Commands {
+        let commands = content()
+        return _modifyingContent { AnyView($0.modifier(_SceneCommandsModifier(commands: commands))) }
+    }
 
     /// Removes the scene's default commands; there are none on Android.
     nonisolated public func commandsRemoved() -> some Scene { self }
 
-    /// Replaces the app's commands. Android has no menu bar or shortcut overlay, so they're not shown.
-    nonisolated public func commandsReplaced<Content>(@CommandsBuilder content: () -> Content) -> some Scene where Content: Commands { self }
+    /// Replaces the scene's commands with these: as `commands(content:)`, since Android's scenes have no others.
+    nonisolated public func commandsReplaced<Content>(@CommandsBuilder content: () -> Content) -> some Scene where Content: Commands {
+        let commands = content()
+        return _modifyingContent { AnyView($0.modifier(_SceneCommandsModifier(commands: commands))) }
+    }
 
     /// The title of a document group's launch screen.
     nonisolated public func documentLaunchTitle(_ title: Text) -> some Scene { self }
@@ -211,8 +218,8 @@ extension UISceneSessionActivationRequest {
 
 // MARK: Commands
 
-/// Menu bar commands. An iPhone shows none, and Android has no menu bar or keyboard shortcut overlay, so they're
-/// kept and not shown; `keyboardShortcut` on the buttons inside does nothing either.
+/// Menu bar commands. Android has no menu bar: they go in UIKit's main menu, where the buttons' keyboard shortcuts
+/// work from a hardware keyboard and are listed while Ctrl is held.
 @MainActor @preconcurrency
 public protocol Commands {
     associatedtype Body: Commands
@@ -289,21 +296,21 @@ public struct CommandsBuilder {
 
 /// A group of menu commands placed next to, or instead of, one of the system's groups.
 nonisolated public struct CommandGroup<Content>: Commands where Content: View {
-    let placement: CommandGroupPlacement
+    let placement: _CommandPlacement
     let content: Content
 
     nonisolated public init(before group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
-        placement = group
+        placement = _CommandPlacement(group: group, mode: .before)
         content = addition()
     }
 
     nonisolated public init(after group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
-        placement = group
+        placement = _CommandPlacement(group: group, mode: .after)
         content = addition()
     }
 
     nonisolated public init(replacing group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
-        placement = group
+        placement = _CommandPlacement(group: group, mode: .replacing)
         content = addition()
     }
 

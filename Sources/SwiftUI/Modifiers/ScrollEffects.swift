@@ -5,8 +5,8 @@ import UIKit
 // MARK: Visual effects
 
 /// Changes to how a view is drawn that don't change its layout, worked out from its geometry by `visualEffect` or
-/// from its scroll phase by `scrollTransition`. AndroidKit applies offset, scale, rotation and opacity; the other
-/// effects (blur, brightness, saturation and the like) do nothing.
+/// from its scroll phase by `scrollTransition`. AndroidKit applies offset, scale, rotation, opacity, the color filters
+/// and blur; `blendMode` does nothing.
 public protocol VisualEffect: Sendable {}
 
 /// The visual effect that changes nothing, the start of a chain of effects.
@@ -21,6 +21,7 @@ public struct _VisualEffectChain: VisualEffect {
         case scale(CGSize, UnitPoint)
         case rotation(Angle, UnitPoint)
         case opacity(Double)
+        case filter(_FilterKind)
     }
 
     var steps: [Step]
@@ -40,13 +41,14 @@ extension VisualEffect {
     }
     public func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> some VisualEffect { adding(.rotation(angle, anchor)) }
     public func opacity(_ opacity: Double) -> some VisualEffect { adding(.opacity(opacity)) }
-    public func blur(radius: CGFloat, opaque: Bool = false) -> some VisualEffect { self }
-    public func brightness(_ amount: Double) -> some VisualEffect { self }
-    public func contrast(_ amount: Double) -> some VisualEffect { self }
-    public func saturation(_ amount: Double) -> some VisualEffect { self }
-    public func grayscale(_ amount: Double) -> some VisualEffect { self }
-    public func hueRotation(_ angle: Angle) -> some VisualEffect { self }
-    public func colorMultiply(_ color: Color) -> some VisualEffect { self }
+    /// Blurs the view, as `View.blur(radius:opaque:)` does.
+    public func blur(radius: CGFloat, opaque: Bool = false) -> some VisualEffect { adding(.filter(.blur(radius: radius, opaque: opaque))) }
+    public func brightness(_ amount: Double) -> some VisualEffect { adding(.filter(.brightness(amount))) }
+    public func contrast(_ amount: Double) -> some VisualEffect { adding(.filter(.contrast(amount))) }
+    public func saturation(_ amount: Double) -> some VisualEffect { adding(.filter(.saturation(amount))) }
+    public func grayscale(_ amount: Double) -> some VisualEffect { adding(.filter(.grayscale(amount))) }
+    public func hueRotation(_ angle: Angle) -> some VisualEffect { adding(.filter(.hueRotation(angle))) }
+    public func colorMultiply(_ color: Color) -> some VisualEffect { adding(.filter(.colorMultiply(color))) }
 }
 
 /// A node whose effect depends on where the view is, recomputed after each layout and as the scroll view it's in
@@ -77,6 +79,14 @@ extension VisualEffect {
         }
     }
 
+    /// The view's frame in the outermost view it's in, for views outside a window.
+    var rootFrame: CGRect? {
+        guard let rect = lastRect, let container = lastContainer else { return nil }
+        var root: UIView = container
+        while let parent = root.superview { root = parent }
+        return container.convert(rect, to: root)
+    }
+
     /// Called after layout (from `applyEffect`) and whenever the scroll view scrolls.
     func geometryChanged() {}
 
@@ -98,10 +108,12 @@ extension VisualEffect {
         return (Double(overlap / length), (minF + maxF) / 2 < (minV + maxV) / 2)
     }
 
-    /// Applies `steps` to `view`, about its center.
+    /// Applies `steps` to `view`, about its center. The filters apply in order, to the view's drawing before its
+    /// transform.
     func apply(_ steps: [_VisualEffectChain.Step], to view: UIView) {
         var transform = CGAffineTransform.identity
         var alpha: CGFloat = 1
+        var filters: [_CALayerFilter] = []
         let bounds = view.bounds
         func about(_ anchor: UnitPoint, _ t: CGAffineTransform) -> CGAffineTransform {
             let dx = (anchor.x - 0.5) * bounds.width, dy = (anchor.y - 0.5) * bounds.height
@@ -113,8 +125,10 @@ extension VisualEffect {
             case let .scale(scale, anchor): transform = transform.concatenating(about(anchor, CGAffineTransform(scaleX: scale.width, y: scale.height)))
             case let .rotation(angle, anchor): transform = transform.concatenating(about(anchor, CGAffineTransform(rotationAngle: CGFloat(angle.radians))))
             case .opacity(let opacity): alpha *= CGFloat(max(0, min(1, opacity)))
+            case .filter(let filter): filters.append(filter.layerFilter(in: environment))
             }
         }
+        if view.layer._filters != filters { view.layer._filters = filters }
         if view.transform != transform { view.transform = transform }
         if view.alpha != alpha { view.alpha = alpha }
     }
@@ -128,7 +142,8 @@ struct _VisualEffectModifier: ViewModifier, _PrimitiveModifier {
 
 @MainActor final class VisualEffectNode: ScrollTrackingNode<_VisualEffectModifier> {
     override func geometryChanged() {
-        guard let size = lastRect?.size, let frame = windowFrame else { return }
+        // Outside a window (an `ImageRenderer`'s content), the frame in the outermost view.
+        guard let size = lastRect?.size, let frame = windowFrame ?? rootFrame else { return }
         apply(modifier.effect(geometryProxy(size: size, global: frame)), to: wrapper)
     }
 }
@@ -248,6 +263,9 @@ struct _ScrollTransitionModifier: ViewModifier, _PrimitiveModifier {
                 result.append(.rotation(.radians(Double(lerp(CGFloat(x.radians), CGFloat(y.radians)))), anchor))
             case let (.opacity(x), .opacity(y)):
                 result.append(.opacity(Double(lerp(CGFloat(x), CGFloat(y)))))
+            case let (.filter(x), .filter(y)):
+                guard let mixed = x.interpolated(to: y, t) else { return t < 0.5 ? from : to }
+                result.append(.filter(mixed))
             default:
                 return t < 0.5 ? from : to
             }

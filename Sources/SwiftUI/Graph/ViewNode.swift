@@ -19,7 +19,9 @@ enum Graph {
         if Thread.isMainThread {
             MainActor.assumeIsolated { body() }
         } else {
-            DispatchQueue.main.async { MainActor.assumeIsolated { body() } }
+            // A change made in `withAnimation` off the main thread animates too.
+            let animation = _AnimationContext.box
+            DispatchQueue.main.async { MainActor.assumeIsolated { _AnimationContext.restoring(animation) { body() } } }
         }
     }
 }

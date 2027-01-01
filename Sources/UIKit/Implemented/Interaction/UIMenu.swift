@@ -286,6 +286,8 @@ extension UIDeferredMenuElement {
 @preconcurrency @MainActor open class UIKeyCommand: UICommand {
     var _input: String?
     var _modifierFlags: UIKeyModifierFlags = []
+    /// Run in place of sending the action, for commands SwiftUI makes from its buttons and menu commands.
+    package var _perform: (@MainActor () -> Void)?
 
     public override init() { super.init() }
     public required init?(coder: NSCoder) { super.init(coder: coder) }

@@ -294,17 +294,19 @@ extension View {
     /// Whether choosing a menu item closes the menu. Android's popup menus always close.
     public func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> some View { self }
 
-    /// Flashes the scroll indicators. Android shows them as content scrolls.
-    public func scrollIndicatorsFlash(onAppear: Bool) -> some View { self }
-    public func scrollIndicatorsFlash(trigger value: some Equatable) -> some View { self }
+    /// Flashes the indicators of the scroll views inside when they first show, when `onAppear` is true.
+    public func scrollIndicatorsFlash(onAppear: Bool) -> some View {
+        transformEnvironment(\._scrollIndicatorsFlash) { $0.onAppear = onAppear }
+    }
+
+    /// Flashes the indicators of the scroll views inside each time `value` changes.
+    public func scrollIndicatorsFlash(trigger value: some Equatable) -> some View {
+        transformEnvironment(\._scrollIndicatorsFlash) { $0.trigger = _ScrollFlashTrigger(value) }
+    }
 
     /// Marks content a widget redraws when its data is stale. AndroidKit's widgets don't dim it.
     public func invalidatableContent(_ invalidatable: Bool = true) -> some View { self }
 
-    /// Whether a list row can be deleted with a swipe or in edit mode.
-    public func deleteDisabled(_ isDisabled: Bool) -> some View { self }
-    /// Whether a list row can be moved in edit mode.
-    public func moveDisabled(_ isDisabled: Bool) -> some View { self }
     /// Whether a list row can be selected.
     public func selectionDisabled(_ isDisabled: Bool = true) -> some View { self }
 

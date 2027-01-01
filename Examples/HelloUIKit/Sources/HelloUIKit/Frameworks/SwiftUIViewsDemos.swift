@@ -30,6 +30,15 @@ extension FrameworkDemo {
             FrameworkDemo(title: "ShareLink", subtitle: "Share text, a link and a file through the share sheet") {
                 UIHostingController(rootView: ShareLinkDemo())
             },
+            FrameworkDemo(title: "Swipe actions and context menus", subtitle: "swipeActions, onDelete, refreshable and contextMenu on list rows") {
+                UIHostingController(rootView: NavigationStack { SwipeActionsDemo() })
+            },
+            FrameworkDemo(title: "Keyboard shortcuts", subtitle: "keyboardShortcut on buttons and CommandMenu, with a hardware keyboard") {
+                KeyboardShortcutsDemo.controller()
+            },
+            FrameworkDemo(title: "Search selection", subtitle: "searchSelection follows and moves the search field's selection") {
+                UIHostingController(rootView: NavigationStack { SearchSelectionDemo() })
+            },
         ]
     }
 }
@@ -397,6 +406,14 @@ private struct TableDemo: View {
 
 // MARK: - ShareLink
 
+/// A note that shares as a text file of its own name.
+private struct DemoNote: Transferable {
+    var text: String
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .plainText) { Data($0.text.utf8) }.suggestedFileName("Note.txt")
+    }
+}
+
 private struct ShareLinkDemo: View {
     var body: some View {
         VStack(spacing: 20) {
@@ -404,6 +421,9 @@ private struct ShareLinkDemo: View {
             ShareLink("Share a link", item: URL(string: "https://www.swift.org")!, message: Text("Swift's site"))
             ShareLink(item: Data("Some bytes, shared as a file".utf8), preview: SharePreview("A file")) {
                 Label("Share a file", systemImage: "doc")
+            }
+            ShareLink(item: DemoNote(text: "Buy bread and milk"), preview: SharePreview("Shopping list")) {
+                Label("Share a note", systemImage: "note.text")
             }
         }
         .padding()

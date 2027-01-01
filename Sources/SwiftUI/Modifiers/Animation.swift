@@ -1,6 +1,8 @@
-// Animation, Transaction and the animation modifiers. AndroidKit's views apply changes at once: `withAnimation`
-// runs its body, and the animations themselves compute their curves (see Graphics/CustomAnimation.swift).
+// Animation, Transaction and the animation modifiers. `withAnimation` and `animation(_:value:)` animate the update
+// they cause with a UIKit animation along the animation's curve; the animations themselves also compute their curves
+// (see Graphics/CustomAnimation.swift).
 import Foundation
+import UIKit
 
 /// How a change animates: a timing curve or spring, with delays, speeds and repeats. AndroidKit's views apply
 /// changes without animating them, but an animation computes its values over time (`animate(value:time:context:)`)
@@ -98,25 +100,86 @@ public struct Transaction {
     public init(animation: Animation?) { self.animation = animation }
 }
 
-/// Runs `body`, whose state changes iOS animates. AndroidKit applies them without animating.
+/// Runs `body`, animating the changes its state changes make: views move and resize along `animation`'s curve, and
+/// views that appear fade in.
 @discardableResult
 public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
-    try body()
+    try _AnimationContext.with(animation, body)
 }
 
-/// Runs `body`, then `completion` once its changes are applied.
+/// Runs `body`, animating its changes, then `completion` once the animation is done.
 @discardableResult
 public func withAnimation<Result>(_ animation: Animation? = .default, completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
                                   _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result {
-    let result = try body()
-    DispatchQueue.main.async { completion() }
+    let result = try _AnimationContext.with(animation, body)
+    nonisolated(unsafe) let completion = completion
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(animation?.duration ?? 0, 0)) { completion() }
     return result
 }
 
-/// Runs `body` in `transaction`.
+/// Runs `body` in `transaction`: its animation animates the changes, unless the transaction disables animations.
 @discardableResult
 public func withTransaction<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
-    try body()
+    try _AnimationContext.with(transaction.disablesAnimations ? nil : transaction.animation, body)
+}
+
+/// The animation of the state changes being made now: what `withAnimation` gives the updates they cause. A task
+/// local, so it follows the changes to the main thread (`Graph.onMain` carries it along when it dispatches).
+enum _AnimationContext {
+    /// Boxed, as `Animation` holds an existential.
+    struct Box: @unchecked Sendable { let animation: Animation? }
+
+    @TaskLocal static var box: Box?
+
+    /// The animation of the innermost `withAnimation` running now; nil outside one, `.some(nil)` in `withAnimation(nil)`.
+    static var current: Animation?? { box.map(\.animation) }
+
+    static func with<Result>(_ animation: Animation?, _ body: () throws -> Result) rethrows -> Result {
+        try $box.withValue(Box(animation: animation), operation: body)
+    }
+
+    /// Runs `body` with the animation `captured` was, for work dispatched from inside `withAnimation`.
+    static func restoring(_ captured: Box?, _ body: () -> Void) {
+        $box.withValue(captured, operation: body)
+    }
+}
+
+/// Runs UIKit animations along SwiftUI animations' curves.
+@MainActor enum _UIKitAnimation {
+    /// Runs `changes` in a UIKit animation shaped like `animation`.
+    static func perform(_ animation: Animation, _ changes: () -> Void) {
+        let (delay, speed, base) = unwrap(animation.base)
+        let options: UIView.AnimationOptions = [.allowUserInteraction]
+        if let spring = base as? _SpringAnimation {
+            let duration = spring.spring.settlingDuration(target: 1, initialVelocity: spring.initialVelocity, epsilon: 0.001) / speed
+            UIView.animate(withDuration: duration, delay: delay, usingSpringWithDamping: CGFloat(min(spring.spring.dampingRatio, 1)),
+                           initialSpringVelocity: CGFloat(spring.initialVelocity), options: options, animations: changes)
+            return
+        }
+        var curve: UIView.AnimationOptions = .curveEaseInOut
+        var duration = animation.duration
+        if let timed = base as? _CurveAnimation {
+            duration = timed.duration
+            switch timed.curve {
+            case .linear: curve = .curveLinear
+            case .easeIn: curve = .curveEaseIn
+            case .easeOut: curve = .curveEaseOut
+            default: curve = .curveEaseInOut
+            }
+        }
+        UIView.animate(withDuration: duration / speed, delay: delay, options: options.union(curve), animations: changes)
+    }
+
+    /// The delay, speed and curve under an animation's delays and speeds.
+    private static func unwrap(_ base: any CustomAnimation) -> (TimeInterval, Double, any CustomAnimation) {
+        var delay: TimeInterval = 0, speed = 1.0, base = base
+        while true {
+            if let delayed = base as? _DelayedAnimation { delay += delayed.delay / speed; base = delayed.base.animation.base; continue }
+            if let faster = base as? _SpeedAnimation, faster.speed > 0 { speed *= faster.speed; base = faster.base.animation.base; continue }
+            if let repeated = base as? _RepeatedAnimation { base = repeated.base.animation.base; continue }
+            return (delay, speed, base)
+        }
+    }
 }
 
 /// When an animation's completion runs.
@@ -178,11 +241,16 @@ public struct ContentTransition: Equatable, Sendable {
 }
 
 extension View {
-    /// Animates changes to `value` on iOS; AndroidKit applies them at once.
-    public func animation<V: Equatable>(_ animation: Animation?, value: V) -> some View { self }
+    /// Animates the changes an update makes when `value` changes in it: views move and resize along the animation's
+    /// curve, and views that appear fade in.
+    public func animation<V: Equatable>(_ animation: Animation?, value: V) -> some View {
+        modifier(_ValueAnimationModifier(animation: animation, value: _AnimatedValue(value)))
+    }
 
-    /// Animates every change on iOS (deprecated there); AndroidKit applies them at once.
-    public func animation(_ animation: Animation?) -> some View { self }
+    /// Animates every change the updates of this view make (deprecated on iOS).
+    public func animation(_ animation: Animation?) -> some View {
+        modifier(_ValueAnimationModifier(animation: animation, value: nil))
+    }
 
     /// Animates the changes the modifiers in `body` make, on iOS; AndroidKit applies them at once. `body` gets this
     /// view, to modify.
@@ -192,10 +260,50 @@ extension View {
         body(PlaceholderContentView(content: self))
     }
 
-    /// How the view appears and disappears; AndroidKit shows and removes it at once.
+    /// How the view appears and disappears. In an animated change AndroidKit fades appearing views in, whatever the
+    /// transition, and removes disappearing ones at once; otherwise they come and go at once, as on iOS.
     public func transition(_ t: AnyTransition) -> some View { self }
 
     public func contentTransition(_ transition: ContentTransition) -> some View { self }
 
     public func transaction(_ transform: @escaping (inout Transaction) -> Void) -> some View { self }
+}
+
+/// A value `animation(_:value:)` watches, compared with the one before.
+struct _AnimatedValue {
+    let value: any Equatable
+    init(_ value: any Equatable) { self.value = value }
+
+    func equals(_ other: _AnimatedValue?) -> Bool {
+        guard let other else { return false }
+        func same<T: Equatable>(_ a: T) -> Bool { (other.value as? T) == a }
+        return same(value)
+    }
+}
+
+struct _ValueAnimationModifier: ViewModifier, _PrimitiveModifier {
+    let animation: Animation?
+    /// nil: every update animates.
+    let value: _AnimatedValue?
+    typealias Body = Never
+    func makeNode() -> ViewNode { ValueAnimationNode() }
+}
+
+/// Asks the host to animate the update it's in when the watched value changed.
+@MainActor final class ValueAnimationNode: ModifierNode<_ValueAnimationModifier> {
+    override var isTransparent: Bool { true }
+    private var last: _AnimatedValue?
+    private var updated = false
+
+    override func willUpdateContent() {
+        let changed: Bool
+        if let value = modifier.value {
+            changed = last != nil && !value.equals(last)
+            last = value
+        } else {
+            changed = updated
+        }
+        updated = true
+        if changed, let animation = modifier.animation { host?.animateNextLayout(animation) }
+    }
 }

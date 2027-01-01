@@ -157,6 +157,22 @@ extension Trait where Self == SharedStateTrait {
         await finishTransitions()
     }
 
+    /// Slides a finger from `from` to `to` in ten moves a frame apart, lifts it, then runs the animations it starts.
+    func swipe(from: CGPoint, to: CGPoint) async {
+        TouchIDs.next += 1
+        let id = TouchIDs.next
+        time += 1
+        send(id, .began, from)
+        for i in 1...10 {
+            time += 1.0 / 60
+            let f = CGFloat(i) / 10
+            send(id, .moved, CGPoint(x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f))
+        }
+        time += 1.0 / 60
+        send(id, .ended, to)
+        await finishTransitions()
+    }
+
     func tap(text: String) async {
         guard let frame = frame(of: text) else { Issue.record("no \(text) on screen: \(texts)"); return }
         await tap(CGPoint(x: frame.midX, y: frame.midY))

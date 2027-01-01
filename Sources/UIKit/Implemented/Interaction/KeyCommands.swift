@@ -147,6 +147,10 @@ import UIKitPlatform
     /// Sends a command's action to the first responder from `responder` that can perform it.
     @discardableResult
     static func send(_ command: UICommand, from responder: UIResponder) -> Bool {
+        if let perform = (command as? UIKeyCommand)?._perform {
+            perform()
+            return true
+        }
         let action = command.action
         let found: Any? = responder.target(forAction: action, withSender: command)
         // `canPerformAction` says no to the standard edit actions unless it's overridden, but a responder that

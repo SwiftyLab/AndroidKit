@@ -377,7 +377,7 @@ extension UITableView {
 // MARK: - Swipe actions owner
 
 extension UITableView: _UISwipeActionsOwner {
-    func _swipeConfiguration(at indexPath: IndexPath, leading: Bool) -> UISwipeActionsConfiguration? {
+    package func _swipeConfiguration(at indexPath: IndexPath, leading: Bool) -> UISwipeActionsConfiguration? {
         let d = delegate as? any UITableViewDelegate
         if leading { return d?.tableView(self, leadingSwipeActionsConfigurationForRowAt: indexPath) }
         if let config = d?.tableView(self, trailingSwipeActionsConfigurationForRowAt: indexPath) { return config }
@@ -397,14 +397,14 @@ extension UITableView: _UISwipeActionsOwner {
         return UISwipeActionsConfiguration(actions: [action])
     }
 
-    func _swipeIndexPath(at point: CGPoint) -> IndexPath? {
+    package func _swipeIndexPath(at point: CGPoint) -> IndexPath? {
         guard _reorder == nil else { return nil }
         return indexPathForRow(at: point)
     }
 
-    func _swipeCell(at indexPath: IndexPath) -> UIView? { cellForRow(at: indexPath) }
+    package func _swipeCell(at indexPath: IndexPath) -> UIView? { cellForRow(at: indexPath) }
 
-    func _swipeStateDidChange(_ cell: UIView, swiped: Bool) {
+    package func _swipeStateDidChange(_ cell: UIView, swiped: Bool) {
         guard let cell = cell as? UITableViewCell else { return }
         cell._showingDeleteConfirmation = swiped
         let ip = indexPath(for: cell)

@@ -343,7 +343,11 @@ extension View {
 
     public func buttonBorderShape(_ shape: ButtonBorderShape) -> some View { self }
 
-    public func buttonRepeatBehavior(_ behavior: ButtonRepeatBehavior) -> some View { self }
+    /// Whether the buttons inside run their action again and again while held: `.enabled` runs it after half a
+    /// second and then ten times a second until the finger lifts (a short tap still runs it once).
+    public func buttonRepeatBehavior(_ behavior: ButtonRepeatBehavior) -> some View {
+        environment(\._buttonRepeatBehavior, behavior)
+    }
 }
 
 public struct ButtonBorderShape: Equatable, Sendable {
@@ -391,18 +395,52 @@ extension Button: _ButtonProtocol {
     private var isPressed = false
     private var button: (any _ButtonProtocol)?
     private var isPrimitive = false
+    /// While a repeating button is held: the frames that run its action again, when the press began and how many
+    /// times it has run.
+    private var repeatLink: CADisplayLink?
+    private var repeatStart: CFTimeInterval?
+    private var repeatCount = 0
 
     override init() {
         super.init()
         control.addAction(UIAction { [weak self] _ in
             guard let self, !self.isPrimitive else { return }
-            self.action?()
+            let repeated = self.repeatCount > 0
+            self.stopRepeating()
+            if !repeated { self.action?() }
         }, for: .touchUpInside)
         control.onPressChange = { [weak self] pressed in
             guard let self else { return }
             self.isPressed = pressed
+            if pressed { self.startRepeating() } else if self.repeatLink != nil { self.repeatLink?.invalidate(); self.repeatLink = nil }
             self.invalidate()
         }
+    }
+
+    /// Runs the action after half a second held, then every tenth of a second, as iOS's repeating buttons do.
+    private func startRepeating() {
+        guard !isPrimitive, environment._buttonRepeatBehavior == .enabled, repeatLink == nil else { return }
+        repeatStart = nil
+        repeatCount = 0
+        let link = CADisplayLink { [weak self] link in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let start = self.repeatStart ?? link.timestamp
+                self.repeatStart = start
+                let due = link.timestamp - start >= 0.5 + Double(self.repeatCount) * 0.1
+                guard due, self.isPressed, self.environment.isEnabled else { return }
+                self.repeatCount += 1
+                self.action?()
+            }
+        }
+        link.add(to: .main, forMode: .common)
+        repeatLink = link
+    }
+
+    private func stopRepeating() {
+        repeatLink?.invalidate()
+        repeatLink = nil
+        repeatCount = 0
     }
 
     override func update(_ view: any View) {
@@ -435,6 +473,7 @@ extension Button: _ButtonProtocol {
             content = (environment.buttonStyle?.makeBody(configuration)) ?? _TintedLabel(configuration: configuration)
         }
         child = reconcile(child, with: content)
+        updateKeyCommand(button)
         control.isEnabled = environment.isEnabled
         control.accessibilityTraits = .button
         control.isAccessibilityElement = true
@@ -449,6 +488,14 @@ extension Button: _ButtonProtocol {
     }
 
     override func removeViews() { control.removeFromSuperview() }
+
+    override func didUnmount() { host?.setKeyCommand(nil, for: self); stopRepeating() }
+
+    /// The button's keyboard shortcut was typed: it acts as a tap does, unless it's disabled.
+    func performShortcut() {
+        guard isMounted, environment.isEnabled else { return }
+        button?.anyAction()
+    }
 
     override var layoutPriority: Double { 0 }
     override var spacerMinLength: CGFloat?? { nil }

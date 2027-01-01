@@ -68,6 +68,10 @@ extension UIMenuSystem.FindElementGroupConfiguration {
 
     var _configuration = Configuration()
     var _buildHandler: ((any UIMenuBuilder) -> Void)?
+    /// Builders that add to the main menu whatever the app's own build does, by owner: SwiftUI's scene commands.
+    package var _additionalBuilders: [(owner: ObjectIdentifier, build: @MainActor (any UIMenuBuilder) -> Void)] = [] {
+        didSet { setNeedsRebuild() }
+    }
 
     public func setBuildConfiguration(_ configuration: UIMainMenuSystem.Configuration, buildHandler: ((any UIMenuBuilder) -> Void)? = nil) {
         _configuration = configuration
@@ -107,10 +111,11 @@ extension UIMenuSystem.FindElementGroupConfiguration {
             if let delegate = app.delegate as? UIResponder { delegate.buildMenu(with: builder) }
         }
         _buildHandler?(builder)
+        for additional in _additionalBuilders { additional.build(builder) }
     }
 
     /// The main menu's key commands, in menu order.
-    func _keyCommands() -> [UIKeyCommand] {
+    package func _keyCommands() -> [UIKeyCommand] {
         var found: [UIKeyCommand] = []
         func visit(_ element: UIMenuElement) {
             if let k = element as? UIKeyCommand { found.append(k) }

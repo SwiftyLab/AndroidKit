@@ -240,7 +240,7 @@ extension SwiftUISharedStateTests {
             case .offset(let offset): transform = transform.concatenating(CGAffineTransform(translationX: offset.width, y: offset.height))
             case let .scale(scale, anchor): transform = transform.concatenating(about(anchor, CGAffineTransform(scaleX: scale.width, y: scale.height)))
             case let .rotation(angle, anchor): transform = transform.concatenating(about(anchor, CGAffineTransform(rotationAngle: CGFloat(angle.radians))))
-            case .opacity: break
+            case .opacity, .filter: break
             }
         }
         return transform

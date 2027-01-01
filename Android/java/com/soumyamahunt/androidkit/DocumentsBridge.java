@@ -512,13 +512,15 @@ public final class DocumentsBridge {
             JSONObject o = new JSONObject(json);
             JSONArray paths = o.getJSONArray("paths");
             JSONArray types = o.getJSONArray("mimeTypes");
+            String title = o.optString("title", "");
             ArrayList<Uri> uris = new ArrayList<>();
             String type = null;
             ClipData clip = null;
             for (int i = 0; i < paths.length(); i++) {
                 Uri uri = UIKitFileProvider.uriForFile(activity, new File(paths.getString(i)));
                 uris.add(uri);
-                if (clip == null) clip = ClipData.newRawUri("", uri);
+                // The clip's label is the title the sharesheet's preview shows, as iOS's sheet shows the preview's.
+                if (clip == null) clip = ClipData.newRawUri(title, uri);
                 else clip.addItem(new ClipData.Item(uri));
                 String t = i < types.length() ? types.getString(i) : "*/*";
                 if (type == null) type = t;
@@ -541,7 +543,7 @@ public final class DocumentsBridge {
             if (!text.isEmpty()) intent.putExtra(Intent.EXTRA_TEXT, text);
             String subject = o.optString("subject", "");
             if (!subject.isEmpty()) intent.putExtra(Intent.EXTRA_SUBJECT, subject);
-            String title = o.optString("title", "");
+            if (!title.isEmpty()) intent.putExtra(Intent.EXTRA_TITLE, title);
             activity.startActivity(Intent.createChooser(intent, title.isEmpty() ? null : title));
             return true;
         } catch (JSONException | ActivityNotFoundException | SecurityException e) {

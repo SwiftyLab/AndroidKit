@@ -125,9 +125,17 @@ extension EnvironmentValues {
         set { self[_SymbolVariantsKey.self] = newValue }
     }
     public var buttonRepeatBehavior: ButtonRepeatBehavior { self[_ButtonRepeatBehaviorKey.self] }
+    var _buttonRepeatBehavior: ButtonRepeatBehavior {
+        get { self[_ButtonRepeatBehaviorKey.self] }
+        set { self[_ButtonRepeatBehaviorKey.self] = newValue }
+    }
     public var navigationLinkIndicatorVisibility: Visibility { self[_NavigationLinkIndicatorKey.self] }
-    /// The keyboard shortcut of the button this view is in. AndroidKit doesn't set one.
+    /// The keyboard shortcut `keyboardShortcut(_:)` gives the buttons inside.
     public var keyboardShortcut: KeyboardShortcut? { self[_KeyboardShortcutKey.self] }
+    var _keyboardShortcut: KeyboardShortcut? {
+        get { self[_KeyboardShortcutKey.self] }
+        set { self[_KeyboardShortcutKey.self] = newValue }
+    }
     /// Whether the tab bar shows tab sections. AndroidKit's tab bars don't.
     public var isTabBarShowingSections: Bool { false }
     /// Whether a tab view can show as a sidebar. AndroidKit's tab views can't.

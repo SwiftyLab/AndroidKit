@@ -284,17 +284,7 @@ nonisolated extension View {
     /// The order the view is drawn in among its siblings.
     public func zIndex(_ value: Double) -> some View { layerEffect(.zIndex(value)) }
 
-    /// Blurs the view on iOS. Android draws it unblurred.
-    public func blur(radius: CGFloat, opaque: Bool = false) -> some View { self }
-    public func brightness(_ amount: Double) -> some View { self }
-    public func contrast(_ amount: Double) -> some View { self }
-    public func saturation(_ amount: Double) -> some View { self }
-    public func grayscale(_ amount: Double) -> some View { self }
-    public func colorMultiply(_ color: Color) -> some View { self }
-    public func compositingGroup() -> some View { self }
-    public func drawingGroup(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear) -> some View { self }
-    public func luminanceToAlpha() -> some View { self }
-    public func colorInvert() -> some View { self }
+    /// Blends the view with what's behind it on iOS. Android draws it normally.
     public func blendMode(_ blendMode: BlendMode) -> some View { self }
 }
 
@@ -413,19 +403,37 @@ nonisolated extension View {
 
     public func textCase(_ textCase: Text.Case?) -> some View { environment(\.textCase, textCase) }
 
-    public func kerning(_ kerning: CGFloat) -> some View { self }
+    /// The kerning of the text inside, as `Text.kerning(_:)` sets it on one text.
+    public func kerning(_ kerning: CGFloat) -> some View { _addingTextModifier(.kerning(kerning)) }
 
-    public func tracking(_ tracking: CGFloat) -> some View { self }
+    /// The tracking of the text inside.
+    public func tracking(_ tracking: CGFloat) -> some View { _addingTextModifier(.tracking(tracking)) }
 
-    public func baselineOffset(_ baselineOffset: CGFloat) -> some View { self }
+    /// Raises (or, negative, lowers) the text inside from its baseline.
+    public func baselineOffset(_ baselineOffset: CGFloat) -> some View { _addingTextModifier(.baselineOffset(baselineOffset)) }
 
-    public func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View { self }
+    /// Underlines the text inside, in `color` or the text's own. Android draws every pattern solid.
+    public func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View {
+        _addingTextModifier(.underline(isActive, color))
+    }
 
-    public func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View { self }
+    /// Strikes the text inside through, in `color` or the text's own. Android draws every pattern solid.
+    public func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View {
+        _addingTextModifier(.strikethrough(isActive, color))
+    }
 
-    public func allowsTightening(_ flag: Bool) -> some View { self }
+    /// Adds a style change to the text inside, after those set outside, as a text's own modifiers go.
+    func _addingTextModifier(_ modifier: Text.Modifier) -> some View {
+        transformEnvironment(\._textModifiers) { $0.append(modifier) }
+    }
 
-    public func textSelection<S: TextSelectability>(_ selectability: S) -> some View { self }
+    /// Lets the text inside squeeze its letters together before it truncates.
+    public func allowsTightening(_ flag: Bool) -> some View { environment(\.allowsTightening, flag) }
+
+    /// Whether the text inside can be copied: with `.enabled`, a long press shows a menu with Copy, as on iOS.
+    public func textSelection<S: TextSelectability>(_ selectability: S) -> some View {
+        transformEnvironment(\._textSelectable) { $0 = S.allowsSelection }
+    }
 
     public func dynamicTypeSize(_ size: DynamicTypeSize) -> some View { environment(\.dynamicTypeSize, size) }
 
@@ -474,7 +482,7 @@ nonisolated extension View {
     public func privacySensitive(_ sensitive: Bool = true) -> some View { self }
 }
 
-/// Whether text can be selected; AndroidKit's text can't be.
+/// Whether text can be selected (copied, from a long press's menu).
 public protocol TextSelectability {
     /// Whether this choice lets text be selected.
     static var allowsSelection: Bool { get }
@@ -515,5 +523,25 @@ struct _DisabledModifier: ViewModifier, _PrimitiveModifier {
 
     override func applyEffect(to view: _SwiftUIContainerView) {
         view.isUserInteractionEnabled = !modifier.disabled
+    }
+}
+
+enum _TextModifiersKey: EnvironmentKey { static var defaultValue: [Text.Modifier] { [] } }
+
+extension EnvironmentValues {
+    /// The text style changes view modifiers (`underline`, `kerning`, …) give the text inside.
+    var _textModifiers: [Text.Modifier] {
+        get { self[_TextModifiersKey.self] }
+        set { self[_TextModifiersKey.self] = newValue }
+    }
+}
+
+enum _TextSelectableKey: EnvironmentKey { static var defaultValue: Bool { false } }
+
+extension EnvironmentValues {
+    /// Whether `textSelection(.enabled)` lets the text inside be copied.
+    var _textSelectable: Bool {
+        get { self[_TextSelectableKey.self] }
+        set { self[_TextSelectableKey.self] = newValue }
     }
 }

@@ -268,7 +268,12 @@ public struct SafeAreaRegions: OptionSet, Sendable {
     open override var childForStatusBarHidden: UIViewController? { super.childForStatusBarHidden }
     open override var childForHomeIndicatorAutoHidden: UIViewController? { super.childForHomeIndicatorAutoHidden }
     open override var childForScreenEdgesDeferringSystemGestures: UIViewController? { super.childForScreenEdgesDeferringSystemGestures }
-    open override var keyCommands: [UIKeyCommand]? { super.keyCommands }
+    /// UIKit's, then the keyboard shortcuts of the buttons in the content.
+    open override var keyCommands: [UIKeyCommand]? {
+        let own = hostingView?.host.keyCommands ?? []
+        guard !own.isEmpty else { return super.keyCommands }
+        return (super.keyCommands ?? []) + own
+    }
     open override var undoManager: UndoManager? { super.undoManager }
     open override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         super.canPerformAction(action, withSender: sender)

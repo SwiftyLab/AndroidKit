@@ -18,6 +18,15 @@ import UIKit
     private var rootView: (any View)?
     private(set) var isUpdating = false
     private var lastLayout: (CGRect, ProposedViewSize)?
+    /// The buttons' keyboard shortcuts, by button node (see Controls/KeyboardShortcuts.swift).
+    /// The animation `withAnimation` gave the changes waiting for the next update (nil inside: `withAnimation(nil)`).
+    private var pendingAnimation: Animation??
+    /// The animation of the next layout pass.
+    private var layoutAnimation: Animation?
+    /// The views an animated layout pass adds, which fade in.
+    private var insertedViews: [UIView]?
+    var keyCommandsByNode: [ObjectIdentifier: UIKeyCommand] = [:]
+    var keyCommandOrder: [ObjectIdentifier] = []
 
     init() { anchor.host = self }
 
@@ -48,6 +57,8 @@ import UIKit
     /// Notes that something in the graph needs an update; `node`'s own state changed when it's given.
     func setNeedsUpdate(_ node: ViewNode? = nil) {
         if let node { dirty.append(node) }
+        // A change made in `withAnimation` animates the update it causes.
+        if let animation = _AnimationContext.current { pendingAnimation = animation }
         view?.setNeedsLayout()
         guard !updateScheduled else { return }
         updateScheduled = true
@@ -61,13 +72,21 @@ import UIKit
         updateScheduled = false
         guard !dirty.isEmpty, !isUpdating else { return }
         isUpdating = true
-        var rounds = 0
-        while !dirty.isEmpty, rounds < 32 {
-            rounds += 1
-            let nodes = dirty.sorted { $0.depth < $1.depth }
-            dirty.removeAll()
-            for node in nodes where node.needsUpdate && node.isMounted { node.rerender() }
+        // `withAnimation`'s animation, for the changes this update and the next layout make.
+        if let pending = pendingAnimation {
+            pendingAnimation = nil
+            if let pending { layoutAnimation = pending }
         }
+        var rounds = 0
+        func rerender() {
+            while !dirty.isEmpty, rounds < 32 {
+                rounds += 1
+                let nodes = dirty.sorted { $0.depth < $1.depth }
+                dirty.removeAll()
+                for node in nodes where node.needsUpdate && node.isMounted { node.rerender() }
+            }
+        }
+        rerender()
         isUpdating = false
         root?.clearLayoutCache()
         lastLayout = nil
@@ -88,6 +107,28 @@ import UIKit
         guard root != nil, let view else { return }
         let proposal = ProposedViewSize(bounds.size)
         if let last = lastLayout, last.0 == bounds, last.1 == proposal, appearing.isEmpty { return }
+        if let animation = layoutAnimation {
+            // Views move and resize along the animation; the views this pass adds fade in where they go.
+            layoutAnimation = nil
+            insertedViews = []
+            _UIKitAnimation.perform(animation) { placeLoop(bounds, proposal, view) }
+            let inserted = insertedViews ?? []
+            insertedViews = nil
+            let set = Set(inserted.map(ObjectIdentifier.init))
+            for added in inserted {
+                added.layer.removeAllAnimations()
+                guard added.superview.map({ !set.contains(ObjectIdentifier($0)) }) ?? false else { continue }
+                let alpha = added.alpha
+                added.alpha = 0
+                _UIKitAnimation.perform(animation) { added.alpha = alpha }
+            }
+            return
+        }
+        placeLoop(bounds, proposal, view)
+    }
+
+    /// Places the graph, running `onAppear` callbacks and the updates they cause, a few times at most.
+    private func placeLoop(_ bounds: CGRect, _ proposal: ProposedViewSize, _ view: UIView) {
         // `onAppear` and the like may change state; lay out again with it, a few times at most.
         for _ in 0..<4 {
             lastLayout = (bounds, proposal)
@@ -103,6 +144,12 @@ import UIKit
         }
     }
 
+    /// Animates the next update and layout with `animation` (`animation(_:value:)` asks when its value changes).
+    func animateNextLayout(_ animation: Animation) {
+        layoutAnimation = animation
+        view?.setNeedsLayout()
+    }
+
     /// Adds `subview` to `container` after the views placed before it in this pass, keeping tree order.
     func attach(_ subview: UIView, to container: UIView) {
         let key = ObjectIdentifier(container)
@@ -115,6 +162,7 @@ import UIKit
             cursors[key] = index
             return
         }
+        if subview.superview == nil { insertedViews?.append(subview) }
         container.insertSubview(subview, at: min(index, subviews.count))
     }
 

@@ -782,7 +782,8 @@ final class _SwiftUITextView: UITextView {
 }
 
 extension View {
-    public func scrollContentBackground(hidden: Bool) -> some View { self }
+    /// Hides the background of the lists, forms and text editors inside, so what's behind them shows.
+    public func scrollContentBackground(hidden: Bool) -> some View { environment(\.scrollContentBackgroundVisible, !hidden) }
 }
 
 // MARK: Disclosure and empty states
@@ -902,31 +903,18 @@ extension View {
     public func matchedGeometryEffect<ID: Hashable>(id: ID, in namespace: Namespace.ID, properties: MatchedGeometryProperties = .frame,
                                                     anchor: UnitPoint = .center, isSource: Bool = true) -> some View { self }
 
-    /// Pull to refresh: AndroidKit doesn't show a refresh control yet. The views inside get the action as the
-    /// `refresh` environment value, and can run it themselves.
+    /// Pull to refresh: the list or scroll view this modifies shows a refresh control when pulled down, and runs
+    /// `action`, showing the control until it finishes. The views inside also get it as the `refresh` value.
     public func refreshable(action: @escaping @Sendable () async -> Void) -> some View {
         transformEnvironment(\.self) { $0._refresh = RefreshAction(action: action) }
     }
 
 
-    /// Swipe actions on a list row: AndroidKit doesn't show them yet.
-    public func swipeActions<T: View>(edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> T) -> some View { self }
-    /// As `swipeActions(edge:allowsFullSwipe:content:)`; as the actions aren't shown, `onPresentationChanged` isn't called.
-    public func swipeActions(edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> some View,
-                             onPresentationChanged: @escaping (Bool) -> Void) -> some View { self }
-
-    /// A context menu: AndroidKit doesn't show it yet.
-    public func contextMenu<M: View>(@ViewBuilder menuItems: () -> M) -> some View { self }
-    public func contextMenu<M: View, P: View>(@ViewBuilder menuItems: () -> M, @ViewBuilder preview: () -> P) -> some View { self }
-    public func contextMenu<MenuItems: View>(_ contextMenu: ContextMenu<MenuItems>?) -> some View { self }
 
     /// Plays `feedback` with Android's haptics each time `trigger` changes.
     public func sensoryFeedback<T: Equatable>(_ feedback: SensoryFeedback, trigger: T) -> some View {
         sensoryFeedback(feedback, trigger: trigger) { _, _ in true }
     }
-    public func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> some View { self }
-    public func keyboardShortcut(_ shortcut: KeyboardShortcut) -> some View { self }
-    public func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command, localization: KeyboardShortcut.Localization) -> some View { self }
     /// A symbol effect while `isActive`: AndroidKit doesn't animate symbols yet.
     public func symbolEffect<T>(_ effect: T, options: SymbolEffectOptions = .default, isActive: Bool = true) -> some View
     where T: IndefiniteSymbolEffect, T: SymbolEffect { self }
@@ -985,10 +973,10 @@ public struct KeyEquivalent: Sendable, ExpressibleByExtendedGraphemeClusterLiter
 public struct EventModifiers: OptionSet, Sendable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
-    public static let shift = EventModifiers(rawValue: 1)
-    public static let control = EventModifiers(rawValue: 2)
-    public static let option = EventModifiers(rawValue: 4)
-    public static let command = EventModifiers(rawValue: 8)
+    public static let shift = EventModifiers(rawValue: 2)
+    public static let control = EventModifiers(rawValue: 4)
+    public static let option = EventModifiers(rawValue: 8)
+    public static let command = EventModifiers(rawValue: 16)
 }
 
 public struct KeyboardShortcut: Sendable {

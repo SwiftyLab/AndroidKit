@@ -8,6 +8,9 @@ extension FrameworkDemo {
             FrameworkDemo(title: "Canvas", subtitle: "Gradients, clips, filters, layers and text in a GraphicsContext") {
                 UIHostingController(rootView: SwiftUIGraphicsCanvasDemo())
             },
+            FrameworkDemo(title: "Filters", subtitle: "Blur, brightness, contrast, saturation, hue and the other color filters") {
+                UIHostingController(rootView: SwiftUIGraphicsFiltersDemo())
+            },
             FrameworkDemo(title: "Shapes", subtitle: "Offset, rotated and scaled shapes, trims and gradient strokes") {
                 UIHostingController(rootView: SwiftUIGraphicsShapesDemo())
             },

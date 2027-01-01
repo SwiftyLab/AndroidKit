@@ -330,8 +330,10 @@ extension View {
         }
     }
 
-    /// Whether bars draw their background: AndroidKit keeps the bars' own.
-    public func toolbarBackgroundVisibility(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { self }
+    /// Whether bars draw their background while this screen shows, as `toolbarBackground(_:for:)` with a visibility.
+    public func toolbarBackgroundVisibility(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
+        _navigationItem { controller in _BarAppearances.setBackground(visibility, bars, of: controller) }
+    }
 
     /// A menu that opens from the navigation title.
     public func toolbarTitleMenu<C: View>(@ViewBuilder content: () -> C) -> some View {

@@ -45,9 +45,6 @@ nonisolated extension View {
         transformEnvironment(\._findNavigatorPresented) { $0 = isPresented }
     }
 
-    /// Accepted; the search field doesn't report its selection.
-    public func searchSelection(_ selection: Binding<TextSelection?>) -> some View { self }
-
     /// Actions for the section this modifies, shown at the trailing end of its header.
     public func sectionActions<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         let actions = AnyView(content())

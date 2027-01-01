@@ -121,7 +121,9 @@ extension View {
     public func defaultScrollAnchor(_ anchor: UnitPoint?, for role: ScrollAnchorRole) -> some View {
         transformEnvironment(\.scrollAnchors) { $0[role] = anchor }
     }
-    public func scrollClipDisabled(_ disabled: Bool = true) -> some View { self }
+    /// Lets the scroll views inside draw their content outside their bounds (a shadow, a row scaled up) rather
+    /// than clipping it.
+    public func scrollClipDisabled(_ disabled: Bool = true) -> some View { environment(\._scrollClipDisabled, disabled) }
     public func scrollContentBackground(_ visibility: Visibility) -> some View { environment(\.scrollContentBackgroundVisible, visibility != .hidden) }
     public func contentMargins(_ edges: Edge.Set = .all, _ insets: EdgeInsets, for placement: ContentMarginPlacement = .automatic) -> some View {
         environment(\.contentMargins, insets)
@@ -152,9 +154,38 @@ public struct ContentMarginPlacement: Sendable {
 }
 
 enum _ScrollContentBackgroundKey: EnvironmentKey { static var defaultValue: Bool { true } }
+enum _ScrollClipDisabledKey: EnvironmentKey { static var defaultValue: Bool { false } }
+
+/// When the scroll views inside flash their indicators, from `scrollIndicatorsFlash`.
+struct _ScrollIndicatorsFlash {
+    var onAppear = false
+    var trigger: _ScrollFlashTrigger?
+}
+
+/// A `scrollIndicatorsFlash(trigger:)` value, compared with the one before.
+struct _ScrollFlashTrigger {
+    let value: any Equatable
+    init(_ value: any Equatable) { self.value = value }
+
+    func equals(_ other: _ScrollFlashTrigger?) -> Bool {
+        guard let other else { return false }
+        func same<T: Equatable>(_ a: T) -> Bool { (other.value as? T) == a }
+        return same(value)
+    }
+}
+
+enum _ScrollIndicatorsFlashKey: EnvironmentKey { static var defaultValue: _ScrollIndicatorsFlash { _ScrollIndicatorsFlash() } }
 enum _ContentMarginsKey: EnvironmentKey { static var defaultValue: EdgeInsets { EdgeInsets() } }
 
 extension EnvironmentValues {
+    var _scrollClipDisabled: Bool {
+        get { self[_ScrollClipDisabledKey.self] }
+        set { self[_ScrollClipDisabledKey.self] = newValue }
+    }
+    var _scrollIndicatorsFlash: _ScrollIndicatorsFlash {
+        get { self[_ScrollIndicatorsFlashKey.self] }
+        set { self[_ScrollIndicatorsFlashKey.self] = newValue }
+    }
     var scrollContentBackgroundVisible: Bool {
         get { self[_ScrollContentBackgroundKey.self] }
         set { self[_ScrollContentBackgroundKey.self] = newValue }
@@ -194,6 +225,9 @@ extension ScrollView: _ScrollViewProtocol {
     var indicators: Bool { showsIndicators }
 }
 
+/// Set below the scroll view that shows `refreshable`'s control.
+enum _RefreshClaimedKey: EnvironmentKey { static var defaultValue: Bool { false } }
+
 @MainActor final class _ScrollHostView: UIScrollView {
     let contentHost = _SwiftUIContainerView()
     /// Called when the view scrolls, for `onScrollGeometryChange`.
@@ -213,6 +247,34 @@ extension ScrollView: _ScrollViewProtocol {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // MARK: Swipe actions
+
+    /// The list inside whose rows can be swiped.
+    weak var swipeSource: (any _ListSwipeSource)?
+    /// UIKit's swipe controller, made when a list with swipeable rows is first placed inside.
+    private(set) var swipeController: _UISwipeActionsController?
+
+    /// Makes the swipe controller, for a list with rows that can be swiped.
+    func enableSwipes(for source: any _ListSwipeSource) {
+        swipeSource = source
+        if swipeController == nil { swipeController = _UISwipeActionsController(owner: self) }
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard let swipeController else { return hit }
+        return swipeController.hitTest(point, hit: hit)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        // A touch outside an open row's actions closes them, and does nothing else, as in a table.
+        if let swipeController, swipeController.isOpen, let touch = touches.first, !swipeController.contains(touch) {
+            swipeController.close(animated: true)
+            return
+        }
+        super.touchesBegan(touches, with: event)
+    }
 }
 
 @MainActor final class ScrollViewNode: SingleChildNode {
@@ -231,11 +293,18 @@ extension ScrollView: _ScrollViewProtocol {
         let scroll = view as! any _ScrollViewProtocol
         axes = scroll.scrollAxes
         showsIndicators = scroll.indicators
-        child = reconcile(child, with: scroll.anyContent)
+        // `refreshable` belongs to this scroll view: the scroll views inside don't pull to refresh too, though the
+        // views inside still read the action.
+        var inner = environment
+        if inner.refresh != nil, !inner[_RefreshClaimedKey.self] { inner[_RefreshClaimedKey.self] = true }
+        child = reconcile(child, with: scroll.anyContent, environment: inner)
+        updateRefreshControl()
         let indicators = environment.scrollIndicators.visible ?? showsIndicators
         scrollView.showsVerticalScrollIndicator = indicators && axes.contains(.vertical)
         scrollView.showsHorizontalScrollIndicator = indicators && axes.contains(.horizontal)
         scrollView.isScrollEnabled = environment.isScrollEnabled
+        scrollView.clipsToBounds = !environment._scrollClipDisabled
+        updateIndicatorFlash()
         scrollView.alwaysBounceVertical = environment.scrollBounce.always && axes.contains(.vertical)
         scrollView.alwaysBounceHorizontal = environment.scrollBounce.always && axes.contains(.horizontal)
         scrollView.keyboardDismissMode = environment.scrollDismissesKeyboard.mode
@@ -252,8 +321,50 @@ extension ScrollView: _ScrollViewProtocol {
         }
     }
 
+    private var flashedOnAppear = false
+    private var flashTrigger: _ScrollFlashTrigger?
+
+    /// Flashes the indicators on the first update (after layout) or when the trigger changes.
+    private func updateIndicatorFlash() {
+        let flash = environment._scrollIndicatorsFlash
+        var wanted = false
+        if flash.onAppear, !flashedOnAppear { flashedOnAppear = true; wanted = true }
+        if let trigger = flash.trigger {
+            if flashTrigger != nil, !trigger.equals(flashTrigger) { wanted = true }
+            flashTrigger = trigger
+        }
+        guard wanted else { return }
+        host?.afterLayout { [weak self] in self?.scrollView.flashScrollIndicators() }
+    }
+
     /// Applies `scrollTargetBehavior(_:)` when a drag ends.
     private let targetDelegate = _ScrollTargetDelegate()
+
+    /// The pull-to-refresh control `refreshable` gives a vertical scroll view, and the action it runs.
+    private var refreshControl: UIRefreshControl?
+    private var refreshAction: RefreshAction?
+
+    private func updateRefreshControl() {
+        guard let action = environment.refresh, axes.contains(.vertical), !environment[_RefreshClaimedKey.self] else {
+            if let refreshControl, scrollView.refreshControl === refreshControl { scrollView.refreshControl = nil }
+            refreshControl = nil
+            refreshAction = nil
+            return
+        }
+        refreshAction = action
+        guard refreshControl == nil else { return }
+        let control = UIRefreshControl()
+        control.addAction(UIAction { [weak self, weak control] _ in
+            guard let action = self?.refreshAction else { control?.endRefreshing(); return }
+            // The spinner shows until the action's work is done, as on iOS.
+            Task { @MainActor in
+                await action()
+                control?.endRefreshing()
+            }
+        }, for: .valueChanged)
+        refreshControl = control
+        scrollView.refreshControl = control
+    }
 
     private func contentProposal(_ size: CGSize?) -> ProposedViewSize {
         ProposedViewSize(width: axes.contains(.horizontal) ? nil : size?.width,

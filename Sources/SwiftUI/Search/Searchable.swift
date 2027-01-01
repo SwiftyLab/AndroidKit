@@ -27,8 +27,21 @@ struct _SearchConfig {
 }
 
 enum _SearchContextKey: EnvironmentKey { static var defaultValue: _SearchContext? { nil } }
+enum _SearchSelectionKey: EnvironmentKey { static var defaultValue: Binding<TextSelection?>? { nil } }
+enum _SearchPresentationToolbarKey: EnvironmentKey { static var defaultValue: SearchPresentationToolbarBehavior { .automatic } }
 
 extension EnvironmentValues {
+    /// The binding `searchSelection(_:)` gives the searchable view inside.
+    var _searchSelection: Binding<TextSelection?>? {
+        get { self[_SearchSelectionKey.self] }
+        set { self[_SearchSelectionKey.self] = newValue }
+    }
+
+    var _searchPresentationToolbarBehavior: SearchPresentationToolbarBehavior {
+        get { self[_SearchPresentationToolbarKey.self] }
+        set { self[_SearchPresentationToolbarKey.self] = newValue }
+    }
+
     var searchContext: _SearchContext? {
         get { self[_SearchContextKey.self] }
         set { self[_SearchContextKey.self] = newValue }
@@ -118,6 +131,8 @@ struct _SearchableModifier: ViewModifier, _PrimitiveModifier {
         if let controller = viewController, controller.navigationController != nil {
             let search = searchController ?? makeController()
             if controller.navigationItem.searchController !== search { controller.navigationItem.searchController = search }
+            search.hidesNavigationBarDuringPresentation = modifier.config.placement != .navigationBarDrawer(displayMode: .always)
+                && environment._searchPresentationToolbarBehavior.raw != SearchPresentationToolbarBehavior.avoidHidingContent.raw
             configure(search.searchBar)
             context.controller = search
             if let isPresented = modifier.config.isPresented, isPresented.wrappedValue != search.isActive {
@@ -153,6 +168,7 @@ struct _SearchableModifier: ViewModifier, _PrimitiveModifier {
         if bar.text != text { bar.text = text }
         let placeholder = config.prompt?.plainString(in: environment) ?? "Search"
         if bar.placeholder != placeholder { bar.placeholder = placeholder }
+        syncSelection(bar, text: text)
         if let tokens = config.tokens {
             let labels = tokens.0()
             if bar.searchTextField.tokens.map({ $0.representedObject as? String }) != labels {
@@ -170,6 +186,32 @@ struct _SearchableModifier: ViewModifier, _PrimitiveModifier {
         } else if bar.showsScopeBar {
             bar.showsScopeBar = false
             bar.scopeButtonTitles = nil
+        }
+    }
+
+    /// Keeps the field's selection and `searchSelection`'s binding in step: the field reports its selection while
+    /// it's edited, and a selection set in the binding is shown.
+    private func syncSelection(_ bar: UISearchBar, text: String) {
+        guard let binding = environment._searchSelection else {
+            bar._selectionDidChange = nil
+            return
+        }
+        bar._selectionDidChange = { [weak self, weak bar] in
+            guard let self, let bar, let binding = self.environment._searchSelection else { return }
+            let field = bar.searchTextField
+            guard let range = field.selectedTextRange else { return }
+            let start = field.offset(from: field.beginningOfDocument, to: range.start)
+            let end = field.offset(from: field.beginningOfDocument, to: range.end)
+            let selection = TextSelection(_utf16Range: NSRange(location: start, length: end - start), in: field.text ?? "")
+            if binding.wrappedValue != selection { binding.wrappedValue = selection }
+        }
+        let field = bar.searchTextField
+        if let wanted = binding.wrappedValue?._utf16Range(in: text), let current = field.selectedTextRange,
+           field.offset(from: field.beginningOfDocument, to: current.start) != wanted.location
+            || field.offset(from: current.start, to: current.end) != wanted.length,
+           let start = field.position(from: field.beginningOfDocument, offset: wanted.location),
+           let end = field.position(from: start, offset: wanted.length) {
+            field.selectedTextRange = field.textRange(from: start, to: end)
         }
     }
 
@@ -758,8 +800,17 @@ extension View {
     /// How the toolbar shows the search field: Android keeps it under the navigation bar.
     public func searchToolbarBehavior(_ behavior: SearchToolbarBehavior) -> some View { self }
 
-    /// Whether the toolbar hides while searching: Android's search bar takes the navigation bar's place either way.
-    public func searchPresentationToolbarBehavior(_ behavior: SearchPresentationToolbarBehavior) -> some View { self }
+    /// Whether the navigation bar hides while searching: `.avoidHidingContent` keeps it, with the search field
+    /// under it, as on iOS.
+    public func searchPresentationToolbarBehavior(_ behavior: SearchPresentationToolbarBehavior) -> some View {
+        transformEnvironment(\._searchPresentationToolbarBehavior) { $0 = behavior }
+    }
+
+    /// Binds the selection in the search field of the searchable view this modifies: the field reports where the
+    /// caret and selection are while it's edited, and setting the binding moves them.
+    public func searchSelection(_ selection: Binding<TextSelection?>) -> some View {
+        transformEnvironment(\._searchSelection) { $0 = selection }
+    }
 
     /// How a tab view's search tab starts searching: Android has no search tab role.
     public func tabViewSearchActivation(_ activation: TabSearchActivation) -> some View { self }

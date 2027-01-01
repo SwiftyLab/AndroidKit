@@ -300,10 +300,6 @@ extension View {
 // MARK: Drawing
 
 nonisolated extension View {
-    /// Shifts the view's colors around the color wheel on iOS. Android draws them unchanged, as with the other
-    /// color filters.
-    public func hueRotation(_ angle: Angle) -> some View { self }
-
     /// Turns off the symbol effects inside. AndroidKit's symbols don't animate, so they look the same.
     public func symbolEffectsRemoved(_ isEnabled: Bool = true) -> some View { self }
 

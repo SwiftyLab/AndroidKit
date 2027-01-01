@@ -161,10 +161,14 @@ public enum PresentationAdaptation: Sendable { case automatic, none, popover, sh
 
 public struct PresentationBackgroundInteraction: Sendable {
     let raw: Int
+    /// For `enabled(upThrough:)`: the largest detent at which what's behind the sheet takes touches.
+    var detent: PresentationDetent? = nil
     public static let automatic = PresentationBackgroundInteraction(raw: 0)
     public static let enabled = PresentationBackgroundInteraction(raw: 1)
     public static let disabled = PresentationBackgroundInteraction(raw: 2)
-    public static func enabled(upThrough detent: PresentationDetent) -> PresentationBackgroundInteraction { .enabled }
+    public static func enabled(upThrough detent: PresentationDetent) -> PresentationBackgroundInteraction {
+        PresentationBackgroundInteraction(raw: 1, detent: detent)
+    }
 }
 
 public struct PresentationContentInteraction: Sendable {
@@ -205,23 +209,52 @@ extension View {
         _navigationItem { $0.isModalInPresentation = isDisabled }
     }
 
-    /// The background of the sheet this view is in.
+    /// The background of the sheet this view is in: a color, or any other style (a material, a gradient) filling it.
     public func presentationBackground<S: ShapeStyle>(_ style: S) -> some View {
         environmentReader { environment in
-            _navigationItem { controller in
-                if let color = (style as? Color)?.resolved(in: environment) { controller.view.backgroundColor = color }
+            if let color = (style as? Color)?.resolved(in: environment) {
+                _navigationItem { controller in
+                    _PresentationBackgroundView.remove(from: controller)
+                    controller.view.backgroundColor = color
+                }
+            } else {
+                presentationBackground { Rectangle().fill(AnyShapeStyle(style)) }
             }
         }
     }
 
-    public func presentationBackground<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View { self }
+    /// The background of the sheet this view is in: `content`, filling the sheet behind this view, placed by
+    /// `alignment`.
+    public func presentationBackground<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View {
+        let background = AnyView(content().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment))
+        return environmentReader { environment in
+            _navigationItem { controller in
+                _PresentationBackgroundView.install(AnyView(background.environment(\.self, environment)), in: controller)
+            }
+        }
+    }
+
+    /// Whether what's behind the sheet this view is in takes touches: `.enabled` leaves it undimmed and usable at
+    /// every detent, `.enabled(upThrough:)` up to that detent, as on iOS.
+    public func presentationBackgroundInteraction(_ interaction: PresentationBackgroundInteraction) -> some View {
+        _navigationItem { controller in
+            guard let sheet = controller.sheetPresentationController else { return }
+            switch interaction.raw {
+            case 1: sheet.largestUndimmedDetentIdentifier = (interaction.detent?.uiDetent ?? sheet.detents.last)?.identifier
+            case 2: sheet.largestUndimmedDetentIdentifier = nil
+            default: break
+            }
+        }
+    }
 
     /// How big the sheet this view is in is on a wide screen. Android's sheets always span the width of a phone, as
     /// sheets in a compact width do on iOS, and AndroidKit's span it on tablets too: their height comes from
     /// `presentationDetents`.
     public func presentationSizing(_ sizing: some PresentationSizing) -> some View { self }
-    public func presentationBackgroundInteraction(_ interaction: PresentationBackgroundInteraction) -> some View { self }
-    public func presentationContentInteraction(_ behavior: PresentationContentInteraction) -> some View { self }
+    /// Whether scrolling the sheet's content first resizes the sheet (`.resizes`, the default) or scrolls it.
+    public func presentationContentInteraction(_ behavior: PresentationContentInteraction) -> some View {
+        _navigationItem { $0.sheetPresentationController?.prefersScrollingExpandsWhenScrolledToEdge = behavior.raw != 2 }
+    }
     public func presentationCompactAdaptation(_ adaptation: PresentationAdaptation) -> some View { self }
     public func presentationCompactAdaptation(horizontal: PresentationAdaptation, vertical: PresentationAdaptation) -> some View { self }
 
@@ -317,4 +350,39 @@ extension PresentationSizing where Self == PagePresentationSizing {
 
 extension PresentationSizing where Self == FittedPresentationSizing {
     public static var fitted: FittedPresentationSizing { .init() }
+}
+
+/// The view behind a sheet's content that `presentationBackground` shows.
+@MainActor final class _PresentationBackgroundView: UIView {
+    let hosting: _UIHostingView<AnyView>
+
+    init(_ content: AnyView) {
+        hosting = _UIHostingView(rootView: content)
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        hosting.backgroundColor = .clear
+        hosting.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(hosting)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    static func install(_ content: AnyView, in controller: UIViewController) {
+        guard let view = controller.viewIfLoaded else { return }
+        let background = view.subviews.compactMap { $0 as? _PresentationBackgroundView }.first ?? {
+            let made = _PresentationBackgroundView(content)
+            made.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.insertSubview(made, at: 0)
+            return made
+        }()
+        if view.subviews.first !== background { view.insertSubview(background, at: 0) }
+        background.frame = view.bounds
+        background.hosting.frame = background.bounds
+        background.hosting.rootView = content
+        view.backgroundColor = .clear
+    }
+
+    static func remove(from controller: UIViewController) {
+        controller.viewIfLoaded?.subviews.compactMap { $0 as? _PresentationBackgroundView }.forEach { $0.removeFromSuperview() }
+    }
 }

@@ -4,6 +4,7 @@
 import Foundation
 import UIKit
 import UniformTypeIdentifiers
+import LinkPresentation
 
 // MARK: - Transferable values of the standard library and Foundation
 
@@ -145,12 +146,15 @@ where Data.Element: Transferable {
         let environment = EnvironmentValues()
         let subject = subject?.plainString(in: environment)
         let message = message?.plainString(in: environment)
+        let preview = self.preview
         let title = preview.flatMap { preview in items.first.map { preview($0).title.plainString(in: environment) } }
         return Button { isPresented = true } label: { label }
             .modifier(_ShareSheetModifier(isPresented: $isPresented, subject: subject, message: message, title: title) {
                 var shared: [Any] = []
-                for item in items {
-                    if let item = await _ShareSheetItems.activityItem(for: item) { shared.append(item) }
+                for (index, item) in items.enumerated() {
+                    // The other items' previews are made when they're shared, for their files' names.
+                    let name = index == 0 ? title : preview.map { $0(item).title.plainString(in: environment) }
+                    if let item = await _ShareSheetItems.activityItem(for: item, title: name) { shared.append(item) }
                 }
                 return shared
             })
@@ -337,8 +341,9 @@ extension ShareLink {
 
 /// Turns shared items into what the share sheet takes.
 enum _ShareSheetItems {
-    /// `item` as text or a URL when it's one, else exported to a file.
-    @MainActor static func activityItem<T: Transferable>(for item: T) async -> Any? {
+    /// `item` as text or a URL when it's one, else exported to a file. A file without a name of its own (from
+    /// `suggestedFileName`) is named after `title`, the item's preview title, which Android's sheet shows.
+    @MainActor static func activityItem<T: Transferable>(for item: T, title: String? = nil) async -> Any? {
         switch item {
         case let string as String: return string
         case let url as URL: return url
@@ -348,21 +353,45 @@ enum _ShareSheetItems {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ShareLink-\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            return try await item.export(to: directory, contentType: nil)
+            let file = try await item.export(to: directory, contentType: nil)
+            guard item.suggestedFilename == nil, let name = title.map(fileName(for:)), !name.isEmpty else { return file }
+            let ext = file.pathExtension
+            let named = directory.appendingPathComponent(ext.isEmpty ? name : name + "." + ext)
+            try FileManager.default.moveItem(at: file, to: named)
+            return named
         } catch {
             return nil
         }
     }
+
+    /// `title` as a file name: without path separators or leading dots.
+    static func fileName(for title: String) -> String {
+        var name = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        while name.hasPrefix(".") { name.removeFirst() }
+        return name
+    }
 }
 
-/// An item for the share sheet with the subject apps that take one use.
+/// An item for the share sheet with the subject apps that take one use, and the title of its preview, which the
+/// sheet shows over what's shared.
 final class _SubjectActivityItem: NSObject, UIActivityItemSource {
     let item: Any
     let subject: String
+    let title: String?
 
-    init(item: Any, subject: String) {
+    init(item: Any, subject: String, title: String? = nil) {
         self.item = item
         self.subject = subject
+        self.title = title
+    }
+
+    func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata? {
+        guard let title, !title.isEmpty else { return nil }
+        let metadata = LPLinkMetadata()
+        metadata.title = title
+        if let url = item as? URL, !url.isFileURL { metadata.originalURL = url; metadata.url = url }
+        return metadata
     }
 
     func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any { item }
@@ -403,8 +432,10 @@ struct _ShareSheetModifier: ViewModifier, _PrimitiveModifier {
             Task { @MainActor [weak self] in
                 var items = await modifier.items()
                 // The subject goes with the first shared item, and the message is shared as text before the items.
-                if let subject = modifier.subject, !subject.isEmpty, !items.isEmpty {
-                    items[0] = _SubjectActivityItem(item: items[0], subject: subject)
+                // So does the preview's title, which the sheet shows over what's shared.
+                let subject = modifier.subject ?? "", title = modifier.title ?? ""
+                if !subject.isEmpty || !title.isEmpty, !items.isEmpty {
+                    items[0] = _SubjectActivityItem(item: items[0], subject: subject, title: title.isEmpty ? nil : title)
                 }
                 if let message = modifier.message, !message.isEmpty { items.insert(message, at: 0) }
                 guard let self, self.isMounted, modifier.isPresented.wrappedValue, let presenter = presentingController(for: self) else {

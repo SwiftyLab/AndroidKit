@@ -47,7 +47,7 @@ next to UIKit views. It re-exports `UIKit`, `Combine` and `Observation`. It has:
   `onLongPressGesture` and gestures (taps, spatial taps, long presses, drags, magnify, rotate and raw spatial events,
   composed with `simultaneously`, `sequenced` and `exclusively`, with `@GestureState`; `simultaneousGesture`'s
   recognize along with the views' own, such as a map's pan), `flipsForRightToLeftLayoutDirection`, `onGeometryChange`,
-  `onScrollGeometryChange`, `visualEffect`,
+  `onScrollGeometryChange`, `visualEffect`, the color filters and blur, `compositingGroup` and `drawingGroup`,
   `scrollTransition`, `onScrollVisibilityChange`, `onScrollTargetVisibilityChange`, `glassEffect`, preferences, and the
   accessibility modifiers (labels, hints, values, identifiers, traits, hidden, `accessibilityElement(children:)`,
   actions, `accessibilityActions` made from buttons, custom content, and the older `accessibility(label:)` family),
@@ -76,11 +76,16 @@ with a shape layer, and stacks, padding and frames only position their children.
 </details>
 
 <details>
-<summary>Limits (52 items)</summary>
+<summary>Limits (54 items)</summary>
 
-- **No implicit animation.** `withAnimation`, `animation` (and `animation(_:body:)`, which applies its modifiers at
-  once), transitions and `matchedGeometryEffect` change state at once. Pushes, presentations and their dismissal
-  animate as UIKit's do. What can drive its own frames does move: `KeyframeAnimator` and `keyframeAnimator` re-render
+- **Animation is UIKit's.** `withAnimation`, `withTransaction` and `animation(_:value:)` animate the update they
+  cause with a UIKit view animation: views move, resize and change opacity along the animation's curve (timing
+  curves as UIKit's ease curves, Bézier and circular ones as ease-in-out, springs as UIKit springs with the same
+  damping), and views that appear fade in, whatever their `transition`; views that disappear go at once, and custom
+  `CustomAnimation`s run for their duration on an ease-in-out curve. `animation(_:value:)` animates the whole
+  update its value changes in, not only its own subtree, and colors, fonts and text change at once.
+  `animation(_:body:)` applies its modifiers at once, and `matchedGeometryEffect` and `contentTransition` do
+  nothing. Pushes, presentations and their dismissal animate as UIKit's do. What can drive its own frames does move: `KeyframeAnimator` and `keyframeAnimator` re-render
   their content on an animation timeline with `KeyframeTimeline`'s values (linear, cubic, spring and move keyframes),
   and `PhaseAnimator` steps through its phases for each phase's animation's duration, switching rather than
   interpolating. `Animation`'s curves, springs and `CustomAnimation`s compute their values (`animate(value:time:context:)`),
@@ -92,7 +97,12 @@ with a shape layer, and stacks, padding and frames only position their children.
   show a symbol.
 - **Lazy stacks and grids aren't lazy.** `LazyVStack`, `LazyHStack`, `LazyVGrid`, `LazyHGrid` and `List` make all
   their rows at once, so very long lists cost memory and time. `List` draws rows, separators and section headers in
-  a scroll view, not a `UITableView`: no swipe actions, selection or `refreshable`. In edit mode (from an
+  a scroll view, not a `UITableView`. Rows swipe to reveal their `swipeActions` with UIKit's swipe controller (the
+  first button nearest the edge, destructive ones red and others gray or their `tint`, a full swipe running the
+  first), rows of `onDelete` swipe to a Delete unless `deleteDisabled`, and `refreshable` pulls to refresh. A button's
+  label in a swipe action shows its icon alone when it has one. `listRowSpacing`, `listSectionSpacing`,
+  `listRowSeparatorTint` and `headerProminence` are drawn; `listSectionSeparator` and `listSectionSeparatorTint`
+  are accepted, as sections have no separator lines of their own. In edit mode (from an
   `EditButton` in the list) rows with `onDelete` get a delete button and rows with `onMove` up and down buttons,
   where iOS has a drag handle.
 - **`onAppear` runs when the view is first shown**, including views in a scroll view that aren't scrolled into view
@@ -116,8 +126,8 @@ with a shape layer, and stacks, padding and frames only position their children.
   else the hosting view's safe area, without the scroll view's content margins. `scenePadding` is 16 points.
 - **Visual effects.** `visualEffect` and `scrollTransition` apply offset, scale, rotation, opacity and
   `transformEffect` (split into a rotation, a scale and a rotation; a projection's perspective row is dropped, and
-  `rotation3DEffect` is flattened as the view modifier's is); blur, brightness, saturation, `blendMode` and the other
-  effects do nothing. Interactive scroll transitions blend the identity and
+  `rotation3DEffect` is flattened as the view modifier's is), and the color filters and blur, in order but all before
+  the transforms; `blendMode` does nothing. Interactive scroll transitions blend the identity and
   edge phases' effects as the view crosses the threshold, and `.centered` counts as half visible.
 - **Scroll targets.** `scrollTargetBehavior(.paging)` pages as UIKit does; other behaviors, `.viewAligned` and your
   own, get `updateTarget(_:context:)` called when a drag ends, with the proposed resting place. View alignment lines
@@ -201,17 +211,33 @@ with a shape layer, and stacks, padding and frames only position their children.
   value first, and Boolean columns sort false first. A row's `contextMenu` is kept and, like a view's,
   not shown yet; row `draggable`, `dropDestination`, `itemProvider` and `onInsert` do nothing.
 - **`ShareLink`** shares `String`s, `URL`s and `AttributedString`s as themselves and exports other `Transferable`
-  items to files in the temporary directory first; a `message` is shared as text before the items and a `subject` is
-  the subject for the activities that take one. A `SharePreview`'s title titles the sheet; its image and icon aren't
-  shown.
+  items to files in the temporary directory first, named by `suggestedFileName` or else the `SharePreview`'s title;
+  a `message` is shared as text before the items and a `subject` is the subject for the activities that take one.
+  The preview's title is the title Android's sharesheet shows over what's shared (`EXTRA_TITLE`, and the files'
+  clip label); its image and icon aren't shown.
 - **Touches.** A tap gesture's area is the view's whole frame, whatever its shape, and the content it draws outside
   that frame (an `offset` view), as on iOS.
 - **Tint and gestures.** As on iOS, `Button`s, `Color.accentColor` and `tint` with no style follow the tint color the hosting
   view inherits from UIKit, and change when it does. A gesture in progress keeps its recognizer while the view
   updates; `DragGesture`'s `minimumDistance` is the distance a pan moves before it begins (10 points by default
   here).
-- **Materials are flat** translucent colors, and blur, `blendMode`, `drawingGroup` and similar effects draw nothing
-  extra.
+- **Materials are flat** translucent colors, and `blendMode` draws the view normally.
+- **Color filters and blur.** `blur`, `brightness`, `contrast`, `saturation`, `grayscale`, `hueRotation`,
+  `colorInvert`, `colorMultiply` and `luminanceToAlpha` draw the view into an image and filter it, with the values
+  iOS gives (the matrices on straight sRGB values, a blur's standard deviation its radius). The image is in device
+  pixels, so a blur inside a rotation is blurred after the turn, and an opaque blur of a rotated view keeps to its
+  bounding box. An opaque blur always blurs the flattened view: iOS leaves a view made of several layers unblurred
+  there unless it's in a `drawingGroup`. Blurs wider than 6 pixels run on a smaller copy, within a few levels of the
+  exact Gaussian. A material or `UIVisualEffectView` inside a filtered view blurs only what's in the filtered view
+  in the software renderer, and is a frosted tint with Vulkan. `drawingGroup`'s `opaque` and `colorMode` don't
+  change the drawing.
+- **Keyboard shortcuts, commands and menus.** `keyboardShortcut` makes the button's shortcut a key command of the
+  hosting controller it's in, with Ctrl (or Meta) standing in for Command, and holding Ctrl lists the shortcuts, as
+  iPadOS does with Command. A scene's `commands` (`CommandMenu`, `CommandGroup`) put their buttons in UIKit's main
+  menu, whose shortcuts work the same way; Android has no menu bar to show the menus in, and `CommandGroup(replacing:)`
+  adds its buttons to the group's menu rather than replacing the system's, which Android doesn't have.
+  `contextMenu` shows its items (and preview) in UIKit's context menu on a long press. `textSelection(.enabled)`
+  offers Copy, for the whole text, from a long press, rather than selecting a range.
 - **Navigation.** A pushed or presented screen gets the environment of the view that showed it, and updates when
   that view does. `NavigationSplitView` shows its columns side by side in a regular width (the sidebar 320 points
   wide unless `navigationSplitViewColumnWidth` says otherwise) and as one stack in a compact width, starting at
@@ -239,7 +265,9 @@ with a shape layer, and stacks, padding and frames only position their children.
   life of the process only, as Android restores no scene state.
 - **Search.** `searchable` puts a `UISearchController` in the navigation item inside a `NavigationStack`, and a
   search bar above the content elsewhere. Tokens, scopes, suggestions (shown as a menu), `isSearching`,
-  `dismissSearch` and `searchFocused` work; the toolbar and activation behaviors are accepted and do nothing.
+  `dismissSearch`, `searchFocused` and `searchSelection` work, the selection reported while the field edits, and
+  `searchPresentationToolbarBehavior(.avoidHidingContent)` keeps the navigation bar while searching; the search
+  toolbar and tab activation behaviors are accepted and do nothing.
 - **Dialogs.** `alert` and `confirmationDialog` for an item or an error show a `UIAlertController`, as the other
   forms do; dialog icons, severities and suppression toggles aren't shown. `inspector` is a sheet.
   `dismissalConfirmationDialog` asks before a sheet is swiped or backed away.
@@ -247,11 +275,11 @@ with a shape layer, and stacks, padding and frames only position their children.
   follow), the latest publisher winning.
 - **Drag and drop and files.** `onDrag`, `draggable`, `onDrop` and `dropDestination` use UIKit's in-app drag and
   drop. `fileImporter`, `fileExporter` (for `Transferable` items) and `fileMover` show the document picker. The
-  file dialog options are macOS options and do nothing. `Transferable` and `TransferRepresentation` are there;
+  file dialog options are macOS options and do nothing. `Transferable` and `TransferRepresentation` are there, with
+  `DataRepresentation`, `FileRepresentation` (exported files keep their names), `CodableRepresentation` and
+  `ProxyRepresentation`;
   document-based apps (`DocumentGroup`, `FileDocument`) aren't.
-- **Not shown yet:** `swipeActions` (whose `onPresentationChanged` is then never called), `contextMenu`,
-  `onScrollPhaseChange`, `symbolEffect` and `keyboardShortcut` are accepted and do nothing. `refreshable` puts its
-  action in the environment's `refresh`, which a view can call, but nothing pulls to refresh. Gesture `inputKinds` matter only when they leave out direct touches, the only kind Android reports, and
+- **Not shown yet:** `onScrollPhaseChange` and `symbolEffect` are accepted and do nothing. Gesture `inputKinds` matter only when they leave out direct touches, the only kind Android reports, and
   then the gesture never runs. Images' `variableValue` isn't drawn. `#Preview` and `@Previewable` expand to nothing, as previews
   don't run on Android (see [Previews](#previews)).
 - **Menus and control groups.** `menuStyle(_:)` takes your own `MenuStyle`s, whose `makeBody(configuration:)` can
@@ -292,7 +320,7 @@ with a shape layer, and stacks, padding and frames only position their children.
   `toolbarTitleAlignment`, `allowedDynamicRange`, `writingToolsBehavior`, `listItemTint`, `containerShape`, the
   text alignment and writing direction strategies and `typesettingLanguage` set their environment values, which
   AndroidKit's own views don't read yet; the `Image` and `Text` forms return the view as it is.
-  `typeSelectEquivalent`, `interactionActivityTrackingTag`, `hueRotation`, `backgroundExtensionEffect`, the text
+  `typeSelectEquivalent`, `interactionActivityTrackingTag`, `backgroundExtensionEffect`, the text
   input border and formatting controls, `sliderThumbVisibility`, `scrollGestureAxisLock`, `scrollInputBehavior`,
   `copyable`, `cuttable`, `pasteDestination`, the tab view sidebar's header,
   footer and bottom bar, `searchDictationBehavior`, `paletteSelectionEffect` and the selection form of
@@ -304,8 +332,7 @@ with a shape layer, and stacks, padding and frames only position their children.
 - **`ConcentricRectangle`.** AndroidKit's containers have square corners, so a concentric corner takes its minimum
   radius, or none, and a fixed corner its radius.
 - **Hover, split arrangements and other platforms' input.** `hoverEffect`, `hoverEffectDisabled` and
-  `defaultHoverEffect` draw nothing (`HoverEffect` is a plain value), and `searchSelection` (the search field
-  doesn't report its selection), the split arrangement and overlay arrangement modifiers and
+  `defaultHoverEffect` draw nothing (`HoverEffect` is a plain value), and the split arrangement and overlay arrangement modifiers and
   `containerCornerOffset` are accepted and do nothing. `textScale(.secondary)` draws
   text at the smaller sizes measured on iOS, in the same line height; between the measured sizes it interpolates,
   so a glyph run can be a fraction of a point wider or narrower than on iOS.
