@@ -13,6 +13,13 @@ open class AVCaptureAudioDataOutput: AVCaptureOutput, @unchecked Sendable {
     private var _format: CMFormatDescription?
     private var _framesDelivered: Int64 = 0
     private var _startTime: Double = 0
+    /// Captured samples not handed over yet: the input calls back once per burst (a millisecond on some phones), and
+    /// they're handed over in buffers of ten milliseconds.
+    private var _pending: [Int16] = []
+    /// The frame, counted from the start, of the first pending sample.
+    private var _pendingStart: Int64 = 0
+    /// Off Android, the frames per callback of the stand-in microphone; nil for ten milliseconds' worth.
+    var _devicePeriodFrames: Int?
 
     public override init() { super.init() }
 
@@ -51,7 +58,7 @@ open class AVCaptureAudioDataOutput: AVCaptureOutput, @unchecked Sendable {
 
     override func _sessionDidStart() {
         guard _lock.withLock({ _stream == nil }), _hasMicrophone else { return }
-        let stream = _AudioStream(input: true, sampleRate: nil, channels: 1) { [weak self] data, frames in
+        let stream = _AudioStream(input: true, sampleRate: nil, channels: 1, periodFrames: _devicePeriodFrames) { [weak self] data, frames in
             self?._captured(data, frames: frames)
         }
         guard let stream else { return }
@@ -65,6 +72,8 @@ open class AVCaptureAudioDataOutput: AVCaptureOutput, @unchecked Sendable {
             _stream = stream
             _format = format
             _framesDelivered = 0
+            _pending = []
+            _pendingStart = 0
             _startTime = ProcessInfo.processInfo.systemUptime
         }
         stream.start()
@@ -79,29 +88,44 @@ open class AVCaptureAudioDataOutput: AVCaptureOutput, @unchecked Sendable {
         for c in connections { for channel in c.audioChannels { channel._reset() } }
     }
 
-    /// The stream's thread: meters the audio and hands a copy to the delegate.
+    /// The stream's thread: meters the audio, and hands it to the delegate in ten-millisecond buffers.
     private func _captured(_ data: UnsafeMutablePointer<Float>, frames: Int) {
         guard frames > 0 else { return }
         var meters = _Meters()
         meters.update(data, frames: frames, channels: 1)
         let connection = connections.first
         connection?.audioChannels.first?._update(average: meters.average(0), peak: meters.peak(0))
-        let (delegate, queue, format, start, delivered, rate) = _lock.withLock {
-            (_delegate, _queue, _format, _startTime, _framesDelivered, _stream?.sampleRate ?? _AudioStream.defaultSampleRate)
-        }
-        _lock.withLock { _framesDelivered += Int64(frames) }
-        guard let delegate, let queue, let format, let connection else { return }
         var samples = [Int16](repeating: 0, count: frames)
         for i in 0..<frames { samples[i] = Int16(max(-1, min(1, data[i])) * 32767) }
-        let pts = CMTime(seconds: start + Double(delivered) / rate, preferredTimescale: CMTimeScale(rate))
-        guard let block = try? CMBlockBuffer(length: frames * 2) else { return }
-        _ = try? samples.withUnsafeBytes { try block.replaceDataBytes(with: $0) }
-        guard let buffer = try? CMSampleBuffer(dataBuffer: block, formatDescription: format, numSamples: frames,
-                                               presentationTimeStamp: pts, packetDescriptions: []) else { return }
+        let (delegate, queue, format, start, rate, ready) = _lock.withLock { () -> (
+            (any AVCaptureAudioDataOutputSampleBufferDelegate)?, DispatchQueue?, CMFormatDescription?, Double, Double,
+            [(first: Int64, samples: ArraySlice<Int16>)]) in
+            let rate = _stream?.sampleRate ?? _AudioStream.defaultSampleRate
+            _framesDelivered += Int64(frames)
+            _pending += samples
+            let size = max(Int(rate / 100), 1)
+            var ready: [(first: Int64, samples: ArraySlice<Int16>)] = []
+            var used = 0
+            while _pending.count - used >= size {
+                ready.append((_pendingStart, _pending[used..<(used + size)]))
+                used += size
+                _pendingStart += Int64(size)
+            }
+            if used > 0 { _pending.removeFirst(used) }
+            return (_delegate, _queue, _format, _startTime, rate, ready)
+        }
+        guard let delegate, let queue, let format, let connection else { return }
         nonisolated(unsafe) let unsafeDelegate = delegate
-        queue.async { [weak self] in
-            guard let self else { return }
-            unsafeDelegate.captureOutput(self, didOutput: buffer, from: connection)
+        for chunk in ready {
+            let pts = CMTime(seconds: start + Double(chunk.first) / rate, preferredTimescale: CMTimeScale(rate))
+            guard let block = try? CMBlockBuffer(length: chunk.samples.count * 2) else { return }
+            _ = try? chunk.samples.withUnsafeBytes { try block.replaceDataBytes(with: $0) }
+            guard let buffer = try? CMSampleBuffer(dataBuffer: block, formatDescription: format, numSamples: chunk.samples.count,
+                                                   presentationTimeStamp: pts, packetDescriptions: []) else { return }
+            queue.async { [weak self] in
+                guard let self else { return }
+                unsafeDelegate.captureOutput(self, didOutput: buffer, from: connection)
+            }
         }
     }
 }

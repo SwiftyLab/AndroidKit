@@ -36,10 +36,14 @@ final class _AudioStream: @unchecked Sendable {
     /// Opens a stream; nil when the device can't be opened (no permission to record, no audio device).
     /// The Android audio device it plays on or records from (`AudioDeviceInfo.getId()`); nil for the system's choice.
     private let deviceID: Int32?
+    /// Off Android, the frames of each period of the stand-in device when set: a test's stand-in for a device whose
+    /// bursts are shorter than ten milliseconds (a phone's low-latency input can call back every millisecond).
+    private let periodFrames: Int?
 
     init?(input: Bool, sampleRate: Double?, channels: Int, voiceCommunication: Bool = false, deviceID: Int32? = nil,
-          callback: @escaping Callback) {
+          periodFrames: Int? = nil, callback: @escaping Callback) {
         isInput = input
+        self.periodFrames = periodFrames
         self.voiceCommunication = voiceCommunication
         self.deviceID = deviceID
         self.sampleRate = sampleRate ?? Self.defaultSampleRate
@@ -168,9 +172,9 @@ final class _AudioStream: @unchecked Sendable {
         return true
     }
     #else
-    /// Ten-millisecond periods at the stream's rate, until stopped.
+    /// Ten-millisecond periods at the stream's rate (or `periodFrames`), until stopped.
     private func clock() {
-        let frames = max(Int(sampleRate / 100), 1)
+        let frames = max(periodFrames ?? Int(sampleRate / 100), 1)
         let buffer = UnsafeMutablePointer<Float>.allocate(capacity: frames * channels)
         defer { buffer.deallocate() }
         var next = DispatchTime.now().uptimeNanoseconds

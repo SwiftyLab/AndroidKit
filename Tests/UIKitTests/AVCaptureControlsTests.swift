@@ -219,6 +219,31 @@ extension SharedStateTests {
         }
     }
 
+    @Test func shortMicrophoneBurstsArriveInTenMillisecondBuffers() async throws {
+        // A phone's low-latency input calls back every millisecond; the delegate still gets ten-millisecond buffers,
+        // each starting where the last ended.
+        try await withCapture { capture in
+            let session = AVCaptureSession()
+            let microphone = try #require(AVCaptureDevice.default(for: .audio))
+            session.addInput(try AVCaptureDeviceInput(device: microphone))
+            let output = AVCaptureAudioDataOutput()
+            output._devicePeriodFrames = 48
+            session.addOutput(output)
+            let collector = AudioSampleCollector()
+            output.setSampleBufferDelegate(collector, queue: DispatchQueue(label: "audio samples"))
+            session.startRunning()
+            defer { session.stopRunning() }
+            try await until { collector.buffers.count >= 3 }
+            let buffers = Array(collector.buffers.prefix(3))
+            let rate = try #require(buffers.first?.formatDescription?.audioStreamBasicDescription?.mSampleRate)
+            #expect(buffers.allSatisfy { $0.numSamples == Int(rate / 100) })
+            for (a, b) in zip(buffers, buffers.dropFirst()) {
+                let expected = a.presentationTimeStamp.seconds + Double(a.numSamples) / rate
+                #expect(abs(b.presentationTimeStamp.seconds - expected) < 0.0001)
+            }
+        }
+    }
+
     @Test func externalStorageComesFromRemovableVolumes() async throws {
         try await withCapture { capture in
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("volume-\(UUID().uuidString)")
