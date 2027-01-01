@@ -68,6 +68,14 @@ public protocol AudioRouteService: AnyObject {
     func setCommunicationMode(_ on: Bool) -> Bool
     /// Called when a device is connected (`true`) or disconnected (`false`).
     var onDevicesChanged: ((_ added: Bool) -> Void)? { get set }
+    /// Whether the device is in communication mode now: Android ends an app's communication mode when it plays
+    /// and records nothing for a few seconds.
+    var isInCommunicationMode: Bool { get }
+}
+
+extension AudioRouteService {
+    /// In communication mode as long as it was put in it, for services whose platform doesn't end it.
+    public var isInCommunicationMode: Bool { true }
 }
 
 /// A platform with audio routes.

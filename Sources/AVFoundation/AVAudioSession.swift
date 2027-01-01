@@ -182,6 +182,7 @@ open class AVAudioSession: NSObject, @unchecked Sendable {
                 lock.withLock { _speakerOverride = speaker }
                 return true
             }
+            _restoreCommunicationMode()
             let previous = currentRoute
             guard service.setSpeakerOverride(speaker) else { return false }
             lock.withLock { _speakerOverride = speaker; _autoSpeaker = false }
@@ -246,6 +247,19 @@ open class AVAudioSession: NSObject, @unchecked Sendable {
         }
         lock.withLock { _inCommunication = wanted }
         _postRouteChange(.categoryChange, previous: previous)
+    }
+
+    /// Android ends an app's communication mode when it plays and records nothing for a few seconds (iOS keeps a
+    /// call's category however long the app waits); while the session is in a call, it's put back before the
+    /// speaker is overridden and when audio starts.
+    func _restoreCommunicationMode() {
+        guard MediaPlatform.isMainQueue else {
+            DispatchQueue.main.async { self._restoreCommunicationMode() }
+            return
+        }
+        guard lock.withLock({ _inCommunication }), let service = AudioRouteOverride.current,
+              !service.isInCommunicationMode else { return }
+        _ = service.setCommunicationMode(true)
     }
 
     /// Starts posting route changes for the platform's device changes.

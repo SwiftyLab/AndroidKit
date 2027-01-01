@@ -394,7 +394,9 @@ Audio (iOS's AVFAudio, which AVFoundation re-exports) is Swift over Android's AA
   interruption is posted. One combination changes Android's audio: activating `.playAndRecord` in the `.voiceChat`
   or `.videoChat` mode puts `AudioManager` in communication mode (`MODE_IN_COMMUNICATION`, which plays on the
   receiver), with the speaker for `.videoChat` or `.defaultToSpeaker`; deactivating it, or another category or mode,
-  goes back to normal mode. `setPreferredInput(_:)` picks the device AAudio input streams record from (the
+  goes back to normal mode. Android 12 and later end an app's communication mode when it plays and records nothing
+  for about six seconds; AndroidKit puts it back when the speaker is overridden or an audio stream starts, so
+  between those the route can be Android's normal one. `setPreferredInput(_:)` picks the device AAudio input streams record from (the
   engine's input node, `AVAudioRecorder` and `AVCaptureAudioDataOutput`), `setPreferredSampleRate(_:)` is the rate
   output streams opened afterwards ask AAudio for, and `AVAudioApplication.setInputMuted(_:)` makes those inputs
   record silence (not a movie output's sound, which Android's `MediaRecorder` records). The other preferences (I/O

@@ -208,6 +208,12 @@ public final class AudioRouteBridge {
         }
     }
 
+    /** Whether the device is in communication mode: Android ends an app's after a few seconds without audio. */
+    public static boolean isInCommunicationMode(Context context) {
+        AudioManager manager = manager(context);
+        return manager != null && manager.getMode() == AudioManager.MODE_IN_COMMUNICATION;
+    }
+
     /** Puts the device in communication mode (a voice or video call), or back in normal mode. */
     public static boolean setCommunicationMode(Context context, boolean on) {
         AudioManager manager = manager(context);

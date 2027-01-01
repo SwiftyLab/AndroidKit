@@ -63,6 +63,12 @@ public final class JNIAudioRoutes: AudioRouteService {
                               returning: .boolean)?.z == 1
     }
 
+    public var isInCommunicationMode: Bool {
+        guard let jni = JNI.current() else { return true }
+        return jni.callStatic(bridge, "isInCommunicationMode", "(Landroid/content/Context;)Z", [jvalue(object: activity)],
+                              returning: .boolean)?.z == 1
+    }
+
     public func setCommunicationMode(_ on: Bool) -> Bool {
         guard let jni = JNI.current() else { return false }
         return jni.callStatic(bridge, "setCommunicationMode", "(Landroid/content/Context;Z)Z", [jvalue(object: activity), jvalue(bool: on)],

@@ -18,8 +18,14 @@ final class FakeAudioRoutes: AudioRouteService {
     var inputs = [mic]
     private(set) var speakerCalls: [Bool] = []
     private(set) var communicationCalls: [Bool] = []
+    private(set) var isInCommunicationMode = false
     var onDevicesChanged: ((Bool) -> Void)?
 
+    /// What Android does to a call that plays and records nothing for a few seconds.
+    func endCommunicationMode() {
+        isInCommunicationMode = false
+        outputs = [Self.headset]
+    }
 
     var currentRoute: AudioRoute { AudioRoute(inputs: inputs, outputs: outputs) }
     var availableInputs: [AudioDevice] { inputs }
@@ -32,6 +38,7 @@ final class FakeAudioRoutes: AudioRouteService {
 
     func setCommunicationMode(_ on: Bool) -> Bool {
         communicationCalls.append(on)
+        isInCommunicationMode = on
         if on { outputs = [Self.receiver] }
         return true
     }
@@ -131,6 +138,37 @@ extension SharedStateTests {
             routes.inputs = [FakeAudioRoutes.mic, headset, second]
             #expect(session.availableInputs?.map(\.portType) == [.builtInMic, .bluetoothHFP])
             #expect(session.availableInputs?.first?.uid == "3")
+        }
+    }
+
+    @Test func aCallKeepsItsRouteAfterAQuietWait() async throws {
+        try await withRoutes { routes, session in
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [])
+            try session.setActive(true)
+            routes.endCommunicationMode()
+            var previous: [AVAudioSession.Port] = []
+            let observer = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { note in
+                let route = note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+                previous = route?.outputs.map(\.portType) ?? []
+            }
+            try session.overrideOutputAudioPort(.speaker)
+            NotificationCenter.default.removeObserver(observer)
+            #expect(previous == [.builtInReceiver])
+            #expect(routes.communicationCalls == [true, true])
+            #expect(session.currentRoute.outputs.map(\.portType) == [.builtInSpeaker])
+
+            routes.endCommunicationMode()
+            let engine = AVAudioEngine()
+            let player = AVAudioPlayerNode()
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: nil)
+            try engine.start()
+            defer { engine.stop() }
+            #expect(routes.communicationCalls == [true, true, true])
+            #expect(routes.isInCommunicationMode)
+
+            try session.setActive(false)
+            #expect(routes.communicationCalls == [true, true, true, false])
         }
     }
 

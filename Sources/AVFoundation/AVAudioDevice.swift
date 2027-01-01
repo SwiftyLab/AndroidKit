@@ -91,6 +91,8 @@ final class _AudioStream: @unchecked Sendable {
 
     @discardableResult
     func start() -> Bool {
+        // A call's audio starting puts back the communication mode Android may have ended.
+        AVAudioSession.sharedInstance()._restoreCommunicationMode()
         lock.lock()
         defer { lock.unlock() }
         guard !running else { return true }
