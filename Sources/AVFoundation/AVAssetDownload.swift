@@ -51,6 +51,10 @@ open class AVAssetDownloadURLSession: URLSession, @unchecked Sendable {
     let _assetDelegate: (any AVAssetDownloadDelegate)?
     let _queue: OperationQueue
     let _transfers: URLSession
+    /// How a download fetches a playlist, key or segment. A seam for tests, which fail some requests.
+    var _request: @Sendable (_ url: URL, _ headers: [String: String], _ range: (length: Int, offset: Int?)?) async throws -> (Data, URLResponse)
+    /// The wait before a dropped request's first retry; each later one waits longer by as much.
+    var _retryDelay: Duration = .seconds(1)
 
     public init(configuration: URLSessionConfiguration, assetDownloadDelegate delegate: (any AVAssetDownloadDelegate)?, delegateQueue: OperationQueue?) {
         _assetDelegate = delegate
@@ -59,7 +63,9 @@ open class AVAssetDownloadURLSession: URLSession, @unchecked Sendable {
             queue.maxConcurrentOperationCount = 1
             return queue
         }()
-        _transfers = URLSession(configuration: configuration)
+        let transfers = URLSession(configuration: configuration)
+        _transfers = transfers
+        _request = { url, headers, range in try await _HLSPlaylist.fetch(url, headers: headers, session: transfers, range: range) }
         super.init(configuration: configuration, delegate: nil, delegateQueue: _queue)
     }
 
@@ -230,6 +236,34 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
     }
 
     /// Waits while the task is suspended; false once it's cancelled.
+    /// Fetches what the download needs. As iOS's downloads ride out a short loss of the network, a request whose
+    /// connection drops, times out or can't be made is tried twice more, a second and then two seconds later.
+    private func _fetch(_ url: URL, headers: [String: String], range: (length: Int, offset: Int?)? = nil) async throws -> (Data, URLResponse) {
+        var attempt = 0
+        while true {
+            do {
+                return try await _session._request(url, headers, range)
+            } catch where attempt < 2 && Self._isTransient(error) && !lock.withLock({ _cancelled }) {
+                attempt += 1
+                try? await Task.sleep(for: _session._retryDelay * attempt)
+            }
+        }
+    }
+
+    /// Whether a request failed because of the network rather than the server or the request.
+    static func _isTransient(_ error: any Error) -> Bool {
+        let error = error as NSError
+        switch error.domain {
+        case NSURLErrorDomain:
+            return [NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut, NSURLErrorCannotConnectToHost,
+                    NSURLErrorNotConnectedToInternet, NSURLErrorDNSLookupFailed].contains(error.code)
+        case NSPOSIXErrorDomain:
+            return [Int(ECONNABORTED), Int(ECONNRESET), Int(ETIMEDOUT), Int(ENETDOWN), Int(ENETUNREACH)].contains(error.code)
+        default:
+            return false
+        }
+    }
+
     private func _checkpoint() -> Bool {
         let wait: Bool = lock.withLock {
             if _cancelled { return false }
@@ -327,7 +361,7 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
             manifest.artwork = _artwork.map { _ in "artwork.dat" }
             if let artwork = _artwork { try artwork.write(to: location.appendingPathComponent("artwork.dat")) }
             let headers = _asset._headers
-            let (data, response) = try await _HLSPlaylist.fetch(_asset.url, headers: headers, session: _session._transfers)
+            let (data, response) = try await _fetch(_asset.url, headers: headers)
             let base = response.url ?? _asset.url
             if let playlist = _HLSPlaylist(data: data, baseURL: base) {
                 var media = playlist
@@ -339,7 +373,7 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
                     let wrapped = AVAssetVariant(variant, playlist: playlist)
                     _session._deliver { [self] in _delegate?.urlSession(session, assetDownloadTask: self, willDownloadVariants: [wrapped]) }
                     manifest.variant = variant.uri.absoluteString
-                    let (mediaData, mediaResponse) = try await _HLSPlaylist.fetch(variant.uri, headers: headers, session: _session._transfers)
+                    let (mediaData, mediaResponse) = try await _fetch(variant.uri, headers: headers)
                     guard let parsed = _HLSPlaylist(data: mediaData, baseURL: mediaResponse.url ?? variant.uri) else {
                         throw AVError(.fileFormatNotRecognized)
                     }
@@ -358,7 +392,7 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
                     }
                     for (index, rendition) in renditions.enumerated() {
                         guard _checkpoint(), let uri = rendition.uri else { break }
-                        let (rData, rResponse) = try await _HLSPlaylist.fetch(uri, headers: headers, session: _session._transfers)
+                        let (rData, rResponse) = try await _fetch(uri, headers: headers)
                         guard let rPlaylist = _HLSPlaylist(data: rData, baseURL: rResponse.url ?? uri) else { continue }
                         let ext = rendition.type == "AUDIO" ? _AssetDownloadPackage.mediaExtension(rPlaylist) : "vtt"
                         let name = "rendition-\(index).\(ext)"
@@ -406,16 +440,16 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
         for (index, segment) in playlist.segments.enumerated() {
             guard _checkpoint() else { throw NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled, userInfo: [NSLocalizedDescriptionKey: "cancelled"]) }
             if let map = segment.map, map != lastMap {
-                let (initData, _) = try await _HLSPlaylist.fetch(map, headers: headers, session: _session._transfers, range: segment.mapByteRange)
+                let (initData, _) = try await _fetch(map, headers: headers, range: segment.mapByteRange)
                 try handle.write(contentsOf: initData)
                 lastMap = map
             }
-            var (body, _) = try await _HLSPlaylist.fetch(segment.uri, headers: headers, session: _session._transfers, range: segment.byteRange)
+            var (body, _) = try await _fetch(segment.uri, headers: headers, range: segment.byteRange)
             if let key = segment.key {
                 guard key.method == "AES-128", key.format == nil || key.format == "identity", let keyURL = key.uri else {
                     throw AVError(.contentIsProtected, userInfo: [NSLocalizedDescriptionKey: "The stream's \(key.method) encryption can't be downloaded on Android"])
                 }
-                if keys[keyURL] == nil { keys[keyURL] = try await _HLSPlaylist.fetch(keyURL, headers: headers, session: _session._transfers).0 }
+                if keys[keyURL] == nil { keys[keyURL] = try await _fetch(keyURL, headers: headers).0 }
                 body = try _AssetDownloadPackage.decrypt(body, key: keys[keyURL]!, iv: key.iv ?? _AssetDownloadPackage.sequenceIV(segment.sequence))
             }
             try handle.write(contentsOf: body)

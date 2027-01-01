@@ -96,6 +96,45 @@ extension SharedStateTests {
         #expect(segments[1].2 == CMTimeRange(start: .zero, duration: four + four))
     }
 
+    /// Downloads the local stream through a session whose first request for each URL in `failing` fails with `error`.
+    private func download(failing: @escaping @Sendable (URL) -> Bool, with error: NSError) async throws -> (error: (any Error)?, requests: [URL]) {
+        let stream = try LocalStream()
+        defer { stream.remove() }
+        final class Requests: @unchecked Sendable {
+            let lock = NSLock()
+            var urls: [URL] = []
+            func add(_ url: URL) -> Int { lock.withLock { urls.append(url); return urls.filter { $0 == url }.count } }
+        }
+        let requests = Requests()
+        let failed: (any Error)? = await withCheckedContinuation { finished in
+            let delegate = SegmentRecorder { _, error in finished.resume(returning: error) }
+            let session = AVAssetDownloadURLSession(configuration: .default, assetDownloadDelegate: delegate, delegateQueue: serialQueue())
+            session._retryDelay = .zero
+            session._request = { url, headers, range in
+                if requests.add(url) == 1, failing(url) { throw error }
+                return try await _HLSPlaylist.fetch(url, headers: headers, range: range)
+            }
+            let task = session.makeAssetDownloadTask(downloadConfiguration: AVAssetDownloadConfiguration(asset: AVURLAsset(url: stream.master), title: "Retry"))
+            task.resume()
+        }
+        return (failed, requests.lock.withLock { requests.urls })
+    }
+
+    @Test func aDroppedConnectionIsTriedAgain() async throws {
+        let lost = NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost)
+        let result = try await download(failing: { $0.pathExtension == "ts" }, with: lost)
+        #expect(result.error == nil)
+        let segments = result.requests.filter { $0.pathExtension == "ts" }
+        #expect(!segments.isEmpty && Set(segments).allSatisfy { url in segments.filter { $0 == url }.count == 2 })
+    }
+
+    @Test func aServerErrorIsntTriedAgain() async throws {
+        let refused = NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse)
+        let result = try await download(failing: { $0.pathExtension == "ts" }, with: refused)
+        #expect((result.error as? NSError)?.code == NSURLErrorBadServerResponse)
+        #expect(result.requests.filter { $0.pathExtension == "ts" }.count == 1)
+    }
+
     @Test func aggregateDownloadReportsToItsOwnCallbacks() async throws {
         let stream = try LocalStream()
         defer { stream.remove() }
