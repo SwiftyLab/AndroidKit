@@ -206,9 +206,8 @@ temporary directory and handed out through `UIKitFileProvider`. The message comp
 ## StoreKit
 
 StoreKit 2's products, purchases, transactions and subscriptions, StoreKit 1's products request and payment queue, and
-review requests. Google Play Billing is a Maven library that AndroidKit doesn't depend on, so the store behind the API
-is a `StoreProvider` the app sets ([StoreProvider.swift](../../Sources/StoreKit/StoreProvider.swift)), as PassKit's payments
-are:
+review requests. The store behind the API is a `StoreProvider`
+([StoreProvider.swift](../../Sources/StoreKit/StoreProvider.swift)); the default sells through Google Play Billing:
 
 <details>
 <summary>More about StoreKit</summary>
@@ -222,7 +221,19 @@ are:
   and `isEligibleForIntroOffer(for:)`. A provider reports renewals, refunds and approved purchases with
   `StoreProviders.post(_:)` to `Transaction.updates`, and changes to `Product.SubscriptionInfo.Status.updates`,
   `Storefront.updates` and `Message.messages`.
-- **`UnavailableStoreProvider`**, the default, has no products and can't take payments: `canMakePayments` is false,
+- **`PlayBillingStoreProvider`** ([PlayBilling.swift](../../Sources/StoreKit/PlayBilling.swift)), the default, sells
+  through Google Play Billing when the app depends on `com.android.billingclient:billing` (see
+  [Play libraries](../uikit/packaging.md#play-libraries)). Products are the Play Console's one-time products
+  (non-consumable, or consumable when the Info.plist's `PlayBillingConsumables` array lists them) and subscriptions
+  (auto-renewable, with their base plan's price and period, and developer offers as the introductory and promotional
+  offers). A purchase is Play's purchase sheet, with the base plan or the offer named by `promotionalOfferID`, and
+  `appAccountToken` as the obfuscated account ID; it ends `.pending` while Play waits for the payment. Transactions
+  are the purchases Play has for the user, and `finish()` consumes a consumable and acknowledges anything else.
+  Purchases made outside the app, and pending ones that complete, reach `Transaction.updates`. `Storefront.current`
+  is Play's billing country. `canMakePayments` is false once Play says billing is unavailable (no Play Store, or an
+  account that can't pay), until a call works again. Without the library it has no products and can't take
+  payments.
+- **`UnavailableStoreProvider`** has no products and can't take payments: `canMakePayments` is false,
   `products(for:)` returns none, and `purchase` and `AppStore.sync()` throw `StoreKitError.unsupported`.
 - **`LocalStoreProvider`** ([LocalStoreProvider.swift](../../Sources/StoreKit/LocalStoreProvider.swift)) is a store in the
   app, as Xcode's StoreKit testing is: it sells products made in code or read from a StoreKit configuration file (the
@@ -264,12 +275,17 @@ Review API decides. Three come with StoreKit:
 <details>
 <summary>Limits (8 items)</summary>
 
-- **No Google Play Billing backend.** Selling on Android needs the app to add
-  `com.android.billingclient:billing:<version>` to `DEPENDENCIES` with `PACKAGING=gradle` (see
-  [Packaging with Gradle](../uikit/packaging.md#packaging-with-gradle)) and write a `StoreProvider` that calls it: Play's products for
-  `products(for:)`, its billing flow for `purchase`, its purchases for the history, acknowledging or consuming in
-  `finish(_:)`. Play signs purchases with RSA, not the App Store's ES256 chain; a provider checks Play's signature
-  (or its server does) and hands back `.verified` or `.unverified`.
+- **Google Play Billing's purchases.** Selling needs the app to depend on `com.android.billingclient:billing` (see
+  [Play libraries](../uikit/packaging.md#play-libraries)). Play signs a purchase with the app's RSA licensing key,
+  not the App Store's ES256 chain: a transaction is `.verified` when the Info.plist's `PlayBillingPublicKey` (the
+  base64 key from the Play Console) checks Play's signature, `.unverified` with `invalidSignature` when it doesn't,
+  and with `invalidCertificateChain` without the key. `jwsRepresentation` is empty, as Play's signature isn't a JWS;
+  servers check the purchase token with Play's Developer API. Play gives no expiration dates (the purchases it lists
+  are the active ones), revocations, quantities above one for subscriptions, or non-renewing subscriptions; the
+  transaction ID is a hash of Play's purchase token, the same on every launch, and `originalID` is the same ID.
+  Subscription groups are one subscription each, named after it, and product types can't be told apart from a
+  purchase alone for products that weren't fetched: a one-time product is non-consumable unless
+  `PlayBillingConsumables` lists it.
 - **The review prompt is Play's.** Without `com.google.android.play:review` in the app, nothing shows; with it, Play
   decides when its rating card appears, as iOS does, and says nothing about whether it did.
 - **Signatures aren't Apple's.** `LocalStoreProvider` signs with its own key, which `verificationKey` checks; servers

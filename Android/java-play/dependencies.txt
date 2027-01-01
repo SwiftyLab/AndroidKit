@@ -6,3 +6,6 @@
 # StoreKit: AppStore.requestReview and SKStoreReviewController, on Play's In-App Review.
 # bridge review com.google.android.play:review
 com.google.android.play:review:2.0.2
+# StoreKit: products, purchases and transactions, on Google Play Billing.
+# bridge billing com.android.billingclient:billing
+com.android.billingclient:billing:9.2.1

@@ -377,7 +377,12 @@ let package = Package(
         // On UIKitPlatform's `SystemAppServices`, which NDKPlatform provides through AndroidJNIServices' Java helpers.
         .target(name: "PassKit", dependencies: ["UIKit", "Contacts", "UIKitPlatform", "zlib"], swiftSettings: swift5),
         .target(name: "MessageUI", dependencies: ["UIKit", "UIKitPlatform", "Messages"], swiftSettings: swift5),
-        .target(name: "StoreKit", dependencies: ["UIKit", "UIKitPlatform", "CryptoKit"], swiftSettings: swift5),
+        // _CryptoExtras checks Google Play Billing's RSA signatures.
+        .target(
+            name: "StoreKit",
+            dependencies: ["UIKit", "UIKitPlatform", "CryptoKit", .product(name: "_CryptoExtras", package: "swift-crypto")],
+            swiftSettings: swift5
+        ),
         .target(name: "Contacts", dependencies: ["UIKitPlatform", "UIKitFoundationShims"], swiftSettings: swift5),
         // SwiftUI for ContactAccessButton, a SwiftUI view, and the contact access modifiers on View.
         .target(name: "ContactsUI", dependencies: ["Contacts", "UIKit", "UIKitPlatform", "SwiftUI"], swiftSettings: swift5),
@@ -479,7 +484,8 @@ let package = Package(
         // Values and the stores; the controllers' tests are in UIKitTests (they need UIKit's one app).
         .testTarget(
             name: "SystemAppsTests",
-            dependencies: ["PassKit", "Contacts", "EventKit", "StoreKit", "zlib", "CryptoKit", "UIKitPlatform"],
+            dependencies: ["PassKit", "Contacts", "EventKit", "StoreKit", "zlib", "CryptoKit", "UIKitPlatform",
+                           .product(name: "_CryptoExtras", package: "swift-crypto")],
             swiftSettings: swift5
         ),
         .testTarget(name: "CoreImageTests", dependencies: ["CoreImage", "CoreGraphics", "Rasterizer", "UIKitPlatform"], swiftSettings: swift5),

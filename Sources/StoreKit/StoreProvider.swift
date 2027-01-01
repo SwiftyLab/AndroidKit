@@ -2,13 +2,13 @@ import Foundation
 import UIKit
 import UIKitPlatform
 
-/// What sells products behind StoreKit's API. iOS has the App Store; Android's store is Google Play, whose Billing
-/// library is a Maven library that AndroidKit doesn't depend on. An app that sells on Android adds it with
-/// `PACKAGING=gradle DEPENDENCIES=...` and sets `StoreProviders.current`, as early as it launches, to a provider
-/// that calls it; `Product`, `Transaction`, `AppStore`, the subscription statuses and StoreKit 1's payment queue
-/// then go through it. `LocalStoreProvider` sells from a catalog in the app (a StoreKit configuration file, or
-/// products made in code), for tests, demos and development. Without one, `UnavailableStoreProvider` has no
-/// products and can't take payments.
+/// What sells products behind StoreKit's API. iOS has the App Store; Android's store is Google Play. The default,
+/// `PlayBillingStoreProvider`, sells through Google Play Billing when the app's Gradle dependencies
+/// (`PACKAGING=gradle DEPENDENCIES=...`) have `com.android.billingclient:billing`; `Product`, `Transaction`,
+/// `AppStore`, the subscription statuses and StoreKit 1's payment queue then go through it. `LocalStoreProvider`
+/// sells from a catalog in the app (a StoreKit configuration file, or products made in code), for tests, demos and
+/// development. `UnavailableStoreProvider` has no products and can't take payments. Set `StoreProviders.current`,
+/// as early as the app launches, to use another.
 ///
 /// Only the first four requirements have to be written; the rest have defaults that work from `transactions()`.
 public protocol StoreProvider: AnyObject, Sendable {
@@ -107,9 +107,9 @@ extension StoreProvider {
 /// The store provider in use, and how providers report changes.
 public enum StoreProviders {
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var provider: any StoreProvider = UnavailableStoreProvider()
+    nonisolated(unsafe) private static var provider: any StoreProvider = PlayBillingStoreProvider()
 
-    /// `UnavailableStoreProvider` by default.
+    /// `PlayBillingStoreProvider` by default.
     public static var current: any StoreProvider {
         get { lock.withLock { provider } }
         set { lock.withLock { provider = newValue } }

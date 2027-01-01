@@ -49,8 +49,9 @@ private let configuration = Data("""
     }
 
     private func using<T>(_ store: any StoreProvider, _ body: () async throws -> T) async rethrows -> T {
+        let original = StoreProviders.current
         StoreProviders.current = store
-        defer { StoreProviders.current = UnavailableStoreProvider() }
+        defer { StoreProviders.current = original }
         return try await body()
     }
 
@@ -282,8 +283,14 @@ private let configuration = Data("""
         }
     }
 
-    @Test @MainActor func theDefaultProviderHasNoStore() async throws {
+    @Test @MainActor func theDefaultProviderIsGooglePlay() {
+        #expect(StoreProviders.current is PlayBillingStoreProvider)
+    }
+
+    @Test @MainActor func withoutAStoreNothingSells() async throws {
+        let original = StoreProviders.current
         StoreProviders.current = UnavailableStoreProvider()
+        defer { StoreProviders.current = original }
         #expect(!AppStore.canMakePayments)
         #expect(try await Product.products(for: ["anything"]).isEmpty)
         let product = Product(id: "x", type: .consumable, displayName: "X", description: "", price: 1, priceLocale: Locale(identifier: "en_US"))
