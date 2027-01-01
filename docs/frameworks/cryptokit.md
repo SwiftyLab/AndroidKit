@@ -40,9 +40,16 @@ Security and LocalAuthentication for the Secure Enclave keys' `SecAccessControl`
   Keystore is software only (`isAvailable` false, as on many emulators) still makes them. A key stays in the
   Keystore until the app is uninstalled or its data cleared, as nothing on iOS deletes one: an app that drops a
   `dataRepresentation` leaves its key behind. An access control that asks for the user (`.userPresence`,
-  `.biometryAny`, `.devicePasscode` and the like) throws `CryptoKitError.underlyingCoreCryptoError` with
-  `errSecUnimplemented`, as nothing here shows the BiometricPrompt a key bound to authentication needs before each
-  use; the other access controls and `authenticationContext` are accepted and change nothing. Failures are
+  `.biometryAny`, `.biometryCurrentSet`, `.devicePasscode`) makes a key bound to authentication
+  (`setUserAuthenticationParameters`), which the Keystore lets be used for 10 seconds after the user
+  authenticates (iOS asks for each use, or lets an evaluated context's authentication count). Evaluate a context
+  first (`evaluatePolicy` or `evaluateAccessControl`) and use the key within that time, or use it off the main
+  thread, where it shows the prompt with the `authenticationContext`'s `localizedReason` (or a new context's) and
+  waits; on the main thread, which draws the prompt, a key used without a recent authentication throws
+  `errSecInteractionNotAllowed`, as it does when the context has `interactionNotAllowed`, and a dismissed prompt
+  throws `errSecAuthFailed`. `.biometryCurrentSet` keys stop working when a biometric is enrolled or all are
+  removed. An access control that asks only for a companion or an application password throws
+  `errSecUnimplemented`, as the Keystore can't check either. Failures are
   `CryptoKitError.underlyingCoreCryptoError` with a Security result code: `errSecParam` for a
   `dataRepresentation` that isn't one, `errSecItemNotFound` when the Keystore no longer has the key,
   `errSecInternalComponent` when the Keystore fails (key agreement before Android 12), and `errSecUnimplemented`

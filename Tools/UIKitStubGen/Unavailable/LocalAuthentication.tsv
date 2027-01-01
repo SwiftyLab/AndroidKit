@@ -3,4 +3,3 @@
 LACompanionType	there are no companion devices that unlock an Android device
 LADomainStateCompanion	there are no companion devices that unlock an Android device
 LADomainState/companion	there are no companion devices that unlock an Android device
-LAContext/evaluatedPolicyDomainState	Android doesn't say when enrolled biometrics change

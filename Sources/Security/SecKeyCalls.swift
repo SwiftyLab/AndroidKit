@@ -334,6 +334,8 @@ private func report(_ error: Error, _ pointer: UnsafeMutablePointer<Unmanaged<CF
     case KeyError.unsupported(let reason): setError(pointer, errSecUnimplemented, "\(what): \(reason)")
     case KeyError.failed(let reason): setError(pointer, errSecParam, "\(what): \(reason)")
     case KeyError.invalid: setError(pointer, errSecParam, "\(what): the key data isn't valid")
+    case KeyError.needsUserAuthentication:
+        setError(pointer, errSecInteractionNotAllowed, "\(what): the key needs the user to authenticate first")
     default: setError(pointer, errSecParam, "\(what) failed: \(error)")
     }
 }
@@ -473,8 +475,9 @@ public func SecKeyCreateWithData(_ keyData: CFData, _ attributes: CFDictionary,
 }
 
 /// Makes a new private key: RSA (1024 to 8192 bits) or EC (P-256, P-384 or P-521). With `kSecAttrTokenID` set to
-/// `kSecAttrTokenIDSecureEnclave`, a P-256 key in the Android Keystore. With `kSecAttrIsPermanent` true (at the top
-/// level or in `kSecPrivateKeyAttrs`), the key is also added to the keychain.
+/// `kSecAttrTokenIDSecureEnclave`, a P-256 key in the Android Keystore; its `kSecAttrAccessControl` may then ask for
+/// the user (see `KeystoreUserAuthentication`), which the Keystore enforces. With `kSecAttrIsPermanent` true (at the
+/// top level or in `kSecPrivateKeyAttrs`), the key is also added to the keychain.
 public func SecKeyCreateRandomKey(_ parameters: CFDictionary, _ error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> SecKey? {
     let options = KeyOptions(parameters)
     var privateOptions = options
@@ -485,8 +488,9 @@ public func SecKeyCreateRandomKey(_ parameters: CFDictionary, _ error: UnsafeMut
         setError(error, errSecParam, "kSecAttrKeyType must be kSecAttrKeyTypeRSA or kSecAttrKeyTypeECSECPrimeRandom.")
         return nil
     }
-    if let control = privateOptions.itemAttributes[kSecAttrAccessControl] as? SecAccessControl, control.needsUser {
-        setError(error, errSecUnimplemented, "Keys that need user presence, biometry or a passcode can't be made here.")
+    let control = privateOptions.itemAttributes[kSecAttrAccessControl] as? SecAccessControl
+    if let control, control.needsUser, options.tokenID != kSecAttrTokenIDSecureEnclave as String {
+        setError(error, errSecUnimplemented, "Only keys in secure hardware (kSecAttrTokenIDSecureEnclave) can need user presence, biometry or a passcode.")
         return nil
     }
     let key: SecKey
@@ -496,7 +500,15 @@ public func SecKeyCreateRandomKey(_ parameters: CFDictionary, _ error: UnsafeMut
                 setError(error, errSecParam, "Keys in secure hardware are 256-bit EC keys.")
                 return nil
             }
-            key = try KeystoreKeys.generate(permanent: privateOptions.isPermanent)
+            var authentication: KeystoreUserAuthentication?
+            if let control, control.needsUser {
+                guard let required = KeystoreUserAuthentication(control) else {
+                    setError(error, errSecUnimplemented, "The Keystore can't bind a key to a companion or an application password.")
+                    return nil
+                }
+                authentication = required
+            }
+            key = try KeystoreKeys.generate(permanent: privateOptions.isPermanent, authentication: authentication)
         } else if let tokenID = options.tokenID {
             setError(error, errSecParam, "Unknown token \(tokenID).")
             return nil

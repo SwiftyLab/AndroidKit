@@ -26,31 +26,48 @@ public enum SecureEnclave: Sendable {
 @available(Android, unavailable, message: "Not available on Android: corecrypto is Apple's library; swift-crypto runs on BoringSSL")
 public struct CorecryptoCurveType {}
 
-/// A Secure Enclave key's identity: its Keystore alias and its public key.
+/// A Secure Enclave key's identity: its Keystore alias and its public key, and the context that authenticates its
+/// use when its access control asks for the user. Such a key's alias says what the Keystore accepts
+/// (`<prefix>auth<types>.<uuid>`), so a key opened from its `dataRepresentation` asks for the same.
 struct _KeystoreKeyReference: Sendable {
     /// What a `dataRepresentation` starts with, then the alias in UTF-8.
     static let magic = Data("androidkit.keystore.p256:".utf8)
 
     let alias: String
     let publicX963: Data
+    var authenticationContext: LAContext?
+
+    /// The Keystore's `AUTH_*` types the key needs, or nil for a key that needs no user.
+    var authenticationTypes: Int32? {
+        let rest = alias.dropFirst(SecureHardwareKeys.aliasPrefix.count)
+        guard rest.hasPrefix("auth"), let dot = rest.firstIndex(of: ".") else { return nil }
+        return Int32(rest[rest.index(rest.startIndex, offsetBy: 4)..<dot])
+    }
 
     var dataRepresentation: Data { Self.magic + Data(alias.utf8) }
 
     /// A new key. With `compactRepresentable`, keys are made until one's public key has a compact representation
     /// (half of them do), as on iOS.
     static func generate(
-        _ use: SecureHardwareKeys.Use, compactRepresentable: Bool, accessControl: SecAccessControl
+        _ use: SecureHardwareKeys.Use, compactRepresentable: Bool, accessControl: SecAccessControl, context: LAContext?
     ) throws -> _KeystoreKeyReference {
+        var authentication: KeystoreUserAuthentication?
+        var prefix = SecureHardwareKeys.aliasPrefix
         if accessControl.requiresUserAuthentication {
-            // A Keystore key bound to user authentication needs a BiometricPrompt before each use, and nothing here
-            // shows one yet.
-            throw CryptoKitError.underlyingCoreCryptoError(error: errSecUnimplemented)
+            // A companion or an application password is all it asks for: the Keystore can't check either.
+            guard let required = KeystoreUserAuthentication(accessControl) else {
+                throw CryptoKitError.underlyingCoreCryptoError(error: errSecUnimplemented)
+            }
+            authentication = required
+            prefix += "auth\(required.keystoreTypes)."
         }
         for _ in 0..<32 {
-            let made = try keystore { () throws(SecureHardwareKeys.Failure) in try SecureHardwareKeys.generate(for: use) }
+            let made = try keystore { () throws(SecureHardwareKeys.Failure) in
+                try SecureHardwareKeys.generate(for: use, authentication: authentication, aliasPrefix: prefix)
+            }
             let publicKey = try? Crypto.P256.KeyAgreement.PublicKey(x963Representation: made.publicX963)
             if !compactRepresentable || publicKey?.compactRepresentation != nil {
-                return _KeystoreKeyReference(alias: made.alias, publicX963: made.publicX963)
+                return _KeystoreKeyReference(alias: made.alias, publicX963: made.publicX963, authenticationContext: context)
             }
             SecureHardwareKeys.delete(alias: made.alias)
         }
@@ -59,7 +76,7 @@ struct _KeystoreKeyReference: Sendable {
 
     /// The key a `dataRepresentation` names. Throws `errSecParam` for data that isn't one, and `errSecItemNotFound`
     /// when the Keystore doesn't have the key.
-    init(dataRepresentation: Data) throws {
+    init(dataRepresentation: Data, authenticationContext: LAContext?) throws {
         let bytes = Data(dataRepresentation)
         guard bytes.starts(with: Self.magic),
               let alias = String(data: bytes.dropFirst(Self.magic.count), encoding: .utf8),
@@ -67,26 +84,51 @@ struct _KeystoreKeyReference: Sendable {
             throw CryptoKitError.underlyingCoreCryptoError(error: errSecParam)
         }
         self.alias = alias
+        self.authenticationContext = authenticationContext
         publicX963 = try Self.keystore { () throws(SecureHardwareKeys.Failure) in try SecureHardwareKeys.publicKey(alias: alias) }
     }
 
-    private init(alias: String, publicX963: Data) {
+    private init(alias: String, publicX963: Data, authenticationContext: LAContext?) {
         self.alias = alias
         self.publicX963 = publicX963
+        self.authenticationContext = authenticationContext
     }
 
     func signature(digest: Data) throws -> Crypto.P256.Signing.ECDSASignature {
-        let der = try Self.keystore { () throws(SecureHardwareKeys.Failure) in
+        let der = try authenticated(.useKeySign) { () throws(SecureHardwareKeys.Failure) in
             try SecureHardwareKeys.sign(alias: alias, digest: digest)
         }
         return try Crypto.P256.Signing.ECDSASignature(derRepresentation: der)
     }
 
     func sharedSecret(with publicKeyShare: Crypto.P256.KeyAgreement.PublicKey) throws -> SharedSecret {
-        let secret = try Self.keystore { () throws(SecureHardwareKeys.Failure) in
+        let secret = try authenticated(.useKeyKeyExchange) { () throws(SecureHardwareKeys.Failure) in
             try SecureHardwareKeys.agree(alias: alias, publicX963: publicKeyShare.x963Representation)
         }
         return try _sharedSecret(secret)
+    }
+
+    /// Runs a Keystore call. When the key needs the user and they haven't authenticated recently, and the call isn't
+    /// on the main thread (where the prompt is drawn) and the context allows interaction, this shows the prompt
+    /// with the context's `localizedReason`, waits for it and tries once more, as iOS asks before using such a key.
+    private func authenticated<T>(_ operation: LAAccessControlOperation,
+                                  _ body: () throws(SecureHardwareKeys.Failure) -> T) throws -> T {
+        do throws(SecureHardwareKeys.Failure) {
+            return try body()
+        } catch {
+            guard error.status == errSecInteractionNotAllowed, let types = authenticationTypes, !Thread.isMainThread else {
+                throw CryptoKitError.underlyingCoreCryptoError(error: error.status)
+            }
+            let context = authenticationContext ?? LAContext()
+            guard !context.interactionNotAllowed else { throw CryptoKitError.underlyingCoreCryptoError(error: error.status) }
+            let policy: LAPolicy = types & KeystoreUserAuthentication.deviceCredential != 0
+                ? .deviceOwnerAuthentication : .deviceOwnerAuthenticationWithBiometrics
+            let reason = context.localizedReason.isEmpty ? "Use a key" : context.localizedReason
+            guard context.evaluateAndWait(policy, localizedReason: reason, operation: operation) else {
+                throw CryptoKitError.underlyingCoreCryptoError(error: errSecAuthFailed)
+            }
+            return try Self.keystore(body)
+        }
     }
 
     private static func keystore<T>(_ body: () throws(SecureHardwareKeys.Failure) -> T) throws -> T {
@@ -123,19 +165,22 @@ extension SecureEnclave.P256.Signing {
         /// The key's Keystore reference: give it to `init(dataRepresentation:)` to use the key again.
         public var dataRepresentation: Data { reference.dataRepresentation }
 
-        /// A new key. An access control that asks for the user (presence, biometry, the passcode) isn't supported
-        /// yet and throws; `authenticationContext` is ignored.
+        /// A new key. An access control that asks for the user (presence, biometry, the passcode) makes a key the
+        /// Keystore lets be used only within seconds of an authentication (see LocalAuthentication); one that asks
+        /// only for a companion or an application password throws `errSecUnimplemented`. `authenticationContext`
+        /// shows the prompt when the key is used off the main thread without a recent authentication.
         public init(
             compactRepresentable: Bool = true,
             accessControl: SecAccessControl = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, [], nil)!,
             authenticationContext: LAContext? = nil
         ) throws {
-            try self.init(_KeystoreKeyReference.generate(.signing, compactRepresentable: compactRepresentable, accessControl: accessControl))
+            try self.init(_KeystoreKeyReference.generate(.signing, compactRepresentable: compactRepresentable, accessControl: accessControl,
+                                                         context: authenticationContext))
         }
 
         /// The key a `dataRepresentation` names.
         public init(dataRepresentation: Data, authenticationContext: LAContext? = nil) throws {
-            try self.init(_KeystoreKeyReference(dataRepresentation: dataRepresentation))
+            try self.init(_KeystoreKeyReference(dataRepresentation: dataRepresentation, authenticationContext: authenticationContext))
         }
 
         private init(_ reference: _KeystoreKeyReference) throws {
@@ -166,19 +211,22 @@ extension SecureEnclave.P256.KeyAgreement {
         /// The key's Keystore reference: give it to `init(dataRepresentation:)` to use the key again.
         public var dataRepresentation: Data { reference.dataRepresentation }
 
-        /// A new key. An access control that asks for the user (presence, biometry, the passcode) isn't supported
-        /// yet and throws; `authenticationContext` is ignored.
+        /// A new key. An access control that asks for the user (presence, biometry, the passcode) makes a key the
+        /// Keystore lets be used only within seconds of an authentication (see LocalAuthentication); one that asks
+        /// only for a companion or an application password throws `errSecUnimplemented`. `authenticationContext`
+        /// shows the prompt when the key is used off the main thread without a recent authentication.
         public init(
             compactRepresentable: Bool = true,
             accessControl: SecAccessControl = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, [], nil)!,
             authenticationContext: LAContext? = nil
         ) throws {
-            try self.init(_KeystoreKeyReference.generate(.keyAgreement, compactRepresentable: compactRepresentable, accessControl: accessControl))
+            try self.init(_KeystoreKeyReference.generate(.keyAgreement, compactRepresentable: compactRepresentable, accessControl: accessControl,
+                                                         context: authenticationContext))
         }
 
         /// The key a `dataRepresentation` names.
         public init(dataRepresentation: Data, authenticationContext: LAContext? = nil) throws {
-            try self.init(_KeystoreKeyReference(dataRepresentation: dataRepresentation))
+            try self.init(_KeystoreKeyReference(dataRepresentation: dataRepresentation, authenticationContext: authenticationContext))
         }
 
         private init(_ reference: _KeystoreKeyReference) throws {

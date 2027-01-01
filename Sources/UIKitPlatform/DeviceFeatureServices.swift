@@ -1,5 +1,6 @@
 // Smaller services other frameworks use: whether Do Not Disturb is on (Intents' `INFocusStatusCenter`), the
 // system's password manager (Security's shared web credentials) and face detection (Core Image's `CIDetector`).
+// LocalAuthentication's prompt is in BiometricPromptService.swift.
 // Android has them only in Java (`NotificationManager`, `CredentialManager`, `android.media.FaceDetector`), so
 // AndroidJNIServices provides them through JNI and NDKPlatform adopts `DeviceFeatureServicesProviding`.
 
@@ -74,12 +75,14 @@ public protocol DeviceFeatureServicesProviding: AnyObject {
     var focusStatus: (any FocusStatusService)? { get }
     var credentials: (any CredentialService)? { get }
     var faceDetection: (any FaceDetectionService)? { get }
+    var biometricPrompt: (any BiometricPromptService)? { get }
 }
 
 extension DeviceFeatureServicesProviding {
     public var focusStatus: (any FocusStatusService)? { nil }
     public var credentials: (any CredentialService)? { nil }
     public var faceDetection: (any FaceDetectionService)? { nil }
+    public var biometricPrompt: (any BiometricPromptService)? { nil }
 }
 
 /// Where Intents, Security and Core Image find these services: the overrides (tests), else `Platforms.current` when
@@ -100,6 +103,11 @@ public enum DeviceFeatureServices {
         set { lock.withLock { faceStorage = newValue } }
     }
 
+    public static var biometricPromptOverride: (any BiometricPromptService)? {
+        get { lock.withLock { biometricStorage } }
+        set { lock.withLock { biometricStorage = newValue } }
+    }
+
     public static var focusStatus: (any FocusStatusService)? {
         focusStatusOverride ?? (Platforms.current as? any DeviceFeatureServicesProviding)?.focusStatus
     }
@@ -112,8 +120,14 @@ public enum DeviceFeatureServices {
         faceDetectionOverride ?? (Platforms.current as? any DeviceFeatureServicesProviding)?.faceDetection
     }
 
+    /// LocalAuthentication's prompt (`BiometricPrompt`).
+    public static var biometricPrompt: (any BiometricPromptService)? {
+        biometricPromptOverride ?? (Platforms.current as? any DeviceFeatureServicesProviding)?.biometricPrompt
+    }
+
     nonisolated(unsafe) private static var focusStorage: (any FocusStatusService)?
     nonisolated(unsafe) private static var credentialStorage: (any CredentialService)?
     nonisolated(unsafe) private static var faceStorage: (any FaceDetectionService)?
+    nonisolated(unsafe) private static var biometricStorage: (any BiometricPromptService)?
     private static let lock = NSLock()
 }

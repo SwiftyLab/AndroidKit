@@ -255,7 +255,8 @@ final class KeychainDatabase: @unchecked Sendable {
         for (name, value) in attributes where name != kSecAttrIsPermanent {
             if name == kSecAttrAccessControl {
                 guard let control = value as? SecAccessControl else { return errSecParam }
-                if control.needsUser { return errSecUnimplemented }
+                // A Keystore key enforces its own authentication; nothing else here can.
+                if control.needsUser && !key.isKeystore { return errSecUnimplemented }
                 query.attributes[kSecAttrAccessible] = .string(control.protection)
             } else if let stored = StoredValue(value) {
                 query.attributes[name] = stored

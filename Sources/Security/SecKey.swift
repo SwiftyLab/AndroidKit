@@ -162,6 +162,8 @@ enum KeyError: Error {
     case invalid
     case unsupported(String)
     case failed(String)
+    /// A Keystore key bound to user authentication was used without a recent one.
+    case needsUserAuthentication
 }
 
 /// The NIST curves swift-crypto has.

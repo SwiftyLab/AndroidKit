@@ -11,10 +11,10 @@ enum KeystoreKeys {
     static let aliasPrefix = "androidkit.seckey."
 
     /// A new key. One that isn't permanent is deleted from the Keystore when its `SecKey` goes.
-    static func generate(permanent: Bool) throws -> SecKey {
+    static func generate(permanent: Bool, authentication: KeystoreUserAuthentication? = nil) throws -> SecKey {
         #if os(Android)
         let alias = aliasPrefix + UUID().uuidString
-        let publicX963 = try call { jni in try generate(jni, alias: alias) }
+        let publicX963 = try call { jni in try generate(jni, alias: alias, authentication: authentication) }
         let key = SecKey(.keystore(alias, publicX963))
         if !permanent { key.onRelease = { delete(alias: alias) } }
         return key
@@ -104,7 +104,13 @@ enum KeystoreKeys {
     #if os(Android)
     fileprivate static func call<T>(_ body: (JavaCall) throws -> T) throws -> T {
         do {
-            return try JavaCall.run(body) { .unavailable($0.description) }
+            return try JavaCall.run({ jni in
+                do {
+                    return try body(jni)
+                } catch let failure as JavaFailure where failure.needsUserAuthentication {
+                    throw KeyError.needsUserAuthentication
+                }
+            }) { .unavailable($0.description) }
         } catch KeychainStorageError.unavailable(let reason) {
             throw KeyError.failed("the Android Keystore failed: \(reason)")
         }
@@ -147,16 +153,17 @@ enum KeystoreKeys {
 
     /// Makes the key pair and returns its public key's X9.63 bytes. Key agreement is asked for where the Keystore
     /// has it (Android 12); on older versions the key only signs.
-    private static func generate(_ jni: JavaCall, alias: String) throws -> Data {
+    private static func generate(_ jni: JavaCall, alias: String, authentication: KeystoreUserAuthentication?) throws -> Data {
         do {
-            try generatePair(jni, alias: alias, purposes: 4 | 8 | 64)
+            try generatePair(jni, alias: alias, purposes: 4 | 8 | 64, authentication: authentication)
         } catch is JavaFailure {
-            try generatePair(jni, alias: alias, purposes: 4 | 8)
+            try generatePair(jni, alias: alias, purposes: 4 | 8, authentication: authentication)
         }
         return try publicKey(jni, alias: alias)
     }
 
-    fileprivate static func generatePair(_ jni: JavaCall, alias: String, purposes: Int32, strongBox: Bool = false) throws {
+    fileprivate static func generatePair(_ jni: JavaCall, alias: String, purposes: Int32, strongBox: Bool = false,
+                                         authentication: KeystoreUserAuthentication? = nil) throws {
         let builderClass = try jni.findClass("android/security/keystore/KeyGenParameterSpec$Builder")
         let builderType = "Landroid/security/keystore/KeyGenParameterSpec$Builder;"
         var builder = try jni.new(builderClass, "(Ljava/lang/String;I)V", [jvalue(object: jni.string(alias)), jvalue(int: purposes)])
@@ -169,6 +176,13 @@ enum KeystoreKeys {
         if strongBox {
             // Android 9 and later; older versions have no such method, and the caller falls back.
             builder = try jni.callObject(builder, builderClass, "setIsStrongBoxBacked", "(Z)" + builderType, [jvalue(bool: true)])
+        }
+        if let authentication {
+            builder = try jni.callObject(builder, builderClass, "setUserAuthenticationRequired", "(Z)" + builderType, [jvalue(bool: true)])
+            builder = try jni.callObject(builder, builderClass, "setUserAuthenticationParameters", "(II)" + builderType,
+                                         [jvalue(int: authentication.timeoutSeconds), jvalue(int: authentication.keystoreTypes)])
+            builder = try jni.callObject(builder, builderClass, "setInvalidatedByBiometricEnrollment", "(Z)" + builderType,
+                                         [jvalue(bool: authentication.invalidatedByEnrollment)])
         }
         let spec = try jni.callObject(builder, builderClass, "build", "()Landroid/security/keystore/KeyGenParameterSpec;")
         let generatorClass = try jni.findClass("java/security/KeyPairGenerator")
@@ -196,11 +210,28 @@ package enum SecureHardwareKeys {
     package enum Use: Sendable {
         case signing
         case keyAgreement
+        /// Signing, and key agreement where the Keystore has it (Android 12 and later).
+        case signingAndKeyAgreement
     }
 
     package struct Failure: Error, Sendable {
         package let status: OSStatus
         package let reason: String
+
+        init(status: OSStatus, reason: String) {
+            self.status = status
+            self.reason = reason
+        }
+
+        /// `errSecInteractionNotAllowed` for a key that needs the user to authenticate first, otherwise
+        /// `errSecInternalComponent`.
+        init(_ error: any Error) {
+            if case KeyError.needsUserAuthentication = error {
+                self.init(status: errSecInteractionNotAllowed, reason: "the key needs the user to authenticate first")
+            } else {
+                self.init(status: errSecInternalComponent, reason: "\(error)")
+            }
+        }
     }
 
     package static let aliasPrefix = "androidkit.secureenclave."
@@ -233,17 +264,27 @@ package enum SecureHardwareKeys {
     }()
 
     /// Makes a permanent key and returns its alias and its public key's X9.63 bytes. StrongBox is tried first; a
-    /// device without it, or whose StrongBox can't make such a key, gets one in its TEE.
-    package static func generate(for use: Use) throws(Failure) -> (alias: String, publicX963: Data) {
+    /// device without it, or whose StrongBox can't make such a key, gets one in its TEE. With `authentication`, the
+    /// Keystore refuses to use the key until the user has authenticated recently enough.
+    package static func generate(for use: Use, authentication: KeystoreUserAuthentication? = nil,
+                                 aliasPrefix prefix: String = aliasPrefix) throws(Failure) -> (alias: String, publicX963: Data) {
         #if os(Android)
-        let alias = aliasPrefix + UUID().uuidString
-        let purposes: Int32 = use == .signing ? 4 | 8 : 64
+        let alias = prefix + UUID().uuidString
+        let purposes: Int32 = switch use {
+        case .signing: 4 | 8
+        case .keyAgreement: 64
+        case .signingAndKeyAgreement: 4 | 8 | 64
+        }
         do {
             let publicX963 = try KeystoreKeys.call { jni -> Data in
                 do {
-                    try KeystoreKeys.generatePair(jni, alias: alias, purposes: purposes, strongBox: true)
+                    try KeystoreKeys.generatePair(jni, alias: alias, purposes: purposes, strongBox: true, authentication: authentication)
                 } catch is JavaFailure {
-                    try KeystoreKeys.generatePair(jni, alias: alias, purposes: purposes)
+                    do {
+                        try KeystoreKeys.generatePair(jni, alias: alias, purposes: purposes, authentication: authentication)
+                    } catch is JavaFailure where use == .signingAndKeyAgreement {
+                        try KeystoreKeys.generatePair(jni, alias: alias, purposes: 4 | 8, authentication: authentication)
+                    }
                 }
                 return try KeystoreKeys.publicKey(jni, alias: alias)
             }
@@ -284,7 +325,7 @@ package enum SecureHardwareKeys {
                 return jni.data(try jni.callObject(signature, signatureClass, "sign", "()[B"))
             }
         } catch {
-            throw Failure(status: errSecInternalComponent, reason: "\(error)")
+            throw Failure(error)
         }
         #else
         throw unsupported
@@ -296,13 +337,18 @@ package enum SecureHardwareKeys {
         do {
             return try KeystoreKeys.agree(alias: alias, publicX963: publicX963)
         } catch {
-            throw Failure(status: errSecInternalComponent, reason: "\(error)")
+            throw Failure(error)
         }
     }
 
     /// Removes the key under `alias`; nothing happens if there's none.
     package static func delete(alias: String) {
         KeystoreKeys.delete(alias: alias)
+    }
+
+    /// The key under `alias` as a `SecKey`, for Security's key calls; nil when the Keystore doesn't have it.
+    package static func secKey(alias: String) -> SecKey? {
+        KeystoreKeys.existing(alias: alias)
     }
 
     private static var unsupported: Failure {
@@ -313,6 +359,45 @@ package enum SecureHardwareKeys {
 extension SecAccessControl {
     /// Whether the access control asks for the user (presence, biometry, the passcode or an application password).
     package var requiresUserAuthentication: Bool { needsUser }
+    /// The flags it was made with.
+    package var createFlags: SecAccessControlCreateFlags { flags }
+}
+
+/// What a Keystore key bound to user authentication accepts (`KeyGenParameterSpec`'s
+/// `setUserAuthenticationParameters` and `setInvalidatedByBiometricEnrollment`), from a `SecAccessControl`'s flags:
+/// `.biometryAny` and `.biometryCurrentSet` a strong biometric, `.devicePasscode` the screen lock, `.userPresence`
+/// (or biometry `.or` the passcode) either. The Keystore doesn't ask the user itself: an authentication in the last
+/// `timeoutSeconds` (LocalAuthentication's `evaluatePolicy` or `evaluateAccessControl`) lets the key be used.
+package struct KeystoreUserAuthentication: Equatable, Sendable {
+    /// `KeyProperties.AUTH_DEVICE_CREDENTIAL`.
+    package static let deviceCredential: Int32 = 1
+    /// `KeyProperties.AUTH_BIOMETRIC_STRONG`.
+    package static let biometricStrong: Int32 = 2
+    /// How long after an authentication the key can be used.
+    package static let defaultTimeout: Int32 = 10
+
+    package var keystoreTypes: Int32
+    package var timeoutSeconds: Int32
+    package var invalidatedByEnrollment: Bool
+
+    package init(keystoreTypes: Int32, timeoutSeconds: Int32 = defaultTimeout, invalidatedByEnrollment: Bool) {
+        self.keystoreTypes = keystoreTypes
+        self.timeoutSeconds = timeoutSeconds
+        self.invalidatedByEnrollment = invalidatedByEnrollment
+    }
+
+    /// Nil for an access control that needs no user, or only what the Keystore can't check (a companion, an
+    /// application password).
+    package init?(_ control: SecAccessControl) {
+        let flags = control.flags
+        var types: Int32 = 0
+        if flags.contains(.userPresence) { types |= Self.biometricStrong | Self.deviceCredential }
+        if flags.contains(.biometryAny) || flags.contains(.biometryCurrentSet) { types |= Self.biometricStrong }
+        if flags.contains(.devicePasscode) { types |= Self.deviceCredential }
+        // `.and` of biometry and the passcode can't be asked for at once: Android takes either, as with `.or`.
+        guard types != 0 else { return nil }
+        self.init(keystoreTypes: types, invalidatedByEnrollment: flags.contains(.biometryCurrentSet))
+    }
 }
 
 /// What the device can authenticate its owner with, for LocalAuthentication: whether a screen lock is set

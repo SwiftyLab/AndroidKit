@@ -105,10 +105,14 @@ of the process; set it in a process without a NativeActivity.
   `/etc/ssl/certs/ca-certificates.crt` (or `/etc/pki/tls/certs/ca-bundle.crt`, `/etc/ssl/cert.pem`). Normalized
   issuer and subject sequences are an approximation (trimmed, case-folded strings). Policies other than basic
   X.509, SSL and revocation (`SecPolicyCreateWithProperties` with another OID) return nil.
-- **Access control is fail-closed.** `SecAccessControlCreateWithFlags` takes any flags, but adding an item or
-  making a key whose access control needs the user (`userPresence`, `biometryAny`, `biometryCurrentSet`,
-  `devicePasscode`, `applicationPassword`) returns `errSecUnimplemented` rather than storing it unprotected;
-  `privateKeyUsage` is accepted.
+- **Access control is enforced only by the Keystore.** `SecAccessControlCreateWithFlags` takes any flags. A
+  `kSecAttrTokenIDSecureEnclave` key whose access control needs the user (`userPresence`, `biometryAny`,
+  `biometryCurrentSet`, `devicePasscode`) is a Keystore key bound to authentication: it can be used for 10 seconds
+  after the user authenticates with what the flags allow (LocalAuthentication's `evaluatePolicy` or
+  `evaluateAccessControl`; Android can't take both a biometric and the passcode, so `.and` is treated as `.or`),
+  and otherwise fails with `errSecInteractionNotAllowed`. Adding any other item or making any other key whose
+  access control needs the user (or asks only for `applicationPassword`) returns `errSecUnimplemented` rather
+  than storing it unprotected; `privateKeyUsage` is accepted.
 - **`SecPKCS12Import` needs Android.** Elsewhere (tests on Linux) it returns `errSecUnimplemented`.
 - **Not available on Android** (marked `@available(Android, unavailable)`, so code that uses them doesn't build):
   `kSecAttrAccessGroupToken` (no CryptoTokenKit tokens), `kSecPolicyAppleCodeSigning`,
@@ -176,41 +180,114 @@ of the process; set it in a process without a NativeActivity.
 
 ## LocalAuthentication
 
-`LAContext`, `LAPolicy`, `LABiometryType`, `LAError` and its codes, `LACredentialType`, `LAErrorDomain`,
-`LATouchIDAuthenticationMaximumAllowableReuseDuration` and the `kLA` constants, with iOS's values.
+`LAContext` with its prompt (`evaluatePolicy`, `evaluateAccessControl`, `invalidate`, `domainState`), `LAPolicy`,
+`LABiometryType`, `LAError` and its codes, `LACredentialType`, `LAAccessControlOperation`, `LAErrorDomain`,
+`LATouchIDAuthenticationMaximumAllowableReuseDuration` and the `kLA` constants with iOS's values, the rights
+(`LARight`, `LARightStore`, `LAPersistedRight`, `LASecret`, `LAPrivateKey`, `LAPublicKey`, the requirements),
+`LADomainState` and `LAEnvironment`. The prompt is Android's `BiometricPrompt`, through
+[BiometricBridge.java](../../Android/java/com/soumyamahunt/androidkit/BiometricBridge.java); the app's manifest needs
+`<uses-permission android:name="android.permission.USE_BIOMETRIC" />` (granted at install).
 
 <details>
 <summary>More about LocalAuthentication</summary>
 
-`canEvaluatePolicy(_:error:)` asks Android, through Security's JNI calls: `.deviceOwnerAuthentication` needs a
-screen lock (`KeyguardManager.isDeviceSecure`), and `.deviceOwnerAuthenticationWithBiometrics` a screen lock and
-enrolled strong biometrics (`BiometricManager.canAuthenticate(BIOMETRIC_STRONG)`, or `canAuthenticate()` on Android
-10). When it can't, the error is an `LAError` in `LAErrorDomain`: `passcodeNotSet`, `biometryNotEnrolled`,
-`biometryNotAvailable`, or `invalidContext` after `invalidate()`. `biometryType` is set by that
-call, from the device's sensors (`PackageManager`'s fingerprint, face and iris features). The localized titles and
-reason, `touchIDAuthenticationAllowableReuseDuration` (capped at the maximum), `interactionNotAllowed` and
-`setCredential(_:type:)` are kept on the context. CryptoKit's Secure Enclave keys take a context.
+`canEvaluatePolicy(_:error:)` asks Android: `.deviceOwnerAuthentication` needs a screen lock
+(`KeyguardManager.isDeviceSecure`), and `.deviceOwnerAuthenticationWithBiometrics` a screen lock and enrolled
+strong biometrics (`BiometricManager.canAuthenticate(BIOMETRIC_STRONG)`) that aren't locked out. When it can't, the
+error is an `LAError` in `LAErrorDomain`: `passcodeNotSet`, `biometryNotEnrolled`, `biometryNotAvailable` (no
+sensor, the sensor unavailable, or a security update needed), `biometryLockout`, or `invalidContext` after
+`invalidate()`. The call sets `biometryType` from the device's sensors (`PackageManager`'s features): a
+fingerprint sensor is `.touchID`, a face sensor `.faceID` and an iris sensor `.opticID`, the first of those when
+there are several. Checking the biometrics policy also sets `evaluatedPolicyDomainState`.
+
+`evaluatePolicy(_:localizedReason:reply:)` (and its `async` form) shows `BiometricPrompt` over the app, titled with
+the app's name and with the reason under it: strong biometrics only for the biometrics policy, strong biometrics
+or the screen lock for `.deviceOwnerAuthentication`. The biometrics-only prompt has one button: the
+`localizedFallbackTitle` ("Enter Password" when nil), which ends the evaluation with `.userFallback`, or, when the
+fallback title is empty, the `localizedCancelTitle` ("Cancel" when nil), which ends it with `.userCancel`. The
+prompt's other endings are `.userCancel` (the user dismissed it), `.systemCancel` (Android dismissed it, for
+example when the app went to the background, or it timed out), `.biometryLockout` (too many attempts),
+`.appCancel` (`invalidate()` while it shows), `.biometryNotEnrolled`, `.biometryNotAvailable`, `.passcodeNotSet`,
+`.authenticationFailed` (the sensor failed) and `.notInteractive` (no activity to show it over). With
+`interactionNotAllowed` nothing is shown and the evaluation fails with `.notInteractive`. A context remembers what
+it was evaluated for: evaluating again with a policy the earlier success satisfies succeeds without a prompt,
+until `invalidate()`. With `touchIDAuthenticationAllowableReuseDuration`, a strong biometric authentication in
+that many seconds (unlocking the device, or another prompt) counts, which the Keystore says through a key that
+needs one that recently. Replies come on a serial queue of the context's own, never the main queue.
+
+`evaluateAccessControl(_:operation:localizedReason:reply:)` asks for what the access control's flags need:
+`.biometryAny` and `.biometryCurrentSet` a strong biometric, `.devicePasscode` the screen lock, `.userPresence` (or
+biometry `.or` the passcode) either; `.applicationPassword` needs `setCredential(_:type:)` first. One that needs
+nothing succeeds at once. A success also lets Keystore keys made with such an access control be used for the next
+10 seconds (see Security's access control above, and CryptoKit's Secure Enclave keys).
+
+`domainState.biometry.stateHash` (and the deprecated `evaluatedPolicyDomainState`) is a SHA-256 digest that
+changes when the enrolled strong biometrics do. Android doesn't list enrolments, so BiometricBridge keeps a
+Keystore key that Android invalidates when a biometric is enrolled or all are removed, and a random identifier
+replaced with it. `LAEnvironment.currentUser.state` lists the biometric sensor and the screen lock.
+
+`LARight` asks for its `LAAuthenticationRequirement` with the same prompt (`.default` a biometric or the screen
+lock, `.biometry` and `biometry(fallback: .default)` a biometric, `biometry(fallback: .devicePasscode)` either,
+`.biometryCurrentSet` a biometric of the set enrolled when the right was made) and stays authorized until
+`deauthorize()`. `LARightStore.shared` saves a right as a keychain item (service
+`androidkit.localauthentication.rights`) with a new P-256 key in the Keystore and the secret; `right(forIdentifier:)`
+and the remove calls find it by identifier, with `errSecItemNotFound` and `errSecDuplicateItem` in
+`NSOSStatusErrorDomain` as the keychain gives. While the persisted right is authorized, its `key` signs, decrypts
+and agrees keys through Security's key calls and its `secret` can be read; before, they fail with
+`.authenticationFailed`. Completions come on a background queue.
+
+Tests can set `DeviceFeatureServices.biometricPromptOverride` (UIKitPlatform) to a fake `BiometricPromptService`.
 
 </details>
 
 <details>
-<summary>Limits (6 items)</summary>
+<summary>Limits (13 items)</summary>
 
-- **No prompt yet.** `evaluatePolicy(_:localizedReason:reply:)` and its `async` form, `evaluateAccessControl`,
-  `domainState` and the rights API (`LARight`, `LAPersistedRight`, `LARightStore`, `LASecret`, `LAPrivateKey`,
-  `LAPublicKey`, `LAEnvironment` and the requirement types) are generated stubs, which stop the app: Android's
-  BiometricPrompt could do them, and nobody has written that. Check `canEvaluatePolicy` first. `LARight()`,
-  `LASecret.rawData` and `LAPublicKey.bytes` (an `async throws` property) aren't declared at all yet.
 - **Biometrics are strong biometrics.** Android's weaker classes (most face unlock) don't count, as iOS's
-  biometrics are all strong; `biometryType` names a face sensor all the same. On Android 10, `canAuthenticate()`
-  doesn't say which class.
-- **No lockout.** `BiometricManager` doesn't say when biometrics are locked out, so `canEvaluatePolicy` never gives
-  `biometryLockout`; its other answers (no hardware, hardware unavailable, a security update needed) are
-  `biometryNotAvailable`. Before the first activity starts, and on Linux, it says `passcodeNotSet`.
+  biometrics are all strong and the Keystore accepts only strong ones; `biometryType` names a face sensor all the
+  same. `BIOMETRIC_WEAK` isn't used.
+- **The biometric type is the sensor, not what's enrolled.** Touch ID means a fingerprint sensor, Face ID a face
+  sensor and Optic ID an iris sensor; a device with several reports the first of those even when only another is
+  enrolled, as Android doesn't say which sensor has enrolments.
+- **Lockout is from the prompt.** `BiometricManager` doesn't say when biometrics are locked out, so
+  `canEvaluatePolicy` gives `biometryLockout` after a prompt in this process ended with Android's lockout: for 30
+  seconds after a temporary one, and after a permanent one until the user authenticates with the screen lock here.
+  Android keeps prompting after a failed attempt until it locks biometrics out, so `.authenticationFailed` is only
+  what the sensor's own failures give. Before the first activity starts, and on Linux, the checks say
+  `passcodeNotSet`.
+- **The prompt's buttons.** Android's prompt has at most one button. With the screen lock allowed
+  (`.deviceOwnerAuthentication`, `.userPresence`) it has none, so `localizedCancelTitle` and
+  `localizedFallbackTitle` aren't shown (the user dismisses it with Back, which is `.userCancel`). The
+  biometrics-only prompt shows the fallback button from the start, not after a failed attempt, and then no cancel
+  button. An empty `localizedReason`, which iOS refuses, shows a prompt with the app's name only.
+- **Reuse is any strong biometric.** `touchIDAuthenticationAllowableReuseDuration` counts any strong biometric
+  authentication in that time, unlocking the device or a prompt of any app, as the Keystore doesn't tell them apart
+  (iOS counts unlocking the device only). It's rounded up to whole seconds.
+- **Keys bound to authentication use a 10-second window.** The Keystore doesn't tie a key to one `LAContext`, so a
+  Secure Enclave key whose access control needs the user can be used for 10 seconds after any authentication that
+  satisfies it, not for as long as the evaluated context lives; `BiometricPrompt.CryptoObject` (one prompt per use)
+  isn't used, as it would need a prompt for every signature and can't carry key agreement before Android 15.
+- **The domain state changes less often.** Android invalidates the Keystore key behind `stateHash` when a
+  biometric is enrolled or all are removed, not when one of several is removed. The Keystore only reports that
+  invalidation right after a biometric authentication, so a new enrolment shows in the domain state after the app's
+  next successful biometric evaluation, not at once. It's nil with no strong biometric enrolled, and it changes when
+  the app's data is cleared.
+- **Environment changes are found when read.** Android doesn't say when the mechanisms change, so
+  `LAEnvironment`'s observers are told when a read of `state` finds it different from the one before. Its
+  mechanisms' `localizedName` is AndroidKit's English wording.
+- **Rights are kept by the app.** A persisted right's secret is a keychain item and its key a Keystore key that
+  isn't bound to authentication: the app, not the Keystore, refuses to use them while the right isn't authorized.
+  A right's `biometryCurrentSet` binding compares the domain state, and fails with `.biometryNotEnrolled` once it
+  changed. `LAPrivateKey.exchangeKeys` needs Android 12; on older versions rights' keys only sign and decrypt
+  nothing (ECIES needs key agreement).
+- **Without the Java helpers** (`hasCode="false"`, `NDKPlatform.servicesFactory = nil`) the checks still work, through
+  Security's JNI queries, but nothing can be shown: evaluations fail with `.notInteractive`, and the domain state
+  is nil.
 - **Not available on Android** (a compile error that says why): the companion policies
   (`deviceOwnerAuthenticationWithCompanion`, `deviceOwnerAuthenticationWithBiometricsOrCompanion`),
-  `LACompanionType` and `LADomainStateCompanion`, as no watch or other device unlocks an Android device, and
-  `evaluatedPolicyDomainState`, as Android doesn't say when enrolled biometrics change.
+  `LACompanionType`, `LADomainStateCompanion`, `LADomainState.companion` and
+  `LAEnvironment.MechanismCompanion.type`, as no watch or other device unlocks an Android device (`companions` is
+  always empty, and evaluating a companion access control fails with `.companionNotAvailable`).
 - **The error pointer** of `canEvaluatePolicy(_:error:)` is an `UnsafeMutablePointer<NSError?>?`, as Android's
   Foundation has no `NSErrorPointer`: `&error` passes an `NSError?` variable as on iOS.
 - **`LAContext` is an `ObservableObject`** that never publishes: none of its properties change on their own.

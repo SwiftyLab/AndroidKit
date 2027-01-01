@@ -130,10 +130,12 @@ public struct AndroidKeystoreCipher: KeychainCipher {
 }
 
 /// A Java exception or a missing class or method, with its description. `isPermanent` when the exception says the
-/// data or key can never work (a failed GCM tag check, a key the Keystore invalidated for good).
+/// data or key can never work (a failed GCM tag check, a key the Keystore invalidated for good);
+/// `needsUserAuthentication` when a key bound to user authentication was used without a recent one.
 struct JavaFailure: Error {
     let description: String
     var isPermanent = false
+    var needsUserAuthentication = false
 }
 
 /// The JNI calls the cipher makes, on the calling thread's environment, inside one local reference frame.
@@ -180,14 +182,16 @@ struct JavaCall {
         guard fns.ExceptionCheck(env) != 0 else { return }
         var description = "an exception"
         var permanent = false
+        var needsUser = false
         if let throwable = fns.ExceptionOccurred(env) {
             fns.ExceptionClear(env)
             description = describe(throwable) ?? description
             permanent = Self.permanentFailures.contains { isInstance(throwable, of: $0) }
+            needsUser = isInstance(throwable, of: "android/security/keystore/UserNotAuthenticatedException")
             fns.DeleteLocalRef(env, throwable)
         }
         fns.ExceptionClear(env)
-        throw JavaFailure(description: "\(what()) threw \(description)", isPermanent: permanent)
+        throw JavaFailure(description: "\(what()) threw \(description)", isPermanent: permanent, needsUserAuthentication: needsUser)
     }
 
     /// The exceptions after which the sealed data can never be opened.

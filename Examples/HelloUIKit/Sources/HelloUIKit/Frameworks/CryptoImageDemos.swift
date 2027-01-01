@@ -13,6 +13,9 @@ extension FrameworkDemo {
             FrameworkDemo(title: "Secure hardware keys", subtitle: "SecureEnclave keys in the Keystore, LAContext policies") {
                 CryptoImageSecureEnclaveViewController()
             },
+            FrameworkDemo(title: "Biometric prompt", subtitle: "LAContext's prompt: policies, fallback, invalidate, rights, bound keys") {
+                CryptoImageLocalAuthenticationViewController()
+            },
             FrameworkDemo(title: "Core Image filters and blend modes", subtitle: "Blur, color controls and 40 blend kernels") {
                 CryptoImageFiltersViewController()
             },

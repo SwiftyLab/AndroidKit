@@ -370,9 +370,10 @@ let package = Package(
             // Security imports CAndroidNDK @_implementationOnly, so its clients don't need that module map.
             swiftSettings: swift5 + [.enableExperimentalFeature("CheckImplementationOnly")]
         ),
-        // On Security's queries of the lock screen and biometrics (KeyguardManager, BiometricManager); Combine for the
-        // context's `ObservableObject` conformance.
-        .target(name: "LocalAuthentication", dependencies: ["Security", "Combine"], swiftSettings: swift5),
+        // On UIKitPlatform's `BiometricPromptService` (BiometricPrompt, which NDKPlatform provides through
+        // AndroidJNIServices' Java helpers), and Security's queries of the lock screen and biometrics without it;
+        // Combine for the context's `ObservableObject` conformance.
+        .target(name: "LocalAuthentication", dependencies: ["Security", "Combine", "UIKitPlatform"], swiftSettings: swift5),
         // On UIKitPlatform's `SystemAppServices`, which NDKPlatform provides through AndroidJNIServices' Java helpers.
         .target(name: "PassKit", dependencies: ["UIKit", "Contacts", "UIKitPlatform", "zlib"], swiftSettings: swift5),
         .target(name: "MessageUI", dependencies: ["UIKit", "UIKitPlatform", "Messages"], swiftSettings: swift5),
@@ -409,7 +410,7 @@ let package = Package(
         .testTarget(name: "CompositorTests", dependencies: ["Compositor"]),
         .testTarget(name: "TextEngineTests", dependencies: ["TextEngine"]),
         .testTarget(name: "OSLogTests", dependencies: ["OSLog", "os"]),
-        .testTarget(name: "CryptoKitTests", dependencies: ["CryptoKit", "LocalAuthentication", "Security"]),
+        .testTarget(name: "CryptoKitTests", dependencies: ["CryptoKit", "LocalAuthentication", "Security", "UIKitPlatform"]),
         .testTarget(name: "CombineTests", dependencies: ["Combine"], swiftSettings: swift5),
         .testTarget(name: "ObjectiveCTests", dependencies: ["ObjectiveC"]),
         .testTarget(name: "CommonCryptoTests", dependencies: ["CommonCrypto", "zlib"]),
