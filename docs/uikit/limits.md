@@ -6,7 +6,7 @@ Where UIKit on Android behaves differently from iOS, or does less. Each item sta
 list to read them. The other frameworks list their own limits on their pages.
 
 <details>
-<summary>Limits (39 items)</summary>
+<summary>Limits (42 items)</summary>
 
 - **No Objective-C runtime.** There's no `#selector`, `@objc` or `perform(_:)`. Target-action works with
   closures (`UIAction`, `addAction(_:for:)`, `CADisplayLink(handler:)`), or with targets that adopt
@@ -256,6 +256,19 @@ list to read them. The other frameworks list their own limits on their pages.
   and layers draw circular corners whatever their `cornerCurve`. Shape layers with animated paths or strokes and gradients
   with animated colors are drawn again on the CPU every frame. A layer's `duration`, `repeatCount` and
   `autoreverses` are ignored (its `beginTime`, `speed` and `timeOffset` work).
+- **Appearance callbacks come at once.** `viewDidAppear(_:)`, `viewDidDisappear(_:)` and a container's
+  `didMove(toParent:)` come during the change that causes them (adding a child, a push or pop without animation,
+  `setViewControllers`). iOS calls them at the end of the run-loop turn, so code that reads state right after
+  `pushViewController(_:animated:)` sees the new controller appeared here and not yet on iOS.
+- **Fitting sizes of views without constraints.** `systemLayoutSizeFitting(_:)` of a view that no constraint
+  involves gives its intrinsic content size. iOS gives such a view's bounds unless UIKit's own class takes part in
+  Auto Layout (labels, buttons, text fields, image views and activity indicators give their intrinsic size there
+  too), and `UISwitch` gives its bounds.
+  Views with constraints, such as a cell's content view, are solved the same way on both.
+- **Layout details.** A `.fillProportionally` stack view divides the room left after spacing exactly in
+  proportion to its views' natural sizes, where iOS's shares can differ by a point or two. A compositional
+  section's `visibleItemsInvalidationHandler` gets the items on screen; iOS also passes items just outside the
+  visible part of an orthogonally scrolling section.
 - **Custom `NSObject` attribute values.** Foundation on Linux and Android keeps attributed-string attributes in
   CoreFoundation dictionaries, and `CFEqual` can halt on a Swift `NSObject` subclass whose first stored word has
   bits 8–17 clear. UIKit's value classes start with `private let _cfHeader = _cfSwiftObjectHeader` for this.
