@@ -704,7 +704,7 @@ final class _DatePickerWheels: UIView, _DatePickerContent, UIPickerViewDataSourc
         guard let i = columns.firstIndex(of: column) else { return }
         let current = wheels.selectedRow(inComponent: i)
         let row = _row(column, value: value, near: current)
-        if row != current { wheels.selectRow(row, inComponent: i, animated: animated) }
+        if row != current { wheels._selectClamped(row, inComponent: i, animated: animated) }
     }
 
     override func layoutSubviews() {

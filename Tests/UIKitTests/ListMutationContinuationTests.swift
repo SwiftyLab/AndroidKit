@@ -48,8 +48,11 @@ extension SharedStateTests {
             #expect(list.indexPathForSelectedRow == nil)
             finger._location.y = list.rectForRow(at: last).midY
             list.touchesBegan([finger], with: event)
+            // The update says what went, as iOS requires: counts that change without it end the app.
             list.beginUpdates()
             rows.counts = [2]
+            list.deleteRows(at: [IndexPath(row: 2, section: 0), last], with: .none)
+            list.deleteSections([1], with: .none)
             list.endUpdates()
             list.layoutIfNeeded()
             list.touchesEnded([finger], with: event)

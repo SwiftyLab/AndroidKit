@@ -75,6 +75,8 @@ import DeveloperToolsSupport
     /// Adds `view` as a subview too if it isn't one.
     open func insertArrangedSubview(_ view: UIView, at stackIndex: Int) {
         guard view !== self else { return }
+        precondition(stackIndex >= 0 && stackIndex <= _arranged.count,
+                     "UIKit: arranged subview index \(stackIndex) is out of bounds: it can be 0 through \(_arranged.count)")
         _arranged.removeAll { $0 === view }
         _arranged.insert(view, at: min(max(0, stackIndex), _arranged.count))
         view.translatesAutoresizingMaskIntoConstraints = false

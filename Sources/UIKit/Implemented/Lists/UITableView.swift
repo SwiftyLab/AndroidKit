@@ -684,6 +684,8 @@ import DeveloperToolsSupport
         let animation = animated ? _beginRowAnimation() : nil
         // Self-sizing rows on screen are measured again, as on iOS, so an empty `beginUpdates()` /
         // `endUpdates()` pair resizes a cell whose content changed.
+        // Sections whose rows come from the data source afterwards (inserted or reloaded), kept in step with `rows`.
+        var fromDataSource = [Bool](repeating: false, count: _sections.count)
         var rows: [[_RowState]] = _sections.enumerated().map { s, section in
             (0..<section.rowCount).map { r in
                 let ip = IndexPath(row: r, section: s)
@@ -709,6 +711,7 @@ import DeveloperToolsSupport
                 for s in set where s < rows.count {
                     discarded += rows[s].compactMap(\.cell)
                     rows[s] = []
+                    fromDataSource[s] = true
                 }
             default: break
             }
@@ -732,7 +735,10 @@ import DeveloperToolsSupport
             removedRows[ip] = rows[ip.section].remove(at: ip.row)
         }
         var removedSections: [Int: [_RowState]] = [:]
-        for s in sectionDeletes.reversed() where s < rows.count { removedSections[s] = rows.remove(at: s) }
+        for s in sectionDeletes.reversed() where s < rows.count {
+            removedSections[s] = rows.remove(at: s)
+            fromDataSource.remove(at: s)
+        }
         for update in updates {
             if case .moveRow(let from, let to) = update, let state = removedRows.removeValue(forKey: from) { movedRows.append((to, state)) }
             if case .moveSection(let from, let to) = update, let state = removedSections.removeValue(forKey: from) { movedSections.append((to, state)) }
@@ -749,14 +755,26 @@ import DeveloperToolsSupport
             default: break
             }
         }
-        for (s, states) in sectionInserts.sorted(by: { $0.0 < $1.0 }) { rows.insert(states, at: min(s, rows.count)) }
+        let moved = Set(movedSections.map(\.0))
+        for (s, states) in sectionInserts.sorted(by: { $0.0 < $1.0 }) {
+            let at = min(s, rows.count)
+            rows.insert(states, at: at)
+            fromDataSource.insert(!moved.contains(s), at: at)
+        }
         for (ip, state) in rowInserts.sorted(by: { $0.0 < $1.0 }) where ip.section < rows.count {
             rows[ip.section].insert(state, at: min(ip.row, rows[ip.section].count))
         }
         // Sections that were reloaded or inserted empty take the data source's rows, as new ones.
         let sectionCount = dataSource.map { ds in _OptionalRequirement.probe({ ds.numberOfSections(in: self) }) ?? 1 } ?? 0
-        if rows.count != sectionCount {
-            Platforms.current?.log(.warning, "UIKit: invalid table update: the data source has \(sectionCount) sections, but the update leaves \(rows.count)")
+        // As on iOS, an update that leaves other counts than the data source's ends the app.
+        if let ds = dataSource {
+            precondition(rows.count == sectionCount,
+                         "UIKit: invalid table update: the data source has \(sectionCount) sections, but the update leaves \(rows.count)")
+            for s in 0..<rows.count where !fromDataSource[s] {
+                let n = max(0, ds.tableView(self, numberOfRowsInSection: s))
+                precondition(rows[s].count == n,
+                             "UIKit: invalid table update: section \(s) of the data source has \(n) rows, but the update leaves \(rows[s].count)")
+            }
         }
         while rows.count < sectionCount { rows.append([]) }
         if rows.count > sectionCount {
@@ -873,7 +891,10 @@ import DeveloperToolsSupport
 
     open func scrollToRow(at indexPath: IndexPath, at scrollPosition: UITableView.ScrollPosition, animated: Bool) {
         _ensureModel()
-        guard _isValid(indexPath) else { return }
+        guard _isValid(indexPath) else {
+            let rows = indexPath.count == 2 ? numberOfRows(inSection: indexPath.section) : 0
+            preconditionFailure("UIKit: can't scroll the table view to \(indexPath): section \(indexPath.count == 2 ? indexPath.section : -1) has \(rows) rows")
+        }
         layoutIfNeeded()
         var rect = rectForRow(at: indexPath)
         // A pinned header covers the top of the visible area in plain tables.
@@ -934,7 +955,8 @@ import DeveloperToolsSupport
     open func selectRow(at indexPath: IndexPath?, animated: Bool, scrollPosition: UITableView.ScrollPosition) {
         _ensureModel()
         guard let indexPath else { _deselectAll(animated: animated); return }
-        guard _isValid(indexPath), allowsSelection else { return }
+        // As on iOS, a row the table doesn't have is selected all the same; scrolling to it ends the app.
+        guard indexPath.count == 2, allowsSelection else { return }
         if !_multipleSelectionAllowed { _deselectAll(animated: animated, except: indexPath) }
         _selected.insert(indexPath)
         _visibleCells[indexPath]?.setSelected(true, animated: animated)
@@ -1071,7 +1093,10 @@ import DeveloperToolsSupport
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil, _ListLook.of(self) !== _look { setNeedsLayout() }
+        guard window != nil else { return }
+        // As on iOS, a table reads its counts when it comes on screen: updates from then on must match them.
+        _ensureModel()
+        if _ListLook.of(self) !== _look { setNeedsLayout() }
     }
 
     private var _remeasure = false

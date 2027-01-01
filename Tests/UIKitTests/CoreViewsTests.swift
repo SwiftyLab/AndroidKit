@@ -902,12 +902,8 @@ extension SharedStateTests {
         #expect(abs(size.width - 6) < pixel && abs(size.height - 3) < pixel)
     }
 
-    @Test func nibsAreUnsupportedAndLog() {
-        let nib = UINib(nibName: "Cell", bundle: nil)
-        platform.logs = []
-        #expect(nib.instantiate(withOwner: nil).isEmpty)
-        #expect(Bundle.main.loadNibNamed("Cell", owner: nil) == nil)
-        #expect(platform.logs.count == 2)
+    // lint-allow: removed: a nib that isn't registered now ends the app, as on iOS; FatalMisuseTests checks it.
+    @Test func symbolTransitionsStartWithDefaultOptions() {
         let transition = UISymbolContentTransition(.replace)
         #expect(transition.options == .default)
     }

@@ -447,6 +447,11 @@ import DeveloperToolsSupport
     }
 
     private func _record(_ change: (inout _ListUpdates) -> Void) {
+        // As on iOS, a collection view that hasn't read its counts yet reloads instead of checking the update.
+        if !_countsValid, _movement == nil, _updateDepth == 0 {
+            reloadData()
+            return
+        }
         _ensureCounts()
         if _updateDepth > 0 {
             change(&_pendingUpdates)
@@ -488,6 +493,19 @@ import DeveloperToolsSupport
     private func _apply(_ updates: _ListUpdates) { UIView._deferringResigns { _applyUpdates(updates) } }
 
     private func _applyUpdates(_ updates: _ListUpdates) {
+        // As on iOS, an update that leaves other counts than the data source's ends the app.
+        if _countsValid, _movement == nil, let ds = dataSource {
+            let expected = updates.counts(after: _itemCounts)
+            let sections = max(0, _OptionalRequirement.probe({ ds.numberOfSections(in: self) }) ?? 1)
+            precondition(expected.count == sections,
+                         "UIKit: invalid collection view update: the data source has \(sections) sections, but the update leaves \(expected.count)")
+            for (s, count) in expected.enumerated() {
+                guard let count else { continue }
+                let n = max(0, ds.collectionView(self, numberOfItemsInSection: s))
+                precondition(count == n,
+                             "UIKit: invalid collection view update: section \(s) of the data source has \(n) items, but the update leaves \(count)")
+            }
+        }
         _swipeController.close(animated: false)
         let animation = _beginUpdateAnimation()
         _pendingUpdateItems = (_pendingUpdateItems ?? []) + UICollectionViewUpdateItem._items(for: updates)
@@ -863,6 +881,9 @@ import DeveloperToolsSupport
     // MARK: Scrolling
 
     open func scrollToItem(at indexPath: IndexPath, at scrollPosition: UICollectionView.ScrollPosition, animated: Bool) {
+        _ensureCounts()
+        precondition(_isValid(indexPath),
+                     "UIKit: can't scroll the collection view to \(indexPath): section \(indexPath.count == 2 ? indexPath.section : -1) has \(indexPath.count == 2 ? numberOfItems(inSection: indexPath.section) : 0) items")
         /// The offset that puts the item where `scrollPosition` asks, with the layout as it stands.
         func target() -> CGPoint? {
             guard let a = layoutAttributesForItem(at: indexPath) else { return nil }
@@ -923,7 +944,9 @@ import DeveloperToolsSupport
             return
         }
         _ensureCounts()
-        guard allowsSelection, _isValid(indexPath) else { return }
+        precondition(_isValid(indexPath),
+                     "UIKit: can't select \(indexPath): section \(indexPath.count == 2 ? indexPath.section : -1) has \(indexPath.count == 2 ? numberOfItems(inSection: indexPath.section) : 0) items")
+        guard allowsSelection else { return }
         if !_multipleSelectionAllowed { for ip in _selected where ip != indexPath { deselectItem(at: ip, animated: animated) } }
         _selected.insert(indexPath)
         _visibleCells[indexPath]?.isSelected = true
@@ -1181,6 +1204,21 @@ struct _ListUpdates {
     mutating func deleteItems(_ ips: [IndexPath]) { for ip in ips { deletedItems[ip.section, default: []].insert(ip.item) } }
     mutating func insertItems(_ ips: [IndexPath]) { for ip in ips { insertedItems[ip.section, default: []].insert(ip.item) } }
     mutating func reloadItems(_ ips: [IndexPath]) { reloadedItems.formUnion(ips) }
+
+    /// Each section's item count after these updates, from the counts before: nil for a section that was inserted
+    /// or reloaded, whose count comes from the data source.
+    func counts(after old: [Int]) -> [Int?] {
+        var result: [Int?] = []
+        for (s, count) in old.enumerated() where !deletedSections.contains(s) {
+            if reloadedSections.contains(s) { result.append(nil); continue }
+            result.append(count - (deletedItems[s]?.count ?? 0))
+        }
+        for s in insertedSections { result.insert(nil, at: min(s, result.count)) }
+        for (s, items) in insertedItems where s < result.count {
+            if let count = result[s] { result[s] = count + items.count }
+        }
+        return result
+    }
 
     /// Where an item at an old index path ends up, or nil when it was deleted or reloaded.
     func newIndexPath(for old: IndexPath) -> IndexPath? {

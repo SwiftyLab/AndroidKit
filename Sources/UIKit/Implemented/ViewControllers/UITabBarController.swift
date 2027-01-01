@@ -59,7 +59,10 @@ import DeveloperToolsSupport
     open func setViewControllers(_ viewControllers: [UIViewController]?, animated: Bool) {
         let previous = _selected
         let previousIndex = selectedIndex
-        let new = viewControllers ?? []
+        // As on iOS, a controller given twice is one tab.
+        var new: [UIViewController] = []
+        for vc in viewControllers ?? [] where !new.contains(where: { $0 === vc }) { new.append(vc) }
+        let viewControllers = viewControllers.map { _ in new }
         // A navigation controller showing in the More stack gets its own stack back before the tabs change:
         // it may leave, or move into the bar.
         _returnBorrowedStack()

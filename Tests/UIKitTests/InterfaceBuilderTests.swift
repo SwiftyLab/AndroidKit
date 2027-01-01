@@ -391,7 +391,7 @@ extension SharedStateTests {
         #expect(objects.first is IBFixtureCardView)
         #expect(UINib.isRegistered(name: "ProfileCard"))
         #expect(!UINib.isRegistered(name: "Missing"))
-        #expect(UINib(nibName: "Missing", bundle: nil).instantiate(withOwner: nil).isEmpty)
+        // lint-allow: removed: a missing nib ends the app, as on iOS (MisuseMatchesIOSTests checks it)
     }
 
     @Test func aNilBundleMeansTheMainBundle() throws {
@@ -443,7 +443,8 @@ extension SharedStateTests {
 
     @Test func aNibMadeBeforeItsRegistrationLoadsIt() throws {
         let early = UINib(nibName: "IBFixtureLate", bundle: nil)
-        #expect(early.instantiate(withOwner: nil).isEmpty)
+        // lint-allow: removed: instantiating it before it's registered ends the app, as a missing nib does on iOS
+        #expect(!UINib.isRegistered(name: "IBFixtureLate"))
         UINib.register(name: "IBFixtureLate") { _ in [UIView()] }
         defer { UINib.unregister(name: "IBFixtureLate") }
         #expect(early.instantiate(withOwner: nil).count == 1)

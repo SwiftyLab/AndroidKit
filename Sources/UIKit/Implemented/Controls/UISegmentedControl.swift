@@ -164,13 +164,21 @@ import DeveloperToolsSupport
     }
 
     open func setTitle(_ title: String?, forSegmentAt segment: Int) {
-        guard _segments.indices.contains(segment) else { return }
+        _requireSegment(segment)
         _segments[segment].title = title
         _segments[segment].image = nil
         _rebuild()
     }
 
-    open func titleForSegment(at segment: Int) -> String? { _segments.indices.contains(segment) ? _segments[segment].title : nil }
+    open func titleForSegment(at segment: Int) -> String? {
+        _requireSegment(segment)
+        return _segments[segment].title
+    }
+
+    /// As on iOS, these segment accessors end the app for a segment the control doesn't have.
+    private func _requireSegment(_ segment: Int) {
+        precondition(_segments.indices.contains(segment), "UIKit: segment \(segment) is out of bounds: the control has \(_segments.count)")
+    }
 
     open func setImage(_ image: UIImage?, forSegmentAt segment: Int) {
         guard _segments.indices.contains(segment) else { return }
@@ -201,7 +209,10 @@ import DeveloperToolsSupport
         _updateAppearance()
     }
 
-    open func isEnabledForSegment(at segment: Int) -> Bool { _segments.indices.contains(segment) ? _segments[segment].isEnabled : false }
+    open func isEnabledForSegment(at segment: Int) -> Bool {
+        _requireSegment(segment)
+        return _segments[segment].isEnabled
+    }
 
     open func setWidth(_ width: CGFloat, forSegmentAt segment: Int) {
         guard _segments.indices.contains(segment) else { return }

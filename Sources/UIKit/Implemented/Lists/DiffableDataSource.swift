@@ -98,6 +98,7 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     // MARK: Sections
 
     public mutating func appendSections(_ identifiers: [SectionIdentifierType]) {
+        Self._requireUnique(identifiers, kind: "section")
         for id in identifiers {
             precondition(!_sections.contains(id), "UIKit: section identifier \(id) is already in the snapshot")
             _sections.append(id)
@@ -106,6 +107,7 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     }
 
     private mutating func _insertSections(_ identifiers: [SectionIdentifierType], at index: Int) {
+        Self._requireUnique(identifiers, kind: "section")
         for id in identifiers { precondition(!_sections.contains(id), "UIKit: section identifier \(id) is already in the snapshot") }
         _sections.insert(contentsOf: identifiers, at: index)
         _items.insert(contentsOf: identifiers.map { _ in [] }, at: index)
@@ -130,7 +132,8 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     }
 
     private mutating func _moveSection(_ identifier: SectionIdentifierType, to target: SectionIdentifierType, after: Bool) {
-        guard identifier != target, let from = _sections.firstIndex(of: identifier) else { return }
+        guard let from = _sections.firstIndex(of: identifier) else { preconditionFailure("UIKit: invalid section identifier \(identifier)") }
+        guard identifier != target else { return }
         let section = _sections.remove(at: from), items = _items.remove(at: from)
         guard let t = _sections.firstIndex(of: target) else { preconditionFailure("UIKit: invalid section identifier \(target)") }
         _sections.insert(section, at: after ? t + 1 : t)
@@ -145,7 +148,27 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         _moveSection(identifier, to: toIdentifier, after: true)
     }
 
-    public mutating func reloadSections(_ identifiers: [SectionIdentifierType]) { _reloadedSections += identifiers }
+    public mutating func reloadSections(_ identifiers: [SectionIdentifierType]) {
+        for id in identifiers where !_sections.contains(id) {
+            preconditionFailure("UIKit: can't reload section identifier \(id), which isn't in the snapshot")
+        }
+        _reloadedSections += identifiers
+    }
+
+    /// Identifiers given together must differ: a snapshot holds each once.
+    private static func _requireUnique<T: Hashable>(_ identifiers: [T], kind: String) {
+        guard identifiers.count > 1 else { return }
+        var seen = Set<T>()
+        for id in identifiers where !seen.insert(id).inserted {
+            preconditionFailure("UIKit: the \(kind) identifiers given aren't unique: \(id) is there more than once")
+        }
+    }
+
+    /// Takes out items the snapshot already has, so adding them again moves them.
+    private mutating func _removeExisting(_ identifiers: [ItemIdentifierType]) {
+        let moving = Set(identifiers)
+        for s in _items.indices where _items[s].contains(where: moving.contains) { _items[s].removeAll { moving.contains($0) } }
+    }
 
     // MARK: Items
 
@@ -158,10 +181,15 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
             precondition(!_sections.isEmpty, "UIKit: there are no sections in the snapshot to append items to")
             s = _sections.count - 1
         }
+        Self._requireUnique(identifiers, kind: "item")
+        _removeExisting(identifiers)
         _items[s].append(contentsOf: identifiers)
     }
 
     private mutating func _insertItems(_ identifiers: [ItemIdentifierType], at target: ItemIdentifierType, after: Bool) {
+        guard _location(of: target) != nil else { preconditionFailure("UIKit: invalid item identifier \(target)") }
+        Self._requireUnique(identifiers, kind: "item")
+        _removeExisting(identifiers.filter { $0 != target })
         guard let (s, i) = _location(of: target) else { preconditionFailure("UIKit: invalid item identifier \(target)") }
         _items[s].insert(contentsOf: identifiers, at: after ? i + 1 : i)
     }
@@ -185,7 +213,9 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     }
 
     private mutating func _moveItem(_ identifier: ItemIdentifierType, to target: ItemIdentifierType, after: Bool) {
-        guard identifier != target, let (s, i) = _location(of: identifier) else { return }
+        guard let (s, i) = _location(of: identifier) else { preconditionFailure("UIKit: invalid item identifier \(identifier)") }
+        guard identifier != target else { return }
+        guard _location(of: target) != nil else { preconditionFailure("UIKit: invalid item identifier \(target)") }
         _items[s].remove(at: i)
         _insertItems([identifier], at: target, after: after)
     }
@@ -198,8 +228,23 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         _moveItem(identifier, to: toIdentifier, after: true)
     }
 
-    public mutating func reloadItems(_ identifiers: [ItemIdentifierType]) { _reloadedItems += identifiers }
-    public mutating func reconfigureItems(_ identifiers: [ItemIdentifierType]) { _reconfiguredItems += identifiers }
+    public mutating func reloadItems(_ identifiers: [ItemIdentifierType]) {
+        _requireItems(identifiers, to: "reload")
+        _reloadedItems += identifiers
+    }
+
+    public mutating func reconfigureItems(_ identifiers: [ItemIdentifierType]) {
+        _requireItems(identifiers, to: "reconfigure")
+        _reconfiguredItems += identifiers
+    }
+
+    private func _requireItems(_ identifiers: [ItemIdentifierType], to change: String) {
+        guard !identifiers.isEmpty else { return }
+        let present = _locations()
+        for id in identifiers where present[id] == nil {
+            preconditionFailure("UIKit: can't \(change) item identifier \(id), which isn't in the snapshot")
+        }
+    }
 
     /// The section and item changes from `old` to this snapshot, in update order: deletions (and
     /// reloads) in old index paths, insertions in new ones. Moves become a deletion and an insertion.
@@ -279,7 +324,8 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         guard let tableView = _tableView else { completion?(); return }
         let changes = snapshot._changes(from: old)
         let animation: UITableView.RowAnimation = animatingDifferences ? defaultRowAnimation : .none
-        if old.numberOfSections == 0 && old.numberOfItems == 0 {
+        // As for a collection view: a table that hasn't read its counts yet reloads.
+        if old.numberOfSections == 0 && old.numberOfItems == 0 || !tableView._hasModel {
             tableView.reloadData()
         } else {
             tableView.performBatchUpdates {
@@ -406,7 +452,9 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         _snapshot = snapshot
         guard let collectionView = _collectionView else { completion?(); return }
         let changes = snapshot._changes(from: old)
-        if old.numberOfSections == 0 && old.numberOfItems == 0 {
+        // A collection view that hasn't read its counts yet would read the new snapshot's and then apply the
+        // changes on top: it reloads instead, as on iOS.
+        if old.numberOfSections == 0 && old.numberOfItems == 0 || !collectionView._countsValid {
             collectionView.reloadData()
         } else {
             collectionView._suppressUpdateAnimation = !animatingDifferences

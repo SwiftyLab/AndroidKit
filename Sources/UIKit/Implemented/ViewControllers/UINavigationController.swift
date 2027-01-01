@@ -130,8 +130,20 @@ import DeveloperToolsSupport
     }
 
     open func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
+        _setViewControllers(viewControllers, animated: animated, allowingNavigationControllers: false)
+    }
+
+    /// Replaces the stack. A tab group's navigation controller holds a nested group's own one, which an app
+    /// can't put in a stack.
+    final func _setViewControllers(_ viewControllers: [UIViewController], animated: Bool, allowingNavigationControllers: Bool) {
         var unique: [UIViewController] = []
-        for vc in viewControllers where !unique.contains(where: { $0 === vc }) { unique.append(vc) }
+        for vc in viewControllers {
+            precondition(!unique.contains(where: { $0 === vc }), "UIKit: a navigation stack can't hold \(vc) more than once")
+            precondition(allowingNavigationControllers || !(vc is UINavigationController),
+                         "UIKit: a navigation controller can't be pushed onto a navigation stack")
+            unique.append(vc)
+            Self._takeFromOtherStack(vc, into: self)
+        }
         if _interactive != nil { _cancelInteractivePop(animated: false) }
         let oldTop = topViewController
         let newTop = unique.last
@@ -152,7 +164,11 @@ import DeveloperToolsSupport
     }
 
     open func pushViewController(_ viewController: UIViewController, animated: Bool) {
-        guard !_stack.contains(where: { $0 === viewController }) else { return }
+        // As on iOS, pushing a controller that's already in the stack, or a navigation controller, ends the app.
+        precondition(!_stack.contains(where: { $0 === viewController }),
+                     "UIKit: \(viewController) is already in this navigation stack and can't be pushed again")
+        precondition(!(viewController is UINavigationController), "UIKit: a navigation controller can't be pushed onto a navigation stack")
+        Self._takeFromOtherStack(viewController, into: self)
         if _interactive != nil { _cancelInteractivePop(animated: false) }
         if _stackBeforeChange == nil { _stackBeforeChange = _stack }
         addChild(viewController)
@@ -160,6 +176,13 @@ import DeveloperToolsSupport
         _stack.append(viewController)
         viewController._moving = .toParent
         _stackChanged(operation: .push, animated: animated)
+    }
+
+    /// A controller another navigation controller holds leaves that stack, as it does on iOS when it's pushed here.
+    private static func _takeFromOtherStack(_ viewController: UIViewController, into navigation: UINavigationController) {
+        guard let other = viewController.parent as? UINavigationController, other !== navigation else { return }
+        other._stack.removeAll { $0 === viewController }
+        if other._displayed === viewController { other._displayed = nil }
     }
 
     @discardableResult

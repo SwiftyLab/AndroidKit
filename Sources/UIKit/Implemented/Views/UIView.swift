@@ -266,7 +266,7 @@ import DeveloperToolsSupport
     open func addSubview(_ view: UIView) { insertSubview(view, at: _subviews.count) }
 
     open func insertSubview(_ view: UIView, at index: Int) {
-        guard view !== self else { return }
+        precondition(view !== self, "UIKit: a view can't be added as its own subview")
         let oldWindow = view.window
         let newWindow = window
         if view.superview === self, let i = _subviews.firstIndex(where: { $0 === view }) {

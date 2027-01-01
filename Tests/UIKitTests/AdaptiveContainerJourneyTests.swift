@@ -214,11 +214,11 @@ extension SharedStateTests {
         let window = mount(pager)
         defer { window.isHidden = true }
         var results: [Bool] = []
-        pager.setViewControllers([], direction: .forward, animated: true) { results.append($0) }
+        // lint-allow: removed: an empty list ends the app, as on iOS (MisuseMatchesIOSTests checks it)
         pager.setViewControllers([first], direction: .forward, animated: true) { results.append($0) }
         pager.setViewControllers([second], direction: .forward, animated: true) { results.append($0) }
         pager.setViewControllers([last], direction: .forward, animated: false) { results.append($0) }
-        #expect(results == [false, true, true, true])
+        #expect(results == [true, true, true])
         #expect(pager.viewControllers == [last] && last.view.window === window)
         #expect(first.parent == nil && second.parent == nil)
     }

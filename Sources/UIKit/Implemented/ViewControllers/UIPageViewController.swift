@@ -140,11 +140,11 @@ import DeveloperToolsSupport
 
     open func setViewControllers(_ viewControllers: [UIViewController]?, direction: UIPageViewController.NavigationDirection,
                                  animated: Bool, completion: ((Bool) -> Void)? = nil) {
-        guard let next = viewControllers?.first else {
-            Platforms.current?.log(.error, "UIKit: UIPageViewController.setViewControllers(_:direction:animated:completion:) needs a view controller")
-            completion?(false)
-            return
-        }
+        // As on iOS, the count must be what the transition shows: two for a page curl with the spine in the middle.
+        let required = _transitionStyle == .pageCurl && spineLocation == .mid ? 2 : 1
+        precondition((viewControllers?.count ?? 0) == required,
+                     "UIKit: the page view controller needs \(required) view controller\(required == 1 ? "" : "s") for this transition, not \(viewControllers?.count ?? 0)")
+        guard let next = viewControllers?.first else { return }
         _finishMotionNow()
         guard next !== _current else {
             _neighborsLoaded = false

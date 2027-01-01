@@ -96,17 +96,15 @@ import DeveloperToolsSupport
     // MARK: Activation
 
     /// Activating installs the constraint on the nearest common ancestor of its items. Items with no
-    /// common ancestor can't be constrained: iOS raises an exception, here it's logged and the constraint
-    /// stays inactive.
+    /// common ancestor can't be constrained: activating them ends the app, as on iOS.
     open var isActive: Bool {
         get { _isActive }
         set {
             guard newValue != _isActive else { return }
             if newValue {
                 guard let container = _commonAncestor() else {
-                    _AutoLayout.log("Unable to activate constraint \(self) because its items have no common ancestor. "
-                                    + "Does the constraint reference items in different view hierarchies?")
-                    return
+                    preconditionFailure("UIKit: can't activate constraint \(self): its items have no common ancestor. "
+                                        + "Does the constraint reference items in different view hierarchies?")
                 }
                 _install(on: container)
             } else {

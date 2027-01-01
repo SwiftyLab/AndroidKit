@@ -148,10 +148,12 @@ enum _DataAssets {
     }
 
     /// Builds the nib's objects, connects their outlets and actions to the owner and external objects, sends
-    /// them `awakeFromNib`, and returns the top-level ones. A nib that isn't registered logs and returns none.
+    /// them `awakeFromNib`, and returns the top-level ones. A named nib that isn't registered ends the app, as a
+    /// missing one does on iOS; one made from data instantiates nothing.
     @discardableResult open func instantiate(withOwner ownerOrNil: Any?, options optionsOrNil: [UINib.OptionsKey : Any]? = nil) -> [Any] {
         guard let entry = _entry else {
-            Platforms.current?.log(.warning, "UIKit: no nib named '\(_name ?? "data")' is registered; it instantiates nothing. Generate it with Tools/IBCodegen.")
+            if let name = _name { preconditionFailure("UIKit: no nib named '\(name)' is registered. Generate it with Tools/IBCodegen.") }
+            Platforms.current?.log(.warning, "UIKit: a nib made from data instantiates nothing: nibs are compiled to Swift by Tools/IBCodegen.")
             return []
         }
         let external = optionsOrNil?[.externalObjects] as? [String: Any] ?? [:]
@@ -176,13 +178,9 @@ enum _DataAssets {
 }
 
 extension Bundle {
-    /// Instantiates the registered nib `name` with `owner` (see `UINib`). A nib that isn't registered logs and
-    /// returns nil, where iOS raises.
+    /// Instantiates the registered nib `name` with `owner` (see `UINib`). A nib that isn't registered ends the app,
+    /// as a missing one does on iOS.
     @discardableResult @preconcurrency @MainActor public func loadNibNamed(_ name: String, owner: Any?, options: [UINib.OptionsKey : Any]? = nil) -> [Any]? {
-        guard UINib.isRegistered(name: name, bundle: self) else {
-            Platforms.current?.log(.warning, "UIKit: no nib named '\(name)' is registered; loadNibNamed returns nil. Generate it with Tools/IBCodegen.")
-            return nil
-        }
         return UINib(nibName: name, bundle: self).instantiate(withOwner: owner, options: options)
     }
 }

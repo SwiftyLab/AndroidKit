@@ -800,7 +800,7 @@ final class _MonthYearSource: NSObject, UIPickerViewDataSource, UIPickerViewDele
 
     func select(in picker: UIPickerView, year: Int, month: Int, animated: Bool) {
         let monthComponent = _monthFirst ? 0 : 1
-        picker.selectRow(month - 1, inComponent: monthComponent, animated: animated)
-        picker.selectRow(year - _yearRange.lowerBound, inComponent: 1 - monthComponent, animated: animated)
+        picker._selectClamped(month - 1, inComponent: monthComponent, animated: animated)
+        picker._selectClamped(year - _yearRange.lowerBound, inComponent: 1 - monthComponent, animated: animated)
     }
 }

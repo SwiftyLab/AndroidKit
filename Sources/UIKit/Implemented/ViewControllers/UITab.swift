@@ -204,7 +204,7 @@ import DeveloperToolsSupport
         if _hasProvider { return super._makeViewController() }
         let nav = managingNavigationController ?? UINavigationController()
         managingNavigationController = nav
-        if let child = _shownChild { nav.setViewControllers([child._resolvedViewController()], animated: false) }
+        if let child = _shownChild { nav._setViewControllers([child._resolvedViewController()], animated: false, allowingNavigationControllers: true) }
         return nav
     }
 
@@ -212,7 +212,7 @@ import DeveloperToolsSupport
     private func _showSelectedChild() {
         guard !_hasProvider, _loadedViewController != nil, let nav = managingNavigationController, let child = _shownChild else { return }
         let vc = child._resolvedViewController()
-        if nav.viewControllers.first !== vc { nav.setViewControllers([vc], animated: false) }
+        if nav.viewControllers.first !== vc { nav._setViewControllers([vc], animated: false, allowingNavigationControllers: true) }
     }
 
     func _childChanged(_ child: UITab, visibility: Bool) {

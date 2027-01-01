@@ -26,11 +26,11 @@ list to read them. The other frameworks list their own limits on their pages.
 - **Overrides of `observeValue(forKeyPath:of:change:context:)` are strictly nonisolated.** On iOS, where it's an
   Objective-C method, a main-actor class's override may use the class's own `@MainActor` members in Swift 5 and gets
   only warnings in Swift 6. Here it's a Swift method, so that's an error: wrap the body in `MainActor.assumeIsolated`.
-- **No storyboard or nib files.** Storyboards are registered in code (see [App controllers](navigation-and-presentation.md#app-controllers)); a
-  missing storyboard, scene or segue stops the app with iOS's exception message. `nibName` is kept but no nib is
-  loaded: view controllers build their views in code (`loadView()` / `viewDidLoad()`), and
-  `UINib.instantiate(withOwner:options:)` returns no objects and `Bundle.loadNibNamed(_:owner:options:)` nil, each
-  logging a warning.
+- **No storyboard or nib files.** Storyboards and nibs are compiled to Swift by [IBCodegen](interface-builder.md)
+  and registered in code (see [App controllers](navigation-and-presentation.md#app-controllers)), not read from
+  compiled files at run time. As on iOS, a missing storyboard, scene, segue or nib stops the app:
+  `UINib.instantiate(withOwner:options:)` and `Bundle.loadNibNamed(_:owner:options:)` with a name that isn't
+  registered included.
 - **Accessibility gaps.** `accessibilityLanguage` isn't passed on, there's no `RangeInfo` (sliders read a
   percentage), a grid's column count comes from its visible cells, rotors are only custom actions, there's no text
   navigation by character or word, `accessibilityTextualContext`, `accessibilityContainerType` or
