@@ -450,6 +450,12 @@ import DeveloperToolsSupport
                 if isLast, equal, let full = fullLine, abs(full.size - lengths[0]) < 0.01 {
                     gap = full.gap
                     cross = lineStart
+                } else if isLast, equal {
+                    // A last line with no full line above it starts at the leading edge, spaced as a full line
+                    // of its items would be, as on iOS.
+                    let fit = max(1, Int(((lineLength + itemSpacing) / (lengths[0] + itemSpacing)).rounded(.down)))
+                    gap = fit > 1 ? max(itemSpacing, (lineLength - CGFloat(fit) * lengths[0]) / CGFloat(fit - 1)) : itemSpacing
+                    cross = lineStart
                 }
                 fullLine = equal && line.count > 1 ? (gap, lengths[0]) : nil
                 for (a, size) in line {

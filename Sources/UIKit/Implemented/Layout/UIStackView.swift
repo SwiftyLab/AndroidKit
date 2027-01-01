@@ -257,7 +257,10 @@ import DeveloperToolsSupport
                     add(g, trail, .equal, b, center, "UISV-distributing-edge")
                 }
                 if let firstGuide {
-                    add(g, size, .equal, firstGuide, size, priority: UILayoutPriority(999), "UISV-distributing")
+                    // Equal centers give way to the views' compression resistance, as on iOS: views that only
+                    // just fit keep their sizes at the minimum spacing.
+                    let equal = UILayoutPriority(distribution == .equalSpacing ? 999 : 149)
+                    add(g, size, .equal, firstGuide, size, priority: equal, "UISV-distributing")
                 } else {
                     firstGuide = g
                 }

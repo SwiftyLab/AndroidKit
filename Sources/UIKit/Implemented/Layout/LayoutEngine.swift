@@ -424,6 +424,8 @@ import DeveloperToolsSupport
 
     /// While a constraint is read: the scroll view whose edges in it are its content's.
     private var contentEdges: UIScrollView?
+    /// While a user constraint is read: whether its container lays out right to left.
+    private var constraintIsRightToLeft: Bool?
 
     private func participate(_ object: AnyObject) {
         if participantIDs.insert(ObjectIdentifier(object)).inserted { participants.append(object) }
@@ -622,7 +624,7 @@ import DeveloperToolsSupport
         }
         let view = object as? UIView
         let m = view.flatMap { Self.isMarginAttribute(attribute) ? margins($0) : nil } ?? .zero
-        let rtl = Self.isDirectional(attribute) && isRightToLeft(object)
+        let rtl = Self.isDirectional(attribute) && (constraintIsRightToLeft ?? isRightToLeft(object))
         let left = r.x, right = r.x + r.width, top = r.y, bottom = r.y + r.height
         switch attribute {
         case .left: return left
@@ -676,7 +678,11 @@ import DeveloperToolsSupport
 
     private func userConstraint(_ c: NSLayoutConstraint, in container: UIView) -> Wanted? {
         contentEdges = contentEdgeScrollView(c, in: container)
-        defer { contentEdges = nil }
+        // As on iOS, a constraint's leading and trailing (and the sign of its constant) follow the layout
+        // direction of the view that holds it, not each item's own: a left-to-right child of a right-to-left
+        // view is placed from its superview's right edge.
+        constraintIsRightToLeft = container._alEffectiveLayoutDirection == .rightToLeft
+        defer { contentEdges = nil; constraintIsRightToLeft = nil }
         guard let lhs = expression(c._first, in: container) else { return nil }
         var rhs = Expression()
         if let second = c._second {
@@ -685,7 +691,7 @@ import DeveloperToolsSupport
         }
         var constant = Double(c.constant)
         var sign = 1.0
-        if Self.isDirectional(c.firstAttribute), let first = c.firstItem, isRightToLeft(first) { constant = -constant; sign = -1 }
+        if Self.isDirectional(c.firstAttribute), constraintIsRightToLeft == true { constant = -constant; sign = -1 }
         let relation: _Cassowary.Relation
         switch c.relation {
         case .equal: relation = .equal

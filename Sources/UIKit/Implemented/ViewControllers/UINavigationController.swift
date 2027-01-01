@@ -316,9 +316,10 @@ import DeveloperToolsSupport
         delegate?.navigationController(self, willShow: to, animated: animated)
         // The delegate's animation controller, if any, runs instead of the slide (Presentation/NavigationTransitions.swift).
         let animator = animated ? from.flatMap { delegate?.navigationController(self, animationControllerFor: operation, from: $0, to: to) } : nil
+        // The incoming view loads before the outgoing controller hears it will disappear, as on iOS.
+        let toView = to.view!
         if visible { from?._beginAppearance(false, animated: animated); to._beginAppearance(true, animated: animated) }
         let push = operation != .pop
-        let toView = to.view!
         if push || from?.viewIfLoaded?.superview !== view {
             view.insertSubview(toView, belowSubview: _navigationBar)
         } else if let fromView = from?.viewIfLoaded {

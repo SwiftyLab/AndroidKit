@@ -247,7 +247,12 @@ extension UICollectionView {
     func _orthogonalScrollerDidScroll(_ scroller: _UICollectionViewOrthogonalScrollView) {
         guard let layout = collectionViewLayout as? UICollectionViewCompositionalLayout else { return }
         let vertical = layout.configuration.scrollDirection == .vertical
-        let o = vertical ? scroller.contentOffset.x : scroller.contentOffset.y
+        var o = vertical ? scroller.contentOffset.x : scroller.contentOffset.y
+        // Moved by the app rather than a drag or an animation: a paging section goes to its nearest page at the
+        // next layout, as on iOS.
+        if !scroller._isUpdating, !scroller.isTracking, !scroller._isMoving {
+            o = layout._snappedOrthogonalOffset(section: scroller.section, offset: o)
+        }
         guard layout._orthogonalOffsets[scroller.section] != o else { return }
         layout._orthogonalOffsets[scroller.section] = o
         setNeedsLayout()

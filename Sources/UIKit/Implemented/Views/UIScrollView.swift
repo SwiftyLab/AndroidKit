@@ -124,10 +124,11 @@ import DeveloperToolsSupport
         case .always:
             return safe
         case .automatic, .scrollableAxes:
-            // Scrollable means the content (with its insets) doesn't fit, or it bounces anyway.
-            let vertical = contentSize.height + contentInset.top + contentInset.bottom > bounds.height || alwaysBounceVertical
+            // Scrollable means the content itself (not counting contentInset) is larger, or it bounces anyway, as
+            // on iOS.
+            let vertical = contentSize.height > bounds.height || alwaysBounceVertical
                 || (contentInsetAdjustmentBehavior == .automatic && _isContentOfBarController)
-            let horizontal = contentSize.width + contentInset.left + contentInset.right > bounds.width || alwaysBounceHorizontal
+            let horizontal = contentSize.width > bounds.width || alwaysBounceHorizontal
             return UIEdgeInsets(top: vertical ? safe.top : 0, left: horizontal ? safe.left : 0,
                                 bottom: vertical ? safe.bottom : 0, right: horizontal ? safe.right : 0)
         }
@@ -629,22 +630,23 @@ import DeveloperToolsSupport
         contentOffset = CGPoint(x: contentOffset.x + delta.x, y: contentOffset.y + delta.y)
     }
 
-    /// Scrolls the least distance that shows `rect` (in content coordinates), within the scrollable range.
+    /// Scrolls the least distance that shows `rect` (in content coordinates), within the scrollable range. A rect
+    /// larger than the visible area on an axis shows its far edge there, as on iOS.
     open func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
         let inset = _adjustedContentInset
         let o = contentOffset, lo = _minOffset, hi = _maxOffset
         let visible = CGRect(x: o.x + inset.left, y: o.y + inset.top,
                              width: bounds.width - inset.left - inset.right, height: bounds.height - inset.top - inset.bottom)
         var target = o
-        if rect.minX < visible.minX || rect.width > visible.width {
-            target.x = rect.minX - inset.left
-        } else if rect.maxX > visible.maxX {
+        if rect.width > visible.width || rect.maxX > visible.maxX {
             target.x = o.x + rect.maxX - visible.maxX
+        } else if rect.minX < visible.minX {
+            target.x = rect.minX - inset.left
         }
-        if rect.minY < visible.minY || rect.height > visible.height {
-            target.y = rect.minY - inset.top
-        } else if rect.maxY > visible.maxY {
+        if rect.height > visible.height || rect.maxY > visible.maxY {
             target.y = o.y + rect.maxY - visible.maxY
+        } else if rect.minY < visible.minY {
+            target.y = rect.minY - inset.top
         }
         target.x = min(max(target.x, lo.x), hi.x)
         target.y = min(max(target.y, lo.y), hi.y)
