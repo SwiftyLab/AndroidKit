@@ -306,19 +306,32 @@ app's foreground window scene (its key window's top view controller), and throw 
 <details>
 <summary>More about DeclaredAgeRange</summary>
 
-Android's counterpart is Google Play's Age Signals API, set as `AgeRangeService.provider` (an `AgeRangeProvider`).
-The default throws `.notAvailable` for requests and acknowledgments, and answers that no age features apply
+Android's counterpart is Google Play's Age Signals API. The default `AgeRangeService.provider` (an
+`AgeRangeProvider`), `PlayAgeSignalsProvider`, calls it when the app depends on `com.google.android.play:age-signals`
+(see [Play libraries](../uikit/packaging.md#play-libraries)):
+
+- `requestAgeRange` asks the user to share their age signals. When they do, Play's age range is reported against
+  the app's gates, as iOS reports it: the lower bound is the highest gate at or under Play's, and the upper bound one
+  under the lowest gate above Play's, so a range that straddles a gate is reported as the wider one. A refusal is
+  `.declinedSharing`, and an account that has yet to verify its age throws `.declinedOnboarding`.
+- `isEligibleForAgeFeatures` is whether Play says an age feature applies to the user, and
+  `requiredRegulatoryFeatures` has `.declaredAgeRangeRequired` when sharing is mandatory for them.
+- Play's network errors are `.network`, and an app Play doesn't have for the account `.invalidAccount`.
+
+Without the library, requests and acknowledgments throw `.notAvailable`, and no age features apply
 (`isEligibleForAgeFeatures` false, no required features); a provider written before these requirements gets the
 same defaults.
 
 </details>
 
 <details>
-<summary>Limits (2 items)</summary>
+<summary>Limits (3 items)</summary>
 
-- **No built-in provider.** There's no Age Signals backend: the app adds Play's Age Signals library
-  (`com.google.android.play:age-signals:<version>`) to `DEPENDENCIES` with `PACKAGING=gradle` (see
-  [Packaging with Gradle](../uikit/packaging.md#packaging-with-gradle)) and sets an `AgeRangeProvider` that calls it. Gates closer than iOS's minimum spacing aren't rejected.
+- **Play's signals.** Ages come from Play's Age Signals, which apply in the regions whose laws ask for them; elsewhere
+  Play shares nothing, and the library must be in the app. Gates closer than iOS's minimum spacing aren't rejected.
+- **No significant update acknowledgment.** Age Signals has nothing like it:
+  `showSignificantUpdateAcknowledgment(in:updateDescription:)` throws `.notAvailable`. A shared range has no
+  `ageRangeDeclaration` and no `activeParentalControls`, as Play doesn't say them in iOS's terms.
 - **`ParentalControls`' raw values** are AndroidKit's own (1 and 2); iOS doesn't publish its values.
 
 </details>

@@ -414,7 +414,7 @@ let package = Package(
         // `os` because iOS's MetricKit re-exports it.
         // UIKitPlatform for the exit records Android keeps (AppExitServices).
         .target(name: "MetricKit", dependencies: ["UIKitFoundationShims", "os", "UIKitPlatform"]),
-        .target(name: "DeclaredAgeRange", dependencies: ["UIKit", "SwiftUI"], swiftSettings: swift5),
+        .target(name: "DeclaredAgeRange", dependencies: ["UIKit", "SwiftUI", "UIKitPlatform"], swiftSettings: swift5),
         .target(name: "Accessibility", dependencies: ["UIKit", "UIKitPlatform"], swiftSettings: swift5),
         .testTarget(name: "RasterizerTests", dependencies: ["Rasterizer"]),
         .testTarget(name: "CompositorTests", dependencies: ["Compositor"]),

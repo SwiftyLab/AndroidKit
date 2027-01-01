@@ -1,9 +1,10 @@
 import Foundation
 import UIKit
+import UIKitPlatform
 
-/// What answers AgeRangeService on Android, such as Google Play's Age Signals API. AndroidKit has none built in
-/// (it needs Google Play's library), so the default, `UnavailableAgeRangeProvider`, throws
-/// `AgeRangeService.Error.notAvailable`. Set `AgeRangeService.provider` to one backed by such a service.
+/// What answers AgeRangeService on Android. The default, `PlayAgeSignalsProvider`, uses Google Play's Age Signals API
+/// when the app's Gradle dependencies have its library, and throws `AgeRangeService.Error.notAvailable` otherwise.
+/// Set `AgeRangeService.provider` to use another service.
 public protocol AgeRangeProvider: AnyObject, Sendable {
     /// The user's age range against the given age gates (ascending), asking them in `viewController` if the
     /// service asks.
@@ -34,7 +35,7 @@ extension AgeRangeProvider {
     }
 }
 
-/// The default: age ranges are never available.
+/// Age ranges are never available.
 public final class UnavailableAgeRangeProvider: AgeRangeProvider {
     public init() {}
     @MainActor public func requestAgeRange(ageGates: [Int], in viewController: UIViewController) async throws -> AgeRangeService.Response {
@@ -46,12 +47,12 @@ public final class UnavailableAgeRangeProvider: AgeRangeProvider {
 public struct AgeRangeService: Sendable {
     public static let shared = AgeRangeService()
 
-    /// The age range service. AndroidKit only.
+    /// The age range service. AndroidKit only: `PlayAgeSignalsProvider` by default.
     public static var provider: any AgeRangeProvider {
         get { lock.withLock { storage } }
         set { lock.withLock { storage = newValue } }
     }
-    nonisolated(unsafe) private static var storage: any AgeRangeProvider = UnavailableAgeRangeProvider()
+    nonisolated(unsafe) private static var storage: any AgeRangeProvider = PlayAgeSignalsProvider()
     private static let lock = NSLock()
 
     public enum Error: Swift.Error, Hashable, Sendable, LocalizedError {

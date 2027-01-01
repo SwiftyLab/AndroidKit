@@ -131,6 +131,7 @@ private func testDeviceServices() async throws {
     try check("AppTrackingTransparency", tracking != .notDetermined && ATTrackingManager.trackingAuthorizationStatus == tracking)
     try check("AdSupport", zeros == (tracking != .authorized))
 
+    // Nor the Age Signals library.
     var unavailable = false
     do { _ = try await AgeRangeService.shared.requestAgeRange(ageGates: 18, in: UIViewController()) }
     catch AgeRangeService.Error.notAvailable { unavailable = true }

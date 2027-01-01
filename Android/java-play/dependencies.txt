@@ -12,3 +12,6 @@ com.android.billingclient:billing:9.2.1
 # DeviceCheck: DCDevice tokens, on the Play Integrity API.
 # bridge integrity com.google.android.play:integrity
 com.google.android.play:integrity:1.7.0
+# DeclaredAgeRange: on the Play Age Signals API.
+# bridge agesignals com.google.android.play:age-signals
+com.google.android.play:age-signals:0.0.6
