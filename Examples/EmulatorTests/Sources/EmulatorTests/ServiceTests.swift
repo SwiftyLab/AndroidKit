@@ -112,9 +112,11 @@ private func testDeviceServices() async throws {
     catch let failure as DCError { unsupported = failure.code == .featureUnsupported }
     try check("DeviceCheck", unsupported && !DCDevice.current.isSupported)
 
+    // Tracking follows Play services' ads choice: restricted on an image without Play services.
     let tracking = await ATTrackingManager.requestTrackingAuthorization()
-    try check("AppTrackingTransparency", tracking == .restricted && ATTrackingManager.trackingAuthorizationStatus == tracking)
-    try check("AdSupport", ASIdentifierManager.shared().advertisingIdentifier.uuidString == "00000000-0000-0000-0000-000000000000")
+    let zeros = ASIdentifierManager.shared().advertisingIdentifier.uuidString == "00000000-0000-0000-0000-000000000000"
+    try check("AppTrackingTransparency", tracking != .notDetermined && ATTrackingManager.trackingAuthorizationStatus == tracking)
+    try check("AdSupport", zeros == (tracking != .authorized))
 
     var unavailable = false
     do { _ = try await AgeRangeService.shared.requestAgeRange(ageGates: 18, in: UIViewController()) }

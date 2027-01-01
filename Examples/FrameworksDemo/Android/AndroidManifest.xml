@@ -22,8 +22,15 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- LocalAuthentication's prompt (BiometricPrompt); granted at install. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- AdSupport and AppTrackingTransparency: Google Play services' advertising ID (all zeros without it on
+         Android 13 and later). -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
     <!-- SFSafariViewController opens https URLs in the browser's Custom Tab when one takes them. -->
     <queries>
+        <!-- AdSupport: Google Play services' advertising ID service. -->
+        <intent>
+            <action android:name="com.google.android.gms.ads.identifier.service.START" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />

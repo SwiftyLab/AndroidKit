@@ -131,24 +131,46 @@ or `async`, with `AuthorizationStatus`; `ASIdentifierManager.shared().advertisin
 <details>
 <summary>More about AppTrackingTransparency and AdSupport</summary>
 
-Android has no App Tracking Transparency prompt, and its advertising ID comes from Google Play services. Both are
-providers the app can set: `ATTrackingManager.provider` (a `TrackingAuthorizationProvider`) and
-`ASIdentifierManager.provider` (an `AdvertisingIdentifierProvider`). The defaults keep the app from tracking:
-the status is `.restricted` (the system doesn't let the app ask) and asking returns it at once without a prompt,
-and the advertising identifier is all zeros, as on iOS when tracking isn't authorized.
+Android has no App Tracking Transparency prompt, and its advertising ID comes from Google Play services. The
+default providers ask Play services, through AndroidKit's AdvertisingIdBridge, which binds Play services'
+advertising ID service itself, so the app needs no Play services library:
+
+- `ATTrackingManager.trackingAuthorizationStatus` is `.authorized` when there's an advertising ID and the user
+  allows ads personalization, `.denied` when they opted out or deleted the ID, and `.restricted` without Play
+  services (or off Android). Asking shows nothing: it reads the user's choice again.
+- `ASIdentifierManager.shared().advertisingIdentifier` is Play services' advertising ID while tracking is
+  authorized, and all zeros otherwise, as on iOS.
+
+The app's manifest needs the `com.google.android.gms.permission.AD_ID` permission (Android 13 and later give all
+zeros without it, which reads as `.denied`) and a `<queries>` entry for the
+`com.google.android.gms.ads.identifier.service.START` action (Android 11's package visibility):
+
+```xml
+<uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+<queries>
+    <intent><action android:name="com.google.android.gms.ads.identifier.service.START" /></intent>
+</queries>
+```
+
+Both are providers the app can replace: `ATTrackingManager.provider` (a `TrackingAuthorizationProvider`, such as
+one backed by a consent dialog) and `ASIdentifierManager.provider` (an `AdvertisingIdentifierProvider`).
+`DefaultTrackingAuthorizationProvider` (a fixed status) and `ZeroAdvertisingIdentifierProvider` keep an app from
+tracking at all.
 
 </details>
 
 <details>
-<summary>Limits (3 items)</summary>
+<summary>Limits (4 items)</summary>
 
 - **The expanded prompt is the provider's too.** A provider gets `preferExpandedInterface` and the "learn more"
   action, and decides whether to show more and when to call the action; by default it asks as the plain request does
   and never calls it.
-- **The mapping is the provider's.** A provider backed by Play services' `AdvertisingIdClient` could report the
-  user's "Delete advertising ID" or opt-out as `.denied` and otherwise `.authorized`, and give that ID; one backed
-  by a consent dialog could ask. Android 13 and later also need the `com.google.android.gms.permission.AD_ID`
-  permission for the ID. Neither provider is built in.
+- **There's no prompt.** `requestTrackingAuthorization` reads the user's ads choice in Play services, and never
+  returns `.notDetermined`; the status is `.notDetermined` only on the main thread before Play services first
+  answers, because asking blocks and is done in the background there (the advertising identifier is all zeros
+  until then). An answer is kept for a minute.
+- **An opt-out is `.denied`.** Android's "opt out of ads personalization" (before Android 12) still gives an ID,
+  which AndroidKit doesn't give out, as iOS gives zeros when tracking is denied.
 - **Completion handlers** run on a task's thread, not the main queue.
 
 </details>

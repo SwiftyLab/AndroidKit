@@ -1,9 +1,9 @@
 import Foundation
+import UIKitPlatform
 
-/// What answers ASIdentifierManager on Android. The default, `ZeroAdvertisingIdentifierProvider`, gives the
-/// all-zero identifier iOS gives when tracking isn't authorized. A provider backed by Google Play services'
-/// `AdvertisingIdClient` can give the device's advertising ID (call it off the main thread, as that client
-/// blocks).
+/// What answers ASIdentifierManager on Android. The default, `PlayServicesAdvertisingIdentifierProvider`, gives
+/// Google Play services' advertising ID when the user allows ads personalization, and otherwise the all-zero
+/// identifier iOS gives when tracking isn't authorized; `ZeroAdvertisingIdentifierProvider` always gives zeros.
 public protocol AdvertisingIdentifierProvider: AnyObject, Sendable {
     var advertisingIdentifier: UUID { get }
 }
@@ -12,6 +12,22 @@ public protocol AdvertisingIdentifierProvider: AnyObject, Sendable {
 public final class ZeroAdvertisingIdentifierProvider: AdvertisingIdentifierProvider {
     public init() {}
     public var advertisingIdentifier: UUID { UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) }
+}
+
+/// Google Play services' advertising ID, as `AdvertisingIdCache` has it: all zeros without Play services, when the
+/// user opted out of ads personalization or deleted the ID, and on the main thread until Play services first
+/// answers (asking blocks, so the main thread gets the latest answer while it's asked again in the background).
+public final class PlayServicesAdvertisingIdentifierProvider: AdvertisingIdentifierProvider {
+    private let cache: AdvertisingIdCache
+
+    public init(cache: AdvertisingIdCache = .shared) { self.cache = cache }
+
+    public var advertisingIdentifier: UUID {
+        guard case .available(let info) = cache.current(), info.allowsTracking, let id = UUID(uuidString: info.id) else {
+            return UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        }
+        return id
+    }
 }
 
 /// The device's advertising identifier, from the `AdvertisingIdentifierProvider` installed.
@@ -25,7 +41,7 @@ open class ASIdentifierManager: NSObject, @unchecked Sendable {
         get { lock.withLock { storage } }
         set { lock.withLock { storage = newValue } }
     }
-    nonisolated(unsafe) private static var storage: any AdvertisingIdentifierProvider = ZeroAdvertisingIdentifierProvider()
+    nonisolated(unsafe) private static var storage: any AdvertisingIdentifierProvider = PlayServicesAdvertisingIdentifierProvider()
     private static let lock = NSLock()
 
     open var advertisingIdentifier: UUID { Self.provider.advertisingIdentifier }

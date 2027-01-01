@@ -399,8 +399,8 @@ let package = Package(
         .target(name: "Network", dependencies: ["UIKitPlatform", "Security"]),
         .target(name: "CoreTelephony", dependencies: ["UIKitPlatform", "UIKitFoundationShims"]),
         .target(name: "DeviceCheck", dependencies: ["UIKitFoundationShims"]),
-        .target(name: "AppTrackingTransparency", dependencies: ["UIKitFoundationShims"]),
-        .target(name: "AdSupport", dependencies: ["UIKitFoundationShims"]),
+        .target(name: "AppTrackingTransparency", dependencies: ["UIKitFoundationShims", "UIKitPlatform"]),
+        .target(name: "AdSupport", dependencies: ["UIKitFoundationShims", "UIKitPlatform"]),
         // `os` because iOS's MetricKit re-exports it.
         // UIKitPlatform for the exit records Android keeps (AppExitServices).
         .target(name: "MetricKit", dependencies: ["UIKitFoundationShims", "os", "UIKitPlatform"]),

@@ -1,9 +1,9 @@
 import Foundation
+import UIKitPlatform
 
 /// What answers ATTrackingManager on Android, which has no App Tracking Transparency prompt. The default,
-/// `DefaultTrackingAuthorizationProvider`, reports `.restricted` (the system doesn't let the app ask). A
-/// provider backed by Google Play services' advertising ID info could map "opt out of ads personalization" to
-/// `.denied` and its absence to `.authorized`; one backed by a consent dialog could ask the user.
+/// `PlayServicesTrackingAuthorizationProvider`, follows the user's ads choice in Google Play services;
+/// `DefaultTrackingAuthorizationProvider` reports a fixed status; one backed by a consent dialog could ask the user.
 public protocol TrackingAuthorizationProvider: AnyObject, Sendable {
     var trackingAuthorizationStatus: ATTrackingManager.AuthorizationStatus { get }
     /// Asks, if the provider can, and returns the status after.
@@ -31,6 +31,30 @@ public final class DefaultTrackingAuthorizationProvider: TrackingAuthorizationPr
     public func requestTrackingAuthorization() async -> ATTrackingManager.AuthorizationStatus { status }
 }
 
+/// The user's ads choice in Google Play services, as `AdvertisingIdCache` has it: `.authorized` with an advertising ID
+/// and ads personalization allowed, `.denied` when the user opted out or deleted the ID (or the app lacks the
+/// `AD_ID` permission), `.restricted` without Play services, and `.notDetermined` on the main thread until Play
+/// services first answers. Asking shows nothing: it reads the choice again, off the main thread.
+public final class PlayServicesTrackingAuthorizationProvider: TrackingAuthorizationProvider {
+    private let cache: AdvertisingIdCache
+
+    public init(cache: AdvertisingIdCache = .shared) { self.cache = cache }
+
+    public var trackingAuthorizationStatus: ATTrackingManager.AuthorizationStatus { Self.status(cache.current()) }
+
+    public func requestTrackingAuthorization() async -> ATTrackingManager.AuthorizationStatus {
+        Self.status(await cache.refresh())
+    }
+
+    static func status(_ lookup: AdvertisingIdLookup) -> ATTrackingManager.AuthorizationStatus {
+        switch lookup {
+        case .unknown: .notDetermined
+        case .unavailable: .restricted
+        case .available(let info): info.allowsTracking ? .authorized : .denied
+        }
+    }
+}
+
 /// Whether the user lets the app track them across other companies' apps and sites, from the
 /// `TrackingAuthorizationProvider` installed.
 open class ATTrackingManager: NSObject, @unchecked Sendable {
@@ -46,7 +70,7 @@ open class ATTrackingManager: NSObject, @unchecked Sendable {
         get { lock.withLock { storage } }
         set { lock.withLock { storage = newValue } }
     }
-    nonisolated(unsafe) private static var storage: any TrackingAuthorizationProvider = DefaultTrackingAuthorizationProvider()
+    nonisolated(unsafe) private static var storage: any TrackingAuthorizationProvider = PlayServicesTrackingAuthorizationProvider()
     private static let lock = NSLock()
 
     public class var trackingAuthorizationStatus: AuthorizationStatus { provider.trackingAuthorizationStatus }

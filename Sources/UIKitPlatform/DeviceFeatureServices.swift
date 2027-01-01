@@ -1,6 +1,6 @@
 // Smaller services other frameworks use: whether Do Not Disturb is on (Intents' `INFocusStatusCenter`), the
 // system's password manager (Security's shared web credentials) and face detection (Core Image's `CIDetector`).
-// LocalAuthentication's prompt is in BiometricPromptService.swift.
+// LocalAuthentication's prompt is in BiometricPromptService.swift, the advertising ID in AdvertisingIdServices.swift.
 // Android has them only in Java (`NotificationManager`, `CredentialManager`, `android.media.FaceDetector`), so
 // AndroidJNIServices provides them through JNI and NDKPlatform adopts `DeviceFeatureServicesProviding`.
 
@@ -76,6 +76,7 @@ public protocol DeviceFeatureServicesProviding: AnyObject {
     var credentials: (any CredentialService)? { get }
     var faceDetection: (any FaceDetectionService)? { get }
     var biometricPrompt: (any BiometricPromptService)? { get }
+    var advertisingId: (any AdvertisingIdService)? { get }
 }
 
 extension DeviceFeatureServicesProviding {
@@ -83,9 +84,10 @@ extension DeviceFeatureServicesProviding {
     public var credentials: (any CredentialService)? { nil }
     public var faceDetection: (any FaceDetectionService)? { nil }
     public var biometricPrompt: (any BiometricPromptService)? { nil }
+    public var advertisingId: (any AdvertisingIdService)? { nil }
 }
 
-/// Where Intents, Security and Core Image find these services: the overrides (tests), else `Platforms.current` when
+/// Where Intents, Security, Core Image, LocalAuthentication, AdSupport and AppTrackingTransparency find these services: the overrides (tests), else `Platforms.current` when
 /// it adopts `DeviceFeatureServicesProviding`.
 public enum DeviceFeatureServices {
     public static var focusStatusOverride: (any FocusStatusService)? {
@@ -108,6 +110,11 @@ public enum DeviceFeatureServices {
         set { lock.withLock { biometricStorage = newValue } }
     }
 
+    public static var advertisingIdOverride: (any AdvertisingIdService)? {
+        get { lock.withLock { advertisingStorage } }
+        set { lock.withLock { advertisingStorage = newValue } }
+    }
+
     public static var focusStatus: (any FocusStatusService)? {
         focusStatusOverride ?? (Platforms.current as? any DeviceFeatureServicesProviding)?.focusStatus
     }
@@ -125,9 +132,15 @@ public enum DeviceFeatureServices {
         biometricPromptOverride ?? (Platforms.current as? any DeviceFeatureServicesProviding)?.biometricPrompt
     }
 
+    /// AdSupport's and AppTrackingTransparency's advertising ID (Google Play services).
+    public static var advertisingId: (any AdvertisingIdService)? {
+        advertisingIdOverride ?? (Platforms.current as? any DeviceFeatureServicesProviding)?.advertisingId
+    }
+
     nonisolated(unsafe) private static var focusStorage: (any FocusStatusService)?
     nonisolated(unsafe) private static var credentialStorage: (any CredentialService)?
     nonisolated(unsafe) private static var faceStorage: (any FaceDetectionService)?
     nonisolated(unsafe) private static var biometricStorage: (any BiometricPromptService)?
+    nonisolated(unsafe) private static var advertisingStorage: (any AdvertisingIdService)?
     private static let lock = NSLock()
 }

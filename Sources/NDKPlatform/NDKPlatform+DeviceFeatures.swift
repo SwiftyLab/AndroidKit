@@ -5,9 +5,10 @@ import Foundation
 import UIKitPlatform
 import AndroidJNIServices
 
-/// Do Not Disturb's state, face detection, the system's password manager and LocalAuthentication's prompt, through
-/// JNI (and AndroidKit's `CredentialsBridge` for passwords and `BiometricBridge` for the prompt), while the platform
-/// has its Java services (`servicesFactory` not nil). The services are made once for the process, from any thread.
+/// Do Not Disturb's state, face detection, the system's password manager, LocalAuthentication's prompt and the
+/// advertising ID, through JNI (and AndroidKit's `CredentialsBridge` for passwords, `BiometricBridge` for the prompt
+/// and `AdvertisingIdBridge` for the ID), while the platform has its Java services (`servicesFactory` not nil). The
+/// services are made once for the process, from any thread.
 extension NDKPlatform: DeviceFeatureServicesProviding {
     public var focusStatus: (any FocusStatusService)? {
         guard let activity = javaServicesActivity else { return nil }
@@ -25,6 +26,12 @@ extension NDKPlatform: DeviceFeatureServicesProviding {
         return JNICredentials.shared(activity: activity) {
             (Platforms.current as? NDKPlatform)?.activity
         }
+    }
+
+    /// AdSupport's and AppTrackingTransparency's advertising ID, from Google Play services.
+    public var advertisingId: (any AdvertisingIdService)? {
+        guard let activity = javaServicesActivity else { return nil }
+        return JNIAdvertisingId.shared(activity: activity)
     }
 
     /// LocalAuthentication's prompt shows over the platform's activity of the moment.
