@@ -1,0 +1,160 @@
+name: Nightly
+
+# Longer checks than each change needs: the tests under the thread and address sanitizers, the benchmarks, the
+# fuzzers, the comparison with the iOS simulator, and the emulator at the oldest supported API level and under a
+# right-to-left language, dark mode and the largest text.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sanitizers:
+    name: Linux tests with ${{ matrix.sanitizer }} sanitizer
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [thread, address]
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: swift:6.4.3-noble
+      # The thread sanitizer maps its shadow memory where the default seccomp profile won't let it.
+      options: --security-opt seccomp=unconfined
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run the tests
+        run: swift test --build-system native --sanitize=${{ matrix.sanitizer }}
+
+  benchmarks:
+    name: Linux benchmarks
+    runs-on: ubuntu-24.04-arm
+    container: swift:6.4.3-noble
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run the benchmarks
+        env:
+          ANDROIDKIT_BENCHMARKS: 1
+        run: swift test -c release -Xswiftc -enable-testing --build-system native --filter Benchmarks
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmarks
+          path: build/benchmarks.json
+          retention-days: 30
+
+  fuzz:
+    name: Fuzzers
+    runs-on: ubuntu-24.04-arm
+    container: swift:6.4.3-noble
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run each fuzzer for five minutes
+        run: bash Scripts/run-fuzzers.sh 300
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-crashes
+          path: build/fuzz/crashes
+          retention-days: 30
+
+  ios-parity:
+    name: Values on the iOS simulator
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Boot a simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          phones = [d for runtime, ds in sorted(devices.items()) if "iOS" in runtime for d in ds if d["name"].startswith("iPhone")]
+          print(phones[-1]["udid"])')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+      - name: Compare with the recorded values
+        run: bash Scripts/record-ios-parity.sh --check "$SIMULATOR"
+
+  emulator-build:
+    name: Build the emulator tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ANDROID_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@v6
+      - name: Put the Android SDK's tools on PATH
+        run: |
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          if [ -z "$sdkmanager" ]; then echo "No sdkmanager under $ANDROID_HOME/cmdline-tools" >&2; exit 1; fi
+          { dirname "$sdkmanager"; echo "$ANDROID_HOME/platform-tools"; echo "$ANDROID_HOME/emulator"; } >> "$GITHUB_PATH"
+      - name: Install Android build tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - run: make builder
+      - run: make apk EXAMPLE=EmulatorTests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-emulator-tests
+          path: build/EmulatorTests.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  emulator:
+    name: Emulator ${{ matrix.name }}
+    needs: emulator-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest API level the APKs support (d8 --min-api 30). Its rendering differs from the baselines'
+          # API 36, so the screens are saved, not compared.
+          - name: API 30
+            api: 30
+            target: e2e-run NO_SNAPSHOTS=1
+          - name: environments
+            api: 36
+            target: e2e-environments
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      ANDROID_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: nightly-emulator-tests
+          path: build
+      - name: Put the Android SDK's tools on PATH
+        run: |
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          if [ -z "$sdkmanager" ]; then echo "No sdkmanager under $ANDROID_HOME/cmdline-tools" >&2; exit 1; fi
+          { dirname "$sdkmanager"; echo "$ANDROID_HOME/platform-tools"; echo "$ANDROID_HOME/emulator"; } >> "$GITHUB_PATH"
+      - name: Boot API ${{ matrix.api }} with KVM
+        timeout-minutes: 10
+        run: bash Scripts/boot-emulator.sh ${{ matrix.api }} x86_64
+      - run: make ${{ matrix.target }}
+        env:
+          ANDROIDKIT_ISOLATED_CLIPBOARD: "1"
+          ANDROIDKIT_SILENT_INPUT: "1"
+      - name: Save diagnostics
+        if: failure()
+        run: timeout 60 adb -s emulator-5554 logcat -d >build/emulator-tests/logcat.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-emulator-${{ matrix.api }}-${{ strategy.job-index }}
+          path: build/emulator-tests
+          retention-days: 7

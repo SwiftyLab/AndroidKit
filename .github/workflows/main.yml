@@ -303,6 +303,88 @@ jobs:
           disable_search: true
           fail_ci_if_error: true
 
+  # Public API an app could be using that this change removes or changes. Reports only, until it has run on a
+  # few branches.
+  api-breakage:
+    name: API breaking changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    container: swift:6.4.3-noble
+    timeout-minutes: 120
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Compare the public API with the base branch
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          swift package diagnose-api-breaking-changes "$BASE" --build-system native 2>&1 | tee api-breakage.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-breakage
+          path: api-breakage.txt
+          retention-days: 7
+
+  # Every framework linked into one release APK (FrameworksDemo), launched on the emulator, which must come up and
+  # keep running: a library missing from the APK, or one failing as it loads, shows here.
+  release-smoke-build:
+    name: Build the all-frameworks release APK
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ANDROID_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@v6
+      - name: Put the Android SDK's tools on PATH
+        run: |
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          if [ -z "$sdkmanager" ]; then echo "No sdkmanager under $ANDROID_HOME/cmdline-tools" >&2; exit 1; fi
+          { dirname "$sdkmanager"; echo "$ANDROID_HOME/platform-tools"; echo "$ANDROID_HOME/emulator"; } >> "$GITHUB_PATH"
+      - name: Install Android build tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - run: make builder
+      - run: make apk EXAMPLE=FrameworksDemo CONFIG=release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-smoke
+          path: build/FrameworksDemo.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  release-smoke:
+    name: Launch the all-frameworks release APK
+    needs: release-smoke-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-smoke
+          path: build
+      - name: Put the Android SDK's tools on PATH
+        run: |
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          if [ -z "$sdkmanager" ]; then echo "No sdkmanager under $ANDROID_HOME/cmdline-tools" >&2; exit 1; fi
+          { dirname "$sdkmanager"; echo "$ANDROID_HOME/platform-tools"; echo "$ANDROID_HOME/emulator"; } >> "$GITHUB_PATH"
+      - name: Boot API 36 with KVM
+        timeout-minutes: 10
+        run: bash Scripts/boot-emulator.sh 36 x86_64
+      - run: make smoke-run
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-smoke-results
+          path: build/smoke
+          retention-days: 7
+
   jni-lookups:
     name: JNI lookups
     # The runner image has a JDK and the Android SDK (ANDROID_HOME).
