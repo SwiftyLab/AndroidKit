@@ -1,9 +1,11 @@
 import Foundation
 import UIKit
+import UIKitPlatform
 
 // Identity verification: the request types are values as on iOS, and `PKIdentityAuthorizationController` asks
-// `IdentityDocumentProviders.current` for documents. The default provider has no documents, as an iPhone without
-// an ID in Wallet: it can't request any, and requests fail with `PKIdentityError.notSupported`.
+// `IdentityDocumentProviders.current` for documents. The default asks Android's Credential Manager for a wallet
+// app's document; without Credential Manager in the app, nothing can be requested, as on an iPhone without an ID in
+// Wallet, and requests fail with `PKIdentityError.notSupported`.
 
 /// The domain of `PKIdentityError`s as `NSError`s.
 public let PKIdentityErrorDomain: String = "PKIdentityErrorDomain"
@@ -272,8 +274,8 @@ open class PKIdentityDocumentMetadata: NSObject, @unchecked Sendable {
 
 // MARK: Providers
 
-/// Where identity documents come from. An app that verifies IDs on Android (with Credential Manager's digital
-/// credentials, say) sets `IdentityDocumentProviders.current` to a provider wrapping it.
+/// Where identity documents come from. The default, `CredentialManagerIdentityProvider`, asks Credential Manager's
+/// digital credentials; set `IdentityDocumentProviders.current` to get documents another way.
 public protocol IdentityDocumentProvider: AnyObject, Sendable {
     /// Whether a document of the descriptor's kind can be asked for.
     func canRequestDocument(_ descriptor: any PKIdentityDocumentDescriptor) async -> Bool
@@ -285,9 +287,9 @@ public protocol IdentityDocumentProvider: AnyObject, Sendable {
 
 public enum IdentityDocumentProviders {
     private static let lock = NSLock()
-    private nonisolated(unsafe) static var _current: any IdentityDocumentProvider = UnavailableIdentityDocumentProvider()
+    private nonisolated(unsafe) static var _current: any IdentityDocumentProvider = CredentialManagerIdentityProvider()
 
-    /// `UnavailableIdentityDocumentProvider` by default.
+    /// `CredentialManagerIdentityProvider` by default.
     public static var current: any IdentityDocumentProvider {
         get { lock.lock(); defer { lock.unlock() }; return _current }
         set { lock.lock(); _current = newValue; lock.unlock() }

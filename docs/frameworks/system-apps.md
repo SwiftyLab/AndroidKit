@@ -25,11 +25,14 @@ send mail or texts, and the stores aren't authorized. Tests set `SystemAppServic
 <details>
 <summary>More about System apps' frameworks</summary>
 
-Payments, in-app purchases and in-app reviews on Android come from Google libraries (Google Pay, Play Billing, Play
-In-App Review) that AndroidKit doesn't depend on, so PassKit and StoreKit go through providers the app sets instead:
-`PaymentProviders.current`, `StoreProviders.current` and `ReviewProviders.current`. An app that wants one adds the
-library to its `DEPENDENCIES` file, packages with `make apk PACKAGING=gradle DEPENDENCIES=...` (see [Packaging with Gradle](../uikit/packaging.md#packaging-with-gradle)), and writes a provider
-that calls it through JNI or [swift-java](README.md#swift-java).
+Payments, identity documents, in-app purchases and in-app reviews on Android come from Google libraries (Google Pay,
+Credential Manager, Play Billing, Play In-App Review) that AndroidKit doesn't depend on itself. PassKit and StoreKit
+go through providers, `PaymentProviders.current`, `IdentityDocumentProviders.current`, `StoreProviders.current` and
+`ReviewProviders.current`, whose defaults call those libraries through AndroidKit's bridges to them
+([Play libraries](../uikit/packaging.md#play-libraries)). An app that wants one adds the library to its
+`DEPENDENCIES` file and packages with `make apk PACKAGING=gradle DEPENDENCIES=...`; without it, the default behaves as
+an iPhone without Apple Pay, an ID in Wallet or the App Store. An app can also set a provider of its own, for
+another payment SDK or store.
 
 The controllers (`MFMailComposeViewController`, `MFMessageComposeViewController`, `CNContactPickerViewController`,
 `EKEventEditViewController`, `PKPaymentAuthorizationViewController`) are presented as on iOS. While the other app is up,
@@ -153,9 +156,15 @@ stands over the presenter like the other controllers that open another app, and 
   descriptors (`PKIdentityDriversLicenseDescriptor`, `PKIdentityPhotoIDDescriptor`, `PKIdentityNationalIDCardDescriptor`,
   `PKIdentityAnyOfDescriptor`), the elements (ISO 18013-5 names), intents to store, `PKIdentityDocument`,
   `PKIdentityError` and `PKIdentityButton` are all there; the documents come from `IdentityDocumentProviders.current`,
-  AndroidKit's own `IdentityDocumentProvider` protocol, which an app backs with, for example, Android's Credential
-  Manager digital credentials. By default (`UnavailableIdentityDocumentProvider`) no document can be requested and
-  `requestDocument` throws `PKIdentityError.notSupported`. A request with no elements throws `noElementsRequested`,
+  AndroidKit's own `IdentityDocumentProvider` protocol. The default, `CredentialManagerIdentityProvider`, asks
+  Android's Credential Manager when the app depends on `androidx.credentials:credentials` (and
+  `credentials-play-services-auth`): the request becomes an unsigned OpenID4VP request for ISO mdoc documents (an
+  mDL, an ISO 23220 photo ID or an EU personal ID), and the system's picker lets the user share one from a wallet
+  app. `PKIdentityDocument.encryptedData` is then the wallet's response JSON, not Apple's encrypted document: the
+  server verifies the mdoc device response in its `vp_token` against the nonce, and `merchantIdentifier` isn't
+  sent. `canRequestDocument` can't tell whether the user has such a document, so it's true whenever Credential
+  Manager is there. Without it no document can be requested and `requestDocument` throws
+  `PKIdentityError.notSupported`. A request with no elements throws `noElementsRequested`,
   and a second one while the first runs `requestAlreadyInProgress`. `PKIdentityButton` draws its label as text, not
   Apple's artwork.
 - **Unavailable on Android** (a use is a compile error saying why): reading, replacing and removing the wallet's passes

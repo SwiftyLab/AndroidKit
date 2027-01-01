@@ -18,3 +18,7 @@ com.google.android.play:age-signals:0.0.6
 # PassKit: Apple Pay's payment sheet, on the Google Pay API.
 # bridge wallet com.google.android.gms:play-services-wallet
 com.google.android.gms:play-services-wallet:20.0.0
+# PassKit: identity documents, on Credential Manager's digital credentials.
+# bridge credentials androidx.credentials:credentials
+androidx.credentials:credentials:1.6.0
+androidx.credentials:credentials-play-services-auth:1.6.0

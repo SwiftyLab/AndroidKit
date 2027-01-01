@@ -288,7 +288,7 @@ final class PassKitIdentityDemoViewController: PassKitColumnViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Verify with Wallet"
-        addLabel("The documents come from IdentityDocumentProviders.current; without an app-provided one, none can be requested.",
+        addLabel("The documents come from Credential Manager when the app depends on androidx.credentials; without it, none can be requested.",
                  style: .footnote)
         let button = PKIdentityButton(label: .verifyAge, style: .black)
         button.addAction(UIAction { [weak self] _ in self?.verify() }, for: .touchUpInside)
