@@ -24,9 +24,18 @@ import UniformTypeIdentifiers
 import UserNotifications
 import _CryptoExtras
 
-open class AVAssetWriterInputGroup: AVMediaSelectionGroup {
-    open var defaultInput: AVAssetWriterInput? { _unimplemented("AVAssetWriterInputGroup.defaultInput") }
-    public convenience init(inputs: [AVAssetWriterInput], defaultInput: AVAssetWriterInput?) { _unimplemented("AVAssetWriterInputGroup.init(inputs:defaultInput:)") }
-    open var inputs: [AVAssetWriterInput] { _unimplemented("AVAssetWriterInputGroup.inputs") }
+extension AVSampleBufferRequest {
+    public enum Direction: Int, Sendable, Equatable, Hashable, SendableMetatype {
+        case forward
+        case none
+        case reverse
+    }
+
+    public enum Mode: Int, Sendable, Equatable, Hashable, SendableMetatype {
+        case immediate
+        case opportunistic
+        case scheduled
+    }
+
 }
 

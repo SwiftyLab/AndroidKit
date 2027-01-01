@@ -35,6 +35,57 @@ open class AVCaptureFileOutput: AVCaptureOutput, @unchecked Sendable {
     open var maxRecordedFileSize: Int64 = 0
     open var minFreeDiskSpaceLimit: Int64 = 0
 
+    /// Metadata for the next recording. Android's recorder writes one item into the MP4: a location
+    /// (`quickTimeMetadataLocationISO6709` or `commonIdentifierLocation`, as an ISO 6709 string such as
+    /// "+48.8577+002.2950/"); the others are kept here but not written.
+    open var metadata: [AVMetadataItem]?
+
+    /// The latitude and longitude of the metadata's location item.
+    var _recordingLocation: (latitude: Double, longitude: Double)? {
+        let ids: [AVMetadataIdentifier] = [.quickTimeMetadataLocationISO6709, .commonIdentifierLocation]
+        guard let item = metadata?.first(where: { $0.identifier.map(ids.contains) ?? ($0.commonKey == .commonKeyLocation) }),
+              let text = item.stringValue else { return nil }
+        return Self._iso6709(text)
+    }
+
+    /// The latitude and longitude at the start of an ISO 6709 string: signed degrees ("+48.8577+002.2950"), or
+    /// degrees with minutes ("+4851.46+00217.70") or seconds ("+485127.7+0021742.0"); nil for anything else.
+    static func _iso6709(_ text: String) -> (latitude: Double, longitude: Double)? {
+        var parts: [String] = []
+        for ch in text {
+            if ch == "+" || ch == "-" {
+                if parts.count == 3 { break }
+                parts.append(String(ch))
+            } else if ch.isNumber || ch == "." {
+                guard !parts.isEmpty else { return nil }
+                parts[parts.count - 1].append(ch)
+            } else {
+                break
+            }
+        }
+        guard parts.count >= 2 else { return nil }
+        func degrees(_ s: String, degreeDigits: Int) -> Double? {
+            let sign: Double = s.first == "-" ? -1 : 1
+            let body = s.dropFirst()
+            let whole = body.split(separator: ".", maxSplits: 1).first.map(String.init) ?? ""
+            guard let value = Double(body) else { return nil }
+            switch whole.count {
+            case degreeDigits: return sign * value
+            case degreeDigits + 2:
+                let d = (value / 100).rounded(.towardZero)
+                return sign * (d + (value - d * 100) / 60)
+            case degreeDigits + 4:
+                let d = (value / 10000).rounded(.towardZero)
+                let m = ((value - d * 10000) / 100).rounded(.towardZero)
+                return sign * (d + m / 60 + (value - d * 10000 - m * 100) / 3600)
+            default: return nil
+            }
+        }
+        guard let latitude = degrees(parts[0], degreeDigits: 2), let longitude = degrees(parts[1], degreeDigits: 3),
+              abs(latitude) <= 90, abs(longitude) <= 180 else { return nil }
+        return (latitude, longitude)
+    }
+
     open var isRecording: Bool { _recording }
     open var isRecordingPaused: Bool { _pausedAt != nil }
     open var outputFileURL: URL? { _url }
@@ -75,6 +126,8 @@ open class AVCaptureFileOutput: AVCaptureOutput, @unchecked Sendable {
         _pausedTotal = 0
         session._recordingListener = { [weak self] event in self?._event(event) }
         let audio = session._hasAudioInput && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        let location = _recordingLocation
+        handle.setRecordingLocation(latitude: location?.latitude ?? 0, longitude: location?.longitude ?? 0, set: location != nil)
         handle.startRecording(to: url.path, audio: audio, maxSeconds: maxRecordedDuration.isNumeric ? maxRecordedDuration.seconds : 0,
                               maxBytes: maxRecordedFileSize)
     }
@@ -138,7 +191,22 @@ open class AVCaptureMovieFileOutput: AVCaptureFileOutput, @unchecked Sendable {
     /// Fragments aren't written: movies get their index when they end.
     open var movieFragmentInterval: CMTime = CMTime(seconds: 10, preferredTimescale: 1)
     open var isPrimaryConstituentDeviceSwitchingBehaviorForRecordingEnabled: Bool = false
-    open var primaryConstituentDeviceSwitchingBehaviorForRecording: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior { .unsupported }
+    /// `.unsupported` until set with `setPrimaryConstituentDeviceSwitchingBehaviorForRecording`.
+    open private(set) var primaryConstituentDeviceSwitchingBehaviorForRecording: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior = .unsupported
+
+    /// Needs `isPrimaryConstituentDeviceSwitchingBehaviorForRecordingEnabled`. Android switches a logical camera's
+    /// lenses itself while recording, so only `.auto` with no restrictions can be chosen; anything else stops the
+    /// app, as iOS raises.
+    open func setPrimaryConstituentDeviceSwitchingBehaviorForRecording(
+        _ switchingBehavior: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior,
+        restrictedSwitchingBehaviorConditions: AVCaptureDevice.PrimaryConstituentDeviceRestrictedSwitchingBehaviorConditions
+    ) {
+        precondition(isPrimaryConstituentDeviceSwitchingBehaviorForRecordingEnabled,
+                     "AVFoundation: switching behavior for recording needs isPrimaryConstituentDeviceSwitchingBehaviorForRecordingEnabled (NSInvalidArgumentException)")
+        precondition(switchingBehavior == .auto && restrictedSwitchingBehaviorConditions.isEmpty,
+                     "AVFoundation: Android switches a logical camera's lenses itself; only .auto is supported (NSInvalidArgumentException)")
+        primaryConstituentDeviceSwitchingBehaviorForRecording = switchingBehavior
+    }
     open var primaryConstituentDeviceRestrictedSwitchingBehaviorConditionsForRecording: AVCaptureDevice.PrimaryConstituentDeviceRestrictedSwitchingBehaviorConditions { [] }
 
     /// Kept, not applied: the recorder uses H.264 at about 5 bits per pixel per second and AAC at 128 kbit/s.

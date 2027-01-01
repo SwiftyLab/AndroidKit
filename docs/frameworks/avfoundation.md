@@ -165,6 +165,25 @@ track has `segments`, `segment(forTrackTime:)`, `samplePresentationTime(forTrack
 `CMFormatDescription` of its codec and size). `AVAssetExportSession` writes a composition or edited movie that is a
 trim (each enabled track plays the same stretch of one file) by copying that stretch.
 
+Samples are read and written in Swift. AndroidKit reads the sample tables of MP4 and QuickTime files (`stsd`,
+`stts`, `ctts`, `stss`, `sdtp`, chunk offsets and edit lists) and the sound data of WAVE, AIFF and CAF files, and
+for other local files uses `MediaExtractor`. `AVAssetReader` reads an asset's or a composition's tracks (over the
+reader's `timeRange`, or in ranges with `reset(forReadingTimeRanges:)`): `AVAssetReaderTrackOutput` hands out the
+samples as stored, or decodes audio to linear PCM in the settings' layout (linear PCM in Swift, other audio with
+`MediaCodec`), `AVAssetReaderAudioMixOutput` mixes tracks with the audio mix's volume ramps,
+`AVAssetReaderSampleReferenceOutput` gives each sample's file and offset, and the metadata and caption adaptors
+and iOS 26's `outputProvider` forms read timed metadata groups and 3GPP text captions. `AVAssetWriter` writes MP4,
+M4V, M4A, 3GP, QuickTime, WAVE, AIFF and CAF files: samples appended without settings are stored as they are (with
+their timing, sync and dependency flags, and edit lists for the session's start and end), linear PCM is converted
+to the settings' layout and sample rate, and AAC is encoded with `MediaCodec`, with the encoder's priming and
+padding left out of the track's time as iOS does (an edit list, or in M4A files an iTunes `iTunSMPB` entry, which the
+reader also honors: durations and time ranges are the frames written, and the packets carry trim attachments); inputs keep their language, size,
+transform, volume, alternate groups, track associations and metadata, the writer's `metadata` becomes the movie's
+iTunes or QuickTime metadata, `shouldOptimizeForNetworkUse` puts the header first, and the metadata and caption
+adaptors write boxed timed metadata and 3GPP text. `AVSampleCursor` steps through a track's samples in decode or
+presentation order (with sync, dependency, chunk and storage information), and `AVSampleBufferGenerator` reads the
+samples a request points at. `AVOutputSettingsAssistant` gives H.264, HEVC and AAC settings for a preset and source.
+
 Media selection, streams and downloads are Swift too. `AVMediaSelectionGroup` and `AVMediaSelectionOption` come
 from an HLS stream's `EXT-X-MEDIA` renditions (audio, subtitles and closed captions) or a file's audio and text
 tracks (grouped by alternate group, as iOS does), with `loadMediaSelectionGroup(for:)`, `preferredMediaSelection`,
@@ -178,8 +197,9 @@ predicates pick among them. `AVAssetPlaybackAssistant` reads stereo and projecte
 configuration, or the older forms) picks a variant by its qualifiers, fetches its segments and the chosen
 renditions' segments, decrypts AES-128 segments, and writes a `.movpkg` folder in Application Support that
 `AVURLAsset(url:)` opens and plays offline (`assetCache.isPlayableOffline`); the delegate gets iOS's callbacks
-(`willDownloadTo`, `willDownloadVariants`, `didResolve`, `didLoad` with progress, `didFinishDownloadingTo` and
-`didCompleteWithError`), and tasks suspend, resume and cancel. `AVAssetDownloadStorageManager` keeps each
+(`willDownloadTo`, `willDownloadVariants`, `didResolve`, `didLoad` per segment, `didFinishDownloadingTo` and
+`didCompleteWithError`, or the aggregate forms for an `AVAggregateAssetDownloadTask`), the task's `progress` rises
+per segment to 1 (announced, so `observe(\.fractionCompleted)` hears it), and tasks suspend, resume and cancel. `AVAssetDownloadStorageManager` keeps each
 download's priority and expiration date and deletes expired downloads. An item's `accessLog()` and `errorLog()`
 (and their fetch forms) record its loads, startup time, stalls, seeks, watched time and failures, with
 `extendedLogData()` in the W3C extended log format, and `newAccessLogEntryNotification`,
@@ -219,12 +239,22 @@ interface orientation. Without the Java helper, or on hosts, there are no camera
 Cameras with Camera2's manual sensor capability take `setExposureModeCustom(duration:iso:)` and
 `setFocusModeLocked(lensPosition:)` (the lens position is a share of the closest focus distance, 0 closest and 1
 infinity), and those with its manual post-processing capability take `setWhiteBalanceModeLocked(with:)` gains;
-locked white balance is Camera2's auto white balance lock. The completion handlers get the timestamp of the first
-capture result after the change. `exposureDuration`, `iso`, `lensPosition`, `lensAperture`,
+locked white balance is Camera2's auto white balance lock (`CONTROL_AWB_LOCK`), and locked gains are Camera2's
+colour correction gains with its identity transform. As on iOS the settings need `lockForConfiguration()`, and the
+one-shot modes (`.autoFocus`, `.autoExpose`, `.autoWhiteBalance`) run until the camera settles and then become
+`.locked`. `grayWorldDeviceWhiteBalanceGains` are estimated from the preview's colours while white balance is locked,
+and `temperatureAndTintValues(for:)`, `deviceWhiteBalanceGains(for:)` and the chromaticity conversions are plain
+maths over the sRGB primaries and the Planckian locus. `setExposureModeCustom(lensAperture:duration:iso:)` picks one
+of the lens's apertures (Camera2's `LENS_APERTURE`), and `extrinsicMatrix(from:to:)` comes from the lenses' poses. The
+completion handlers get the timestamp of the first capture result after the change. `exposureDuration`, `iso`, `lensPosition`, `lensAperture`,
 `deviceWhiteBalanceGains` and `isAdjustingFocus`, `isAdjustingExposure` and `isAdjustingWhiteBalance` follow the
 camera's capture results (about ten times a second). `activeVideoMinFrameDuration` and
-`activeVideoMaxFrameDuration` set the auto-exposure's frame rate range (and a movie's frame rate), from the format's
-`videoSupportedFrameRateRanges`. A format's `supportedMaxPhotoDimensions` are the camera's JPEG sizes of its shape,
+`activeVideoMaxFrameDuration` set the auto-exposure's frame rate range (`CONTROL_AE_TARGET_FPS_RANGE`, and a movie's
+frame rate), from the format's `videoSupportedFrameRateRanges`; choosing `activeFormat` puts the session at
+`.inputPriority` and resets them, and a device input's `activeLockedVideoFrameDuration` holds one of the camera's fixed
+rates. `AVCapturePhotoBracketSettings` takes one photo per manual or auto exposure bracket, one after another, and a
+movie output's location `metadata` item is written into the MP4. The older `AVCaptureStillImageOutput` takes the same
+JPEG stills (and brackets) as sample buffers. A format's `supportedMaxPhotoDimensions` are the camera's JPEG sizes of its shape,
 and the photo output's `maxPhotoDimensions` picks the photo size (the largest by default). `AVCaptureAudioDataOutput`
 hands the microphone's audio (16-bit mono linear PCM, through AAudio) to its delegate as `CMSampleBuffer`s on its
 queue, and meters it into its connection's `AVCaptureAudioChannel`. `AVExternalStorageDevice` lists removable
@@ -276,7 +306,7 @@ Audio (iOS's AVFAudio, which AVFoundation re-exports) is Swift over Android's AA
 </details>
 
 <details>
-<summary>Limits (22 items)</summary>
+<summary>Limits (23 items)</summary>
 
 - **Video sits over UIKit.** The video is an Android view above AndroidKit's surface, so UIKit content can't be
   drawn over it, it isn't clipped by its superviews or rounded corners, it doesn't animate with layer animations
@@ -284,8 +314,15 @@ Audio (iOS's AVFAudio, which AVFoundation re-exports) is Swift over Android's AA
 - **Compositions and movies are timelines.** They answer for their tracks, segments, durations and formats, but
   only a trim (one stretch of one local file) exports, and players play URL assets only. `AVMutableMovie` keeps
   its segments as references to the source files: `copySampleData` is ignored, `append(_:)` adds no samples, and
-  movie headers aren't written. No `AVAssetReader` or `AVAssetWriter`, sample cursors or content keys.
+  movie headers aren't written. No content keys.
   `seek(to: Date)` does nothing and `currentDate()` is nil.
+- **Reading and writing video needs Core Video.** AndroidKit has no `CVPixelBuffer` yet, so video is read and
+  written only as stored samples: a track output with video settings, `AVAssetReaderVideoCompositionOutput` and a
+  writer input with video settings fail with `AVError.decoderNotFound` or `.encoderNotFound`, and the pixel buffer
+  adaptors and receivers aren't there. The writer makes one pass (`canPerformMultiplePasses` is false), writes no
+  movie fragments or segments (`movieFragmentInterval` is kept but unused; `init(contentType:)` isn't there), and
+  interleaves a chunk per append. The AAC priming written is the delay Android's encoder reports, or 2048 frames
+  (its software encoder's) when it doesn't say; iOS's encoder primes 2112. A sample cursor's linear PCM sample is a stored run of frames, not one frame.
 - **Video compositions draw stills only.** Only `AVAssetImageGenerator` applies one, from the first video track's
   frame; an export with a composition and a preset that copies samples (all of Android's) fails with
   `AVError.invalidVideoComposition`, and a player item's `videoComposition` isn't applied by `MediaPlayer`. Custom
@@ -333,13 +370,24 @@ Audio (iOS's AVFAudio, which AVFoundation re-exports) is Swift over Android's AA
   depth or constant color. A photo settings object's `maxPhotoDimensions` is kept; photos use the output's.
   Changing the output's `maxPhotoDimensions` while running restarts the camera. Manual exposure, lens position and
   white balance gains are there only on cameras with Camera2's manual capabilities; `lensPosition` is derived from
-  the focus distance, not the lens's travel, and gray world gains are the camera's current ones. An
+  the focus distance, not the lens's travel. Gray world gains are the camera's current ones until white balance is
+  locked, and then an estimate from a small copy of the preview twice a second. Out-of-range exposure bias, ISO,
+  exposure duration and lens position are clamped where iOS raises; a missing configuration lock, an unsupported
+  mode, a frame duration outside the format's ranges and out-of-range white balance gains stop the app, as iOS's
+  exceptions do. Camera2 keeps the auto-exposure within the narrowest of its frame rate ranges that holds the asked
+  rates, so the rate is exact only for the camera's fixed ranges. Bracketed photos are separate still captures (about a
+  frame apart, with the exposure put back afterwards; an auto exposure bias isn't waited on to settle), and at most 3.
+  A movie output writes only a location item from its `metadata`, and
+  `fileDataRepresentation(with:)` replaces only the photo's EXIF orientation. There are no depth formats, dynamic
+  aspect ratios, external sync devices or audio zoom (they report so), and `automaticallyAdjustsLensAperture` is
+  false. An
   `AVCaptureAudioChannel` has levels only while an `AVCaptureAudioDataOutput` takes the microphone, whose rate is
   the device's (usually 48 kHz). A session's deferred start runs at once (`runDeferredStartWhenNeeded()` tells the
   delegate it will and did run). `AVExternalStorageDevice` writes only to the app's folder on the volume (which
   Android deletes with the app); it never reports a volume as too slow, and access is always authorized. Apple's own camera effects
   and hardware (Center Stage, Portrait and Studio Light effects, reactions, Camera Control, cinematic and spatial
-  video, Live Photos, ProRAW, person and segmentation mattes) report that they aren't supported, and the calls that
+  video, Live Photos, ProRAW, person and segmentation mattes, smart framing, Pro video storage and AirPods'
+  high-quality Bluetooth recording) report that they aren't supported, and the calls that
   would turn them on are unavailable on Android. An `AVAudioMix` is kept but Android's player plays the asset's own
   mix.
 - **Audio session.** Nothing reaches Android's audio focus: categories, modes and activation are stored, and no

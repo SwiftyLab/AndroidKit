@@ -26,7 +26,11 @@ enum _MP4Reader {
         return nil
     }
 
-    private static func findMoov(_ handle: FileHandle) -> Data? {
+    private static func findMoov(_ handle: FileHandle) -> Data? { findMoovAndBrand(handle)?.moov }
+
+    /// The `moov` box's payload and the `ftyp` box's major brand ("qt  " for QuickTime movies; empty without one).
+    static func findMoovAndBrand(_ handle: FileHandle) -> (moov: Data, brand: String)? {
+        var brand = ""
         var offset: UInt64 = 0
         while true {
             guard (try? handle.seek(toOffset: offset)) != nil, let head = try? handle.read(upToCount: 16), head.count >= 8 else { return nil }
@@ -45,10 +49,11 @@ enum _MP4Reader {
                 // The first box of an ISO file is `ftyp` (or, in old QuickTime files, one of these).
                 guard ["ftyp", "moov", "mdat", "wide", "free", "skip", "pnot"].contains(type) else { return nil }
             }
+            if type == "ftyp", head.count >= 12 { brand = String(bytes: head[8..<12], encoding: .isoLatin1) ?? "" }
             if type == "moov" {
                 guard size - header < 64 << 20, (try? handle.seek(toOffset: offset + header)) != nil,
                       let payload = try? handle.read(upToCount: Int(size - header)) else { return nil }
-                return payload
+                return (payload, brand)
             }
             offset += size
         }
@@ -93,6 +98,13 @@ enum _MP4Reader {
             }
         }
         guard info.duration.isValid || !info.tracks.isEmpty else { return nil }
+        // iTunes' gapless entry: the first encoded audio track plays `length` frames after its priming.
+        if let gapless = gapless(moov), let i = info.tracks.firstIndex(where: { $0.mediaType == .audio && !$0.mediaStart.isValid }) {
+            let scale = info.tracks[i].timescale
+            info.tracks[i].timeRange = CMTimeRange(start: .zero, duration: CMTime(value: gapless.length, timescale: scale))
+            info.tracks[i].mediaStart = CMTime(value: gapless.priming, timescale: scale)
+            info.duration = info.tracks.map(\.timeRange.end).filter(\.isNumeric).max() ?? info.duration
+        }
         if !info.duration.isNumeric || info.duration == .zero, info.canContainFragments {
             let longest = info.tracks.map(\.timeRange.duration).filter(\.isNumeric).max()
             if let longest { info.duration = longest }
@@ -100,9 +112,26 @@ enum _MP4Reader {
         return info
     }
 
+    /// The priming, padding and length (in frames) of an iTunes `iTunSMPB` entry in the movie's metadata.
+    static func gapless(_ moov: Data) -> (priming: Int64, padding: Int64, length: Int64)? {
+        guard let name = moov.range(of: Data("iTunSMPB".utf8)),
+              let data = moov.range(of: Data("data".utf8), in: name.upperBound..<moov.endIndex), data.lowerBound - name.upperBound <= 8,
+              data.lowerBound - moov.startIndex >= 4 else { return nil }
+        let sizeBytes = moov[(data.lowerBound - 4)..<data.lowerBound]
+        let size = sizeBytes.reduce(0) { $0 << 8 | Int($1) }
+        let textStart = data.upperBound + 8, textEnd = data.lowerBound - 4 + size
+        guard size > 16, textEnd <= moov.endIndex, textStart < textEnd else { return nil }
+        let fields = String(decoding: moov[textStart..<textEnd], as: UTF8.self).split(separator: " ").compactMap { Int64($0, radix: 16) }
+        guard fields.count >= 4, fields[3] > 0 else { return nil }
+        return (fields[1], fields[2], fields[3])
+    }
+
     private static func parseTrak(_ data: Data, movieTimescale: Int32) -> _TrackInfo? {
         var track = _TrackInfo()
         var trackDuration: UInt64 = 0
+        // The edit list: the empty lead, the edits' length (movie timescale) and the first edit's media time.
+        var editLead: Int64 = 0, editLength: Int64 = 0
+        var editMediaTime: Int64?
         var reader = _Bytes(data)
         while let box = reader.nextBox() {
             switch box.type {
@@ -124,6 +153,25 @@ enum _MP4Reader {
                 track.naturalSize = CGSize(width: b.fixed32(), height: b.fixed32())
             case "mdia":
                 parseMdia(box.payload, into: &track)
+            case "edts":
+                var e = _Bytes(box.payload)
+                while let elst = e.nextBox() {
+                    guard elst.type == "elst" else { continue }
+                    var b = _Bytes(elst.payload)
+                    let version = b.u8(); b.skip(3)
+                    let count = b.u32()
+                    for _ in 0..<min(count, 1024) {
+                        let segment = version == 1 ? Int64(bitPattern: b.u64()) : Int64(b.u32())
+                        let mediaTime = version == 1 ? Int64(bitPattern: b.u64()) : Int64(Int32(bitPattern: b.u32()))
+                        b.skip(4)
+                        if mediaTime == -1 {
+                            if editMediaTime == nil { editLead += segment }
+                        } else {
+                            if editMediaTime == nil { editMediaTime = mediaTime }
+                            editLength += segment
+                        }
+                    }
+                }
             case "udta":
                 track.metadata += parseUserData(box.payload)
             case "meta":
@@ -150,6 +198,12 @@ enum _MP4Reader {
             }
         }
         guard track.trackID != 0 else { return nil }
+        // As iOS does, an edit list sets the track's time range and where its media starts.
+        if let mediaTime = editMediaTime, editLength > 0 {
+            track.timeRange = CMTimeRange(start: CMTime(value: editLead, timescale: movieTimescale),
+                                          duration: CMTime(value: editLength, timescale: movieTimescale))
+            if mediaTime > 0 { track.mediaStart = CMTime(value: mediaTime, timescale: track.timescale) }
+        }
         if !track.timeRange.duration.isNumeric || track.timeRange.duration == .zero, trackDuration > 0 {
             track.timeRange = CMTimeRange(start: .zero, duration: CMTime(value: Int64(clamping: trackDuration), timescale: movieTimescale))
         }

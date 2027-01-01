@@ -44,6 +44,7 @@ final class FakeCameraSession: CameraSessionHandle {
     func setExposure(_ mode: CameraControlMode, x: Double, y: Double, bias: Float) { exposure = (mode, x, y, bias) }
     func capturePhoto(to path: String, flash: Int, token: Int) {
         calls.append("photo flash=\(flash)")
+        photoExposures.append((manualExposure.duration, manualExposure.iso, exposure?.3 ?? 0))
         send(.shutter(token: token))
         // A JPEG's start-of-image marker and a few bytes: enough to be the photo's data.
         FileManager.default.createFile(atPath: path, contents: Data([0xFF, 0xD8, 0xFF, 0xD9]))
@@ -73,6 +74,14 @@ final class FakeCameraSession: CameraSessionHandle {
     func setWhiteBalance(_ whiteBalance: CameraWhiteBalance) { self.whiteBalance = whiteBalance }
     func setFrameRateRange(min: Double, max: Double) { frameRateRange = (min, max) }
     func setPhotoSize(width: Int, height: Int) { photoSize = (width, height) }
+    var lensAperture: Double?
+    func setLensAperture(_ fNumber: Double?) { lensAperture = fNumber }
+    /// The manual exposure (seconds, ISO) and bias each photo was taken with.
+    var photoExposures: [(duration: Double, iso: Int, bias: Float)] = []
+    var recordingLocation: (latitude: Double, longitude: Double)?
+    func setRecordingLocation(latitude: Double, longitude: Double, set: Bool) {
+        recordingLocation = set ? (latitude, longitude) : nil
+    }
 
     func emit(_ event: CameraSessionEvent) { send(event) }
 }
@@ -215,7 +224,9 @@ extension SharedStateTests {
             #expect(capture.torchCalls.first?.1 == true)
             #expect(capture.torchCalls.first?.2 == 0.5)
             #expect(back.torchMode == .on && back.isTorchActive)
+            try back.lockForConfiguration()
             #expect(throws: (any Error).self) { try back.setTorchModeOn(level: 2) }
+            back.unlockForConfiguration()
         }
     }
 
@@ -257,7 +268,9 @@ extension SharedStateTests {
             #expect(handle.focus?.0 == .once && handle.focus?.1 == 0.25 && handle.focus?.2 == 0.75)
             #expect(handle.torch.on)
             // Zoom is clamped to the camera's range.
+            try back.lockForConfiguration()
             back.videoZoomFactor = 20
+            back.unlockForConfiguration()
             #expect(back.videoZoomFactor == 8)
 
             session.stopRunning()

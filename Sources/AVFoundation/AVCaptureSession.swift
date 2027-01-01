@@ -88,11 +88,15 @@ open class AVCaptureDeviceInput: AVCaptureInput, @unchecked Sendable {
     }
 
     open var unifiedAutoExposureDefaultsEnabled: Bool = false
-    open var videoMinFrameDurationOverride: CMTime = .invalid
+    /// Overrides the device's `activeVideoMinFrameDuration` while set (an invalid time gives it back).
+    open var videoMinFrameDurationOverride: CMTime = .invalid {
+        didSet { _device._setMinFrameDurationOverride(videoMinFrameDurationOverride.isValid ? videoMinFrameDurationOverride : nil) }
+    }
     open var isWindNoiseRemovalSupported: Bool { false }
     open var isWindNoiseRemovalEnabled: Bool = false
     open var isAudioZoomSupported: Bool { false }
-    open var isLockedVideoFrameDurationSupported: Bool { false }
+    /// Whether the active format has a fixed frame rate that `activeLockedVideoFrameDuration` can hold.
+    open var isLockedVideoFrameDurationSupported: Bool { _device.minSupportedLockedVideoFrameDuration.isValid }
     open var isExternalSyncSupported: Bool { false }
     open var multichannelAudioMode: AVCaptureMultichannelAudioMode = .none
 
@@ -417,11 +421,17 @@ open class AVCaptureSession: NSObject, @unchecked Sendable {
     /// Restarts the camera with the new inputs and preset if the session runs.
     open func commitConfiguration() { _restartIfRunning() }
 
+    /// `.inputPriority` once the app has set a camera input's `activeFormat`, as on iOS; setting a preset makes it
+    /// decide the camera's size again.
     open var sessionPreset: AVCaptureSession.Preset {
-        get { _lock.withLock { _preset } }
+        get {
+            if _deviceInputs().contains(where: { $0.device._hasChosenFormat }) { return .inputPriority }
+            return _lock.withLock { _preset }
+        }
         set {
             guard canSetSessionPreset(newValue) else { return }
             _lock.withLock { _preset = newValue }
+            if newValue != .inputPriority { for input in _deviceInputs() { input.device._presetChanged() } }
             _restartIfRunning()
         }
     }
@@ -653,6 +663,8 @@ open class AVCaptureSession: NSObject, @unchecked Sendable {
             _recordingListener?(event)
         case let .frameState(state):
             _camera?._frameStateChanged(state)
+        case let .controlsSettled(focus, exposure, whiteBalance):
+            _camera?._controlsSettled(focus: focus, exposure: exposure, whiteBalance: whiteBalance)
         }
     }
 
@@ -672,6 +684,7 @@ open class AVCaptureSession: NSObject, @unchecked Sendable {
         handle.setWhiteBalance(device._whiteBalanceSetting)
         let rates = device._frameRateSetting
         handle.setFrameRateRange(min: rates?.lowerBound ?? 0, max: rates?.upperBound ?? 0)
+        handle.setLensAperture(device._apertureSetting.map(Double.init))
     }
 
     /// Restarts the camera when it runs, for a change it takes only when opened (main queue or not).

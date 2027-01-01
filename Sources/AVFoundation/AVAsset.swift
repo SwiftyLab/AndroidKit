@@ -504,7 +504,8 @@ open class AVAssetTrack: NSObject, NSCopying, AVAsynchronousKeyValueLoading, _As
     func _segmentList() -> [AVAssetTrackSegment] {
         let range = _info.timeRange
         guard range.isValid, range.duration.isNumeric, range.duration > .zero else { return [] }
-        return [AVAssetTrackSegment(_timeMapping: CMTimeMapping(source: range, target: range), isEmpty: false)]
+        let source = _info.mediaStart.isValid ? CMTimeRange(start: _info.mediaStart, duration: range.duration) : range
+        return [AVAssetTrackSegment(_timeMapping: CMTimeMapping(source: source, target: range), isEmpty: false)]
     }
 
     /// The segment whose target range holds the time, or else the one closest to it.
@@ -560,7 +561,18 @@ open class AVAssetTrack: NSObject, NSCopying, AVAsynchronousKeyValueLoading, _As
     @available(*, deprecated, message: "Use load(.formatDescriptions) instead")
     open var formatDescriptions: [Any] { _formatDescriptions() }
 
+    /// The track's samples in its file, when AndroidKit reads the file itself.
+    func _sampleTable() -> _SampleTable? {
+        guard !(self is _EditedTrack), let url = asset?._source, url.isFileURL else { return nil }
+        return _SampleTables.table(for: url, trackID: trackID)
+    }
+
     func _formatDescriptions() -> [CMFormatDescription] {
+        if let table = _sampleTable(), let first = table.formats.first,
+           first.audioStreamBasicDescription?.mFormatID == kAudioFormatLinearPCM
+            || _info.codec.map({ CMFormatDescription.MediaSubType(string: $0) == first.mediaSubType }) ?? false {
+            return table.formats
+        }
         guard let codec = _info.codec else { return [] }
         let subType = CMFormatDescription.MediaSubType(string: codec)
         if mediaType == .video {

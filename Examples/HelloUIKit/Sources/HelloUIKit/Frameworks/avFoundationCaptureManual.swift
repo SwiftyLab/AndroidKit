@@ -9,8 +9,16 @@ final class ManualCameraDemoViewController: AudioDemoScreen {
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private let readout = UILabel()
     private var device: AVCaptureDevice?
-    private var timer: Timer?
+    private var timer: MainTicker?
     private var duration: Float = 0.5, iso: Float = 0.5
+    private let frameRateLabel = UILabel()
+    private let frameRatePicker = UISegmentedControl(items: [])
+    private let whiteBalanceLock = UISwitch()
+    private let photoOutput = AVCapturePhotoOutput()
+    private let bracketLabel = UILabel()
+    private var bracketDelegate: BracketDelegate?
+    /// The frame rates offered by the picker, one per segment.
+    private var frameRates: [Double] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -50,24 +58,38 @@ final class ManualCameraDemoViewController: AudioDemoScreen {
                                                              blueGain: min(top, max(1, gains.blueGain))))
             }
         }
-        _ = addSlider("Frame rate (fps)", range: 15...60, value: 30) { [weak self] fps in
-            self?.configure { device in
-                let ranges = device.activeFormat.videoSupportedFrameRateRanges
-                guard let range = ranges.first(where: { Float($0.minFrameRate) <= fps && Float($0.maxFrameRate) >= fps }) else { return }
-                let rate = Double(Int(fps.rounded()))
-                let frame = CMTime(value: 1, timescale: CMTimeScale(min(max(rate, range.minFrameRate), range.maxFrameRate)))
-                device.activeVideoMinFrameDuration = frame
-                device.activeVideoMaxFrameDuration = frame
-            }
-        }
+        frameRateLabel.text = "Frame rate: waiting for the camera…"
+        frameRateLabel.font = .systemFont(ofSize: 14)
+        stack.addArrangedSubview(frameRateLabel)
+        frameRatePicker.addAction(UIAction { [weak self] _ in self?.pickFrameRate() }, for: .valueChanged)
+        stack.addArrangedSubview(frameRatePicker)
+        let lockRow = UIStackView()
+        lockRow.spacing = 8
+        let lockLabel = UILabel()
+        lockLabel.text = "Lock white balance at the current gains"
+        lockLabel.font = .systemFont(ofSize: 14)
+        lockLabel.numberOfLines = 0
+        whiteBalanceLock.addAction(UIAction { [weak self] _ in self?.toggleWhiteBalanceLock() }, for: .valueChanged)
+        lockRow.addArrangedSubview(lockLabel)
+        lockRow.addArrangedSubview(whiteBalanceLock)
+        stack.addArrangedSubview(lockRow)
+        addButton("Take a bracket: −1, 0 and +1 EV") { [weak self] in self?.takeBracket() }
+        bracketLabel.font = .systemFont(ofSize: 13)
+        bracketLabel.textColor = .secondaryLabel
+        bracketLabel.numberOfLines = 0
+        stack.addArrangedSubview(bracketLabel)
         addButton("Back to automatic") { [weak self] in
             self?.configure { device in
                 device.exposureMode = .continuousAutoExposure
-                device.focusMode = device.isFocusModeSupported(.continuousAutoFocus) ? .continuousAutoFocus : .autoFocus
+                if let mode = [.continuousAutoFocus, .autoFocus, .locked].first(where: device.isFocusModeSupported) {
+                    device.focusMode = mode
+                }
                 device.whiteBalanceMode = .continuousAutoWhiteBalance
                 device.activeVideoMinFrameDuration = .invalid
                 device.activeVideoMaxFrameDuration = .invalid
             }
+            self?.whiteBalanceLock.isOn = false
+            self?.frameRatePicker.selectedSegmentIndex = UISegmentedControl.noSegment
         }
 
         AVCaptureDevice.requestAccess(for: .video) { granted in
@@ -96,14 +118,16 @@ final class ManualCameraDemoViewController: AudioDemoScreen {
         }
         device = camera
         session.addInput(input)
+        if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
         let layer = AVCaptureVideoPreviewLayer(session: session)
         layer.videoGravity = .resizeAspectFill
         layer.frame = previewView.bounds
         previewView.layer.addSublayer(layer)
         previewLayer = layer
         session.startRunning()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.showState() }
+        fillFrameRates()
+        timer = MainTicker(every: 0.25) { [weak self] in
+            self?.showState()
         }
     }
 
@@ -115,6 +139,71 @@ final class ManualCameraDemoViewController: AudioDemoScreen {
             device.unlockForConfiguration()
         } catch {
             readout.text = "Couldn't configure the camera: \(error.localizedDescription)"
+        }
+    }
+
+    /// One segment per frame rate the active format can hold: each range's ends, and the common rates inside it.
+    private func fillFrameRates() {
+        guard let device else { return }
+        var rates = Set<Double>()
+        for range in device.activeFormat.videoSupportedFrameRateRanges {
+            rates.insert(range.minFrameRate)
+            rates.insert(range.maxFrameRate)
+            for common in [15.0, 24, 30, 60] where common > range.minFrameRate && common < range.maxFrameRate {
+                rates.insert(common)
+            }
+        }
+        frameRates = rates.sorted()
+        frameRatePicker.removeAllSegments()
+        for (index, rate) in frameRates.enumerated() {
+            frameRatePicker.insertSegment(withTitle: String(format: "%.0f", rate), at: index, animated: false)
+        }
+        frameRateLabel.text = frameRates.isEmpty ? "This camera lists no frame rates." : "Frame rate (fps)"
+    }
+
+    private func pickFrameRate() {
+        let index = frameRatePicker.selectedSegmentIndex
+        guard frameRates.indices.contains(index) else { return }
+        let rate = frameRates[index]
+        configure { device in
+            // A duration from the format's own ranges; anything else stops the app, as on iOS.
+            guard let range = device.activeFormat.videoSupportedFrameRateRanges
+                .first(where: { $0.minFrameRate <= rate && rate <= $0.maxFrameRate }) else { return }
+            let frame = rate == range.maxFrameRate ? range.minFrameDuration
+                : rate == range.minFrameRate ? range.maxFrameDuration
+                : CMTime(value: 1, timescale: CMTimeScale(rate))
+            device.activeVideoMinFrameDuration = frame
+            device.activeVideoMaxFrameDuration = frame
+        }
+    }
+
+    /// Three photos, each at a different exposure bias; the camera's exposure goes back afterwards.
+    private func takeBracket() {
+        guard photoOutput.maxBracketedCapturePhotoCount >= 3 else {
+            bracketLabel.text = "This camera can't take brackets."
+            return
+        }
+        let biases: [Float] = [-1, 0, 1]
+        let settings = AVCapturePhotoBracketSettings(
+            rawPixelFormatType: 0, processedFormat: nil,
+            bracketedSettings: biases.map { AVCaptureAutoExposureBracketedStillImageSettings.autoExposureSettings(exposureTargetBias: $0) })
+        bracketLabel.text = "Taking \(biases.count) photos…"
+        let delegate = BracketDelegate { [weak self] lines in self?.bracketLabel.text = lines.joined(separator: "\n") }
+        bracketDelegate = delegate
+        photoOutput.capturePhoto(with: settings, delegate: delegate)
+    }
+
+    private func toggleWhiteBalanceLock() {
+        let lock = whiteBalanceLock.isOn
+        configure { device in
+            if lock {
+                // Keeps whatever gains the automatic white balance had reached.
+                device.setWhiteBalanceModeLocked(with: AVCaptureDevice.currentWhiteBalanceGains) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.showState() }
+                }
+            } else if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+                device.whiteBalanceMode = .continuousAutoWhiteBalance
+            }
         }
     }
 
@@ -144,9 +233,46 @@ final class ManualCameraDemoViewController: AudioDemoScreen {
             String(format: "Lens position %.2f%@", device.lensPosition, device.isAdjustingFocus ? " (focusing)" : ""),
             String(format: "Gains R %.2f G %.2f B %.2f, about %.0f K%@", gains.redGain, gains.greenGain, gains.blueGain, temperature,
                    device.isAdjustingWhiteBalance ? " (adjusting)" : ""),
+            {
+                let gray = device.grayWorldDeviceWhiteBalanceGains
+                let xy = device.chromaticityValues(for: gray)
+                return String(format: "White balance %@; gray world R %.2f G %.2f B %.2f (x %.3f y %.3f)",
+                              Self.name(device.whiteBalanceMode), gray.redGain, gray.greenGain, gray.blueGain, xy.x, xy.y)
+            }(),
+            String(format: "Frames every %.1f–%.1f ms%@", device.activeVideoMinFrameDuration.seconds * 1000,
+                   device.activeVideoMaxFrameDuration.seconds * 1000, device.isVideoFrameDurationLocked ? " (locked)" : ""),
             "Frame rates: " + device.activeFormat.videoSupportedFrameRateRanges
                 .map { String(format: "%.0f–%.0f", $0.minFrameRate, $0.maxFrameRate) }.joined(separator: ", "),
         ].joined(separator: "\n")
+    }
+
+    private static func name(_ mode: AVCaptureDevice.WhiteBalanceMode) -> String {
+        switch mode {
+        case .locked: "locked"
+        case .autoWhiteBalance: "auto once"
+        case .continuousAutoWhiteBalance: "continuous"
+        }
+    }
+}
+
+/// Lists each bracketed photo as it arrives: its place, bias and JPEG size.
+private final class BracketDelegate: NSObject, AVCapturePhotoCaptureDelegate {
+    private var lines: [String] = []
+    private let show: ([String]) -> Void
+
+    init(show: @escaping ([String]) -> Void) { self.show = show }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: (any Error)?) {
+        let bias = (photo.bracketSettings as? AVCaptureAutoExposureBracketedStillImageSettings)?.exposureTargetBias ?? 0
+        let bytes = photo.fileDataRepresentation()?.count ?? 0
+        lines.append(error.map { "Photo \(photo.photoCount): \($0.localizedDescription)" }
+            ?? String(format: "Photo %d of %d at %+.0f EV: %d KB", photo.photoCount, photo.resolvedSettings.expectedPhotoCount, bias, bytes / 1024))
+        show(lines)
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: (any Error)?) {
+        lines.append("Done; exposure is back to where it was.")
+        show(lines)
     }
 }
 
@@ -158,7 +284,7 @@ final class MicrophoneSamplesDemoViewController: AudioDemoScreen, AVCaptureAudio
     private let queue = DispatchQueue(label: "microphone samples")
     private let level = UIProgressView(progressViewStyle: .default)
     private let status = UILabel()
-    private var timer: Timer?
+    private var timer: MainTicker?
     private let counter = Counter()
 
     private final class Counter: @unchecked Sendable {
@@ -200,8 +326,8 @@ final class MicrophoneSamplesDemoViewController: AudioDemoScreen, AVCaptureAudio
         session.addOutput(output)
         output.setSampleBufferDelegate(self, queue: queue)
         session.startRunning()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.show() }
+        timer = MainTicker(every: 0.1) { [weak self] in
+            self?.show()
         }
     }
 

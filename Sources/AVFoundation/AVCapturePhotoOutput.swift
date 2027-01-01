@@ -28,7 +28,7 @@ open class AVCapturePhotoSettings: NSObject, NSCopying, @unchecked Sendable {
         super.init()
     }
 
-    private init(format: [String: Any]?, designated: Void) {
+    init(format: [String: Any]?, designated: Void) {
         _uniqueID = Self.nextID()
         _format = format
         super.init()
@@ -43,7 +43,7 @@ open class AVCapturePhotoSettings: NSObject, NSCopying, @unchecked Sendable {
         _copySettings(from: photoSettings)
     }
 
-    private func _copySettings(from s: AVCapturePhotoSettings) {
+    func _copySettings(from s: AVCapturePhotoSettings) {
         flashMode = s.flashMode
         isAutoRedEyeReductionEnabled = s.isAutoRedEyeReductionEnabled
         photoQualityPrioritization = s.photoQualityPrioritization
@@ -120,11 +120,13 @@ open class AVCaptureResolvedPhotoSettings: NSObject, @unchecked Sendable {
     private let _uniqueID: Int64
     private let _flash: Bool
     private let _dimensions: CMVideoDimensions
+    private let _expected: Int
 
-    init(uniqueID: Int64, flash: Bool, dimensions: CMVideoDimensions = CMVideoDimensions(width: 0, height: 0)) {
+    init(uniqueID: Int64, flash: Bool, dimensions: CMVideoDimensions = CMVideoDimensions(width: 0, height: 0), expectedPhotoCount: Int = 1) {
         _uniqueID = uniqueID
         _flash = flash
         _dimensions = dimensions
+        _expected = expectedPhotoCount
         super.init()
     }
 
@@ -140,7 +142,8 @@ open class AVCaptureResolvedPhotoSettings: NSObject, @unchecked Sendable {
     /// Whether the flash was asked to fire (auto counts as yes when the camera has a flash).
     open var isFlashEnabled: Bool { _flash }
     open var isRedEyeReductionEnabled: Bool { false }
-    open var expectedPhotoCount: Int { 1 }
+    /// One photo, or one per bracketed setting.
+    open var expectedPhotoCount: Int { _expected }
     open var photoProcessingTimeRange: CMTimeRange { CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 10)) }
     open var isContentAwareDistortionCorrectionEnabled: Bool { false }
     open var isFastCapturePrioritizationEnabled: Bool { false }
@@ -160,19 +163,41 @@ open class AVCapturePhoto: NSObject, @unchecked Sendable {
     private let _settings: AVCaptureResolvedPhotoSettings
     private let _timestamp: CMTime
     private let _deviceType: AVCaptureDevice.DeviceType?
+    private let _photoCount: Int
+    private let _bracket: AVCaptureBracketedStillImageSettings?
 
-    init(data: Data, settings: AVCaptureResolvedPhotoSettings, timestamp: CMTime, deviceType: AVCaptureDevice.DeviceType?) {
+    init(data: Data, settings: AVCaptureResolvedPhotoSettings, timestamp: CMTime, deviceType: AVCaptureDevice.DeviceType?,
+         photoCount: Int = 1, bracket: AVCaptureBracketedStillImageSettings? = nil) {
         _data = data
         _settings = settings
         _timestamp = timestamp
         _deviceType = deviceType
+        _photoCount = photoCount
+        _bracket = bracket
         super.init()
+    }
+
+    /// The bracketed setting this photo was taken with, for a bracket capture.
+    open var bracketSettings: AVCaptureBracketedStillImageSettings? { _bracket }
+    /// Depth isn't delivered here (`AVCapturePhotoOutput.isDepthDataDeliverySupported` is false): nil.
+    open var depthData: AVDepthData? { nil }
+    /// Calibration isn't delivered here (`isCameraCalibrationDataDeliverySupported` is false): nil.
+    open var cameraCalibrationData: AVCameraCalibrationData? { nil }
+
+    /// The JPEG with the customizer's replacement metadata: its orientation (`"Orientation"`, 1 through 8) is written
+    /// into the EXIF block; other replacement keys are left as the camera wrote them.
+    open func fileDataRepresentation(with customizer: any AVCapturePhotoFileDataRepresentationCustomizer) -> Data? {
+        guard let replacement = customizer.replacementMetadata(for: self),
+              let orientation = (replacement["Orientation"] as? NSNumber)?.intValue ?? replacement["Orientation"] as? Int,
+              (1...8).contains(orientation) else { return _data }
+        return Self.settingExifOrientation(_data, to: orientation) ?? _data
     }
 
     open var timestamp: CMTime { _timestamp }
     open var isRawPhoto: Bool { false }
     open var resolvedSettings: AVCaptureResolvedPhotoSettings { _settings }
-    open var photoCount: Int { 1 }
+    /// 1, or the photo's place (from 1) in a bracket capture.
+    open var photoCount: Int { _photoCount }
     open var sequenceCount: Int { 1 }
     open var sourceDeviceType: AVCaptureDevice.DeviceType? { _deviceType }
     open var lensStabilizationStatus: AVCaptureDevice.LensStabilizationStatus { .unsupported }
@@ -230,6 +255,23 @@ open class AVCapturePhoto: NSObject, @unchecked Sendable {
 
     /// The orientation tag (0x0112) of a JPEG's EXIF block.
     static func exifOrientation(_ data: Data) -> Int? {
+        guard let (offset, little) = exifOrientationOffset(data) else { return nil }
+        let b = [UInt8](data[data.startIndex + offset ..< data.startIndex + offset + 2])
+        return little ? Int(b[0]) | Int(b[1]) << 8 : Int(b[0]) << 8 | Int(b[1])
+    }
+
+    /// The JPEG with its EXIF orientation tag's value replaced, nil when it has none.
+    static func settingExifOrientation(_ data: Data, to orientation: Int) -> Data? {
+        guard let (offset, little) = exifOrientationOffset(data) else { return nil }
+        var out = data
+        let hi = UInt8(orientation >> 8 & 0xFF), lo = UInt8(orientation & 0xFF)
+        out[out.startIndex + offset] = little ? lo : hi
+        out[out.startIndex + offset + 1] = little ? hi : lo
+        return out
+    }
+
+    /// Where the orientation tag's value is in a JPEG, and whether the EXIF block is little-endian.
+    private static func exifOrientationOffset(_ data: Data) -> (Int, Bool)? {
         let b = [UInt8](data.prefix(65536))
         guard b.count > 4, b[0] == 0xFF, b[1] == 0xD8 else { return nil }
         var i = 2
@@ -246,7 +288,7 @@ open class AVCapturePhoto: NSObject, @unchecked Sendable {
                 let count = u16(ifd)
                 for e in 0..<count {
                     let entry = ifd + 2 + e * 12
-                    if u16(entry) == 0x0112 { return u16(entry + 8) }
+                    if u16(entry) == 0x0112, entry + 9 < b.count { return (entry + 8, little) }
                 }
                 return nil
             }
@@ -324,7 +366,8 @@ open class AVCapturePhotoOutput: AVCaptureOutput, @unchecked Sendable {
     open var supportedFlashModes: [AVCaptureDevice.FlashMode] { _device?.hasFlash == true ? [.off, .on, .auto] : [.off] }
     open var isFlashScene: Bool { false }
     open var maxPhotoQualityPrioritization: AVCapturePhotoOutput.QualityPrioritization = .balanced
-    open var maxBracketedCapturePhotoCount: Int { 1 }
+    /// Bracketed photos are taken one after another with the camera's exposure changed between them: 3 with a camera (1 before the output has one).
+    open var maxBracketedCapturePhotoCount: Int { _device == nil ? 1 : 3 }
     open var isAutoRedEyeReductionSupported: Bool { false }
     open var isLivePhotoCaptureSupported: Bool { false }
     open var isDepthDataDeliverySupported: Bool { false }
@@ -443,16 +486,27 @@ open class AVCapturePhotoOutput: AVCaptureOutput, @unchecked Sendable {
     }
 
     private func _capture(_ settings: AVCapturePhotoSettings, _ delegate: any AVCapturePhotoCaptureDelegate) {
+        let brackets = (settings as? AVCapturePhotoBracketSettings)?.bracketedSettings ?? []
+        if !brackets.isEmpty {
+            precondition(brackets.count <= maxBracketedCapturePhotoCount,
+                         "AVFoundation: a bracket of \(brackets.count) is more than maxBracketedCapturePhotoCount (NSInvalidArgumentException)")
+            if brackets.contains(where: { $0 is AVCaptureManualExposureBracketedStillImageSettings }) {
+                precondition(_device?.isExposureModeSupported(.custom) == true,
+                             "AVFoundation: manual exposure brackets need a camera with custom exposure (NSInvalidArgumentException)")
+            }
+        }
         let hasFlash = _device?.hasFlash == true
-        let flash: Int = !hasFlash ? 0 : settings.flashMode == .on ? 1 : settings.flashMode == .auto ? 2 : 0
-        let resolved = AVCaptureResolvedPhotoSettings(uniqueID: settings.uniqueID, flash: flash != 0, dimensions: maxPhotoDimensions)
+        let flash: Int = !hasFlash || !brackets.isEmpty ? 0 : settings.flashMode == .on ? 1 : settings.flashMode == .auto ? 2 : 0
+        let resolved = AVCaptureResolvedPhotoSettings(uniqueID: settings.uniqueID, flash: flash != 0, dimensions: maxPhotoDimensions,
+                                                      expectedPhotoCount: max(1, brackets.count))
         let deviceType = _device?.deviceType
         _delegates[settings.uniqueID] = delegate
         _inFlight += 1
         delegate.photoOutput(self, willBeginCaptureFor: resolved)
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent("AVCapturePhoto-\(UUID().uuidString).jpg").path
+        let restore = brackets.isEmpty ? nil : _device?._exposureRestorer()
         let finish: (Error?) -> Void = { [weak self] error in
             guard let self else { return }
+            restore?()
             self._inFlight = max(0, self._inFlight - 1)
             self._delegates[settings.uniqueID] = nil
             delegate.photoOutput(self, didFinishCaptureFor: resolved, error: error)
@@ -461,35 +515,133 @@ open class AVCapturePhotoOutput: AVCaptureOutput, @unchecked Sendable {
             finish(AVError(.unknown, userInfo: [NSLocalizedDescriptionKey: "The output isn't in a session"]))
             return
         }
+        let shots: [AVCaptureBracketedStillImageSettings?] = brackets.isEmpty ? [nil] : brackets
         var shutter = false
-        session._capturePhoto(to: path, flash: flash) { [weak self] event in
-            guard let self else { return }
-            switch event {
-            case .shutter:
-                shutter = true
-                delegate.photoOutput(self, willCapturePhotoFor: resolved)
-                delegate.photoOutput(self, didCapturePhotoFor: resolved)
-            case let .photoFinished(_, message):
-                if !shutter {
-                    delegate.photoOutput(self, willCapturePhotoFor: resolved)
-                    delegate.photoOutput(self, didCapturePhotoFor: resolved)
+        var firstError: Error?
+        func shoot(_ index: Int) {
+            guard index < shots.count else { return finish(firstError) }
+            let bracket = shots[index]
+            AVCaptureDevice._expose(_device, for: bracket) { [weak self] in
+                guard let self else { return }
+                let path = FileManager.default.temporaryDirectory.appendingPathComponent("AVCapturePhoto-\(UUID().uuidString).jpg").path
+                session._capturePhoto(to: path, flash: flash) { [weak self] event in
+                    guard let self else { return }
+                    switch event {
+                    case .shutter:
+                        if !shutter {
+                            shutter = true
+                            delegate.photoOutput(self, willCapturePhotoFor: resolved)
+                            delegate.photoOutput(self, didCapturePhotoFor: resolved)
+                        }
+                    case let .photoFinished(_, message):
+                        if !shutter {
+                            shutter = true
+                            delegate.photoOutput(self, willCapturePhotoFor: resolved)
+                            delegate.photoOutput(self, didCapturePhotoFor: resolved)
+                        }
+                        let data = message == nil ? FileManager.default.contents(atPath: path) : nil
+                        try? FileManager.default.removeItem(atPath: path)
+                        let error: Error? = data == nil
+                            ? AVError(.unknown, userInfo: [NSLocalizedDescriptionKey: message ?? "The photo couldn't be read"]) : nil
+                        if firstError == nil { firstError = error }
+                        let photo = AVCapturePhoto(data: data ?? Data(), settings: resolved,
+                                                   timestamp: CMTime(seconds: ProcessInfo.processInfo.systemUptime, preferredTimescale: 1_000_000_000),
+                                                   deviceType: deviceType, photoCount: index + 1, bracket: bracket)
+                        delegate.photoOutput(self, didFinishProcessingPhoto: photo, error: error)
+                        let sampleBuffer = data.flatMap { AVCapturePhoto._jpegSampleBuffer($0, timestamp: photo.timestamp, fallback: resolved.photoDimensions) }
+                        delegate.photoOutput(self, didFinishProcessingPhoto: sampleBuffer, previewPhoto: nil, resolvedSettings: resolved,
+                                             bracketSettings: bracket, error: error)
+                        shoot(index + 1)
+                    default:
+                        break
+                    }
                 }
-                let data = message == nil ? FileManager.default.contents(atPath: path) : nil
-                try? FileManager.default.removeItem(atPath: path)
-                let error: Error? = data == nil
-                    ? AVError(.unknown, userInfo: [NSLocalizedDescriptionKey: message ?? "The photo couldn't be read"]) : nil
-                let photo = AVCapturePhoto(data: data ?? Data(), settings: resolved,
-                                           timestamp: CMTime(seconds: ProcessInfo.processInfo.systemUptime, preferredTimescale: 1_000_000_000),
-                                           deviceType: deviceType)
-                delegate.photoOutput(self, didFinishProcessingPhoto: photo, error: error)
-                let sampleBuffer = data.flatMap { AVCapturePhoto._jpegSampleBuffer($0, timestamp: photo.timestamp, fallback: resolved.photoDimensions) }
-                delegate.photoOutput(self, didFinishProcessingPhoto: sampleBuffer, previewPhoto: nil, resolvedSettings: resolved,
-                                     bracketSettings: nil, error: error)
-                finish(error)
-            default:
-                break
             }
         }
+        shoot(0)
+    }
+}
+
+// MARK: - Brackets
+
+/// One photo's exposure in a bracket capture.
+open class AVCaptureBracketedStillImageSettings: NSObject, @unchecked Sendable {
+    override init() { super.init() }
+}
+
+/// A bracketed photo taken with a custom exposure duration and ISO.
+open class AVCaptureManualExposureBracketedStillImageSettings: AVCaptureBracketedStillImageSettings, @unchecked Sendable {
+    private var _duration = AVCaptureDevice.currentExposureDuration
+    private var _iso = AVCaptureDevice.currentISO
+
+    open var exposureDuration: CMTime { _duration }
+    open var iso: Float { _iso }
+
+    /// `AVCaptureDevice.currentExposureDuration` and `currentISO` keep the camera's value.
+    open class func manualExposureSettings(exposureDuration duration: CMTime, iso ISO: Float) -> Self {
+        let settings = self.init()
+        settings._duration = duration
+        settings._iso = ISO
+        return settings
+    }
+
+    public required override init() { super.init() }
+}
+
+/// A bracketed photo taken with the automatic exposure moved by a bias, in EV.
+open class AVCaptureAutoExposureBracketedStillImageSettings: AVCaptureBracketedStillImageSettings, @unchecked Sendable {
+    private var _bias = AVCaptureDevice.currentExposureTargetBias
+
+    open var exposureTargetBias: Float { _bias }
+
+    /// `AVCaptureDevice.currentExposureTargetBias` keeps the camera's bias.
+    open class func autoExposureSettings(exposureTargetBias: Float) -> Self {
+        let settings = self.init()
+        settings._bias = exposureTargetBias
+        return settings
+    }
+
+    public required override init() { super.init() }
+}
+
+/// Photo settings for a bracket: one JPEG per bracketed setting, taken one after another.
+open class AVCapturePhotoBracketSettings: AVCapturePhotoSettings, @unchecked Sendable {
+    private let _brackets: [AVCaptureBracketedStillImageSettings]
+
+    private init(format: [String: Any]?, brackets: [AVCaptureBracketedStillImageSettings]) {
+        _brackets = brackets
+        super.init(format: format, designated: ())
+    }
+
+    /// RAW photos aren't taken here, so the RAW pixel format must be 0 (as iOS requires one it lists).
+    public convenience init(rawPixelFormatType: OSType, processedFormat: [String: Any]?,
+                            bracketedSettings: [AVCaptureBracketedStillImageSettings]) {
+        precondition(rawPixelFormatType == 0,
+                     "AVFoundation: RAW pixel format \(rawPixelFormatType) isn't in availableRawPhotoPixelFormatTypes (NSInvalidArgumentException)")
+        precondition(!bracketedSettings.isEmpty, "AVFoundation: a photo bracket needs at least one setting (NSInvalidArgumentException)")
+        self.init(format: processedFormat, brackets: bracketedSettings)
+    }
+
+    public convenience init(rawPixelFormatType: OSType, rawFileType: AVFileType?, processedFormat: [String: Any]?,
+                            processedFileType: AVFileType?, bracketedSettings: [AVCaptureBracketedStillImageSettings]) {
+        precondition(processedFileType == nil || processedFileType == .jpg,
+                     "AVFoundation: photos are JPEGs here, not \(processedFileType?.rawValue ?? "") (NSInvalidArgumentException)")
+        self.init(rawPixelFormatType: rawPixelFormatType, processedFormat: processedFormat, bracketedSettings: bracketedSettings)
+    }
+
+    open var bracketedSettings: [AVCaptureBracketedStillImageSettings] { _brackets }
+    /// Lens stabilization during brackets isn't supported (`isLensStabilizationDuringBracketedCaptureSupported` is
+    /// false), so it stays off.
+    open var isLensStabilizationEnabled: Bool = false {
+        willSet {
+            precondition(!newValue, "AVFoundation: lens stabilization during brackets isn't supported (NSInvalidArgumentException)")
+        }
+    }
+
+    open override func copy(with zone: NSZone? = nil) -> Any {
+        let c = AVCapturePhotoBracketSettings(format: format, brackets: _brackets)
+        c._copySettings(from: self)
+        return c
     }
 }
 

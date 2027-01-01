@@ -24,6 +24,7 @@ import UniformTypeIdentifiers
 import UserNotifications
 import _CryptoExtras
 
+@available(Android, unavailable, message: "Not available on Android: Route detection looks for AirPlay receivers, which Android doesn't have")
 open class AVRouteDetector: NSObject, SendableMetatype, @unchecked Sendable {
     open var detectsCustomRoutes: Bool { get { _unimplemented("AVRouteDetector.detectsCustomRoutes") } set { _unimplemented("AVRouteDetector.detectsCustomRoutes") } }
     open var isRouteDetectionEnabled: Bool { get { _unimplemented("AVRouteDetector.isRouteDetectionEnabled") } set { _unimplemented("AVRouteDetector.isRouteDetectionEnabled") } }

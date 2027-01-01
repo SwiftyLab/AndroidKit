@@ -76,8 +76,10 @@ extension SharedStateTests {
             let output = AVCaptureMovieFileOutput()
             let session = AVCaptureSession()
             let preview = AVCaptureVideoPreviewLayer(session: session)
+            try camera.lockForConfiguration()
             defer {
                 camera.cancelVideoZoomRamp()
+                camera.unlockForConfiguration()
                 session.stopRunning()
                 preview.session = nil
             }

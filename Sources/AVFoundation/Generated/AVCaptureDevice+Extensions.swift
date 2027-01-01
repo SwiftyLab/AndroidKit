@@ -25,13 +25,8 @@ import UserNotifications
 import _CryptoExtras
 
 extension AVCaptureDevice {
-    public var activeDepthDataFormat: AVCaptureDevice.Format? { get { _unimplemented("AVCaptureDevice.activeDepthDataFormat") } set { _unimplemented("AVCaptureDevice.activeDepthDataFormat") } }
-    public var activeDepthDataMinFrameDuration: CMTime { get { _unimplemented("AVCaptureDevice.activeDepthDataMinFrameDuration") } set { _unimplemented("AVCaptureDevice.activeDepthDataMinFrameDuration") } }
     @available(Android, unavailable, message: "Not available on Android: The system microphone modes and video effects menu exist only in Apple's Control Center")
     public class var activeMicrophoneMode: AVCaptureDevice.MicrophoneMode { _unimplemented("AVCaptureDevice.activeMicrophoneMode") }
-    public var autoExposureLensApertureRateLimit: Float { get { _unimplemented("AVCaptureDevice.autoExposureLensApertureRateLimit") } set { _unimplemented("AVCaptureDevice.autoExposureLensApertureRateLimit") } }
-    public var automaticallyAdjustsLensAperture: Bool { _unimplemented("AVCaptureDevice.automaticallyAdjustsLensAperture") }
-    public var automaticallyEnablesExposureSignals: Bool { get { _unimplemented("AVCaptureDevice.automaticallyEnablesExposureSignals") } set { _unimplemented("AVCaptureDevice.automaticallyEnablesExposureSignals") } }
     @available(Android, unavailable, message: "Not available on Android: Gesture reaction effects are drawn by Apple's camera system, which Android doesn't have")
     public var availableReactionTypes: Set<AVCaptureReactionType> { _unimplemented("AVCaptureDevice.availableReactionTypes") }
     @available(Android, unavailable, message: "Not available on Android: Center Stage framing is done by Apple's camera system, which Android doesn't have")
@@ -40,27 +35,16 @@ extension AVCaptureDevice {
     public var centerStageRectOfInterest: CGRect { get { _unimplemented("AVCaptureDevice.centerStageRectOfInterest") } set { _unimplemented("AVCaptureDevice.centerStageRectOfInterest") } }
     @available(Android, unavailable, message: "Not available on Android: Desk View is an Apple-only camera")
     public var companionDeskViewCamera: AVCaptureDevice? { _unimplemented("AVCaptureDevice.companionDeskViewCamera") }
-    public var continuousAutoFocusTrackingLensPositionBias: Float { get { _unimplemented("AVCaptureDevice.continuousAutoFocusTrackingLensPositionBias") } set { _unimplemented("AVCaptureDevice.continuousAutoFocusTrackingLensPositionBias") } }
-    public var dynamicAspectRatio: AVCaptureDevice.AspectRatio? { _unimplemented("AVCaptureDevice.dynamicAspectRatio") }
-    public var dynamicDimensions: CMVideoDimensions { _unimplemented("AVCaptureDevice.dynamicDimensions") }
-    public var enabledExposureSignals: Set<AVCaptureDeviceExposureSignal> { get { _unimplemented("AVCaptureDevice.enabledExposureSignals") } set { _unimplemented("AVCaptureDevice.enabledExposureSignals") } }
-    @discardableResult public class func extrinsicMatrix(from fromDevice: AVCaptureDevice, to toDevice: AVCaptureDevice) -> Data? { _unimplemented("AVCaptureDevice.extrinsicMatrix(from:to:)") }
-    public var isAdjustingSignalCompensationDelayWhileRunningSupported: Bool { _unimplemented("AVCaptureDevice.isAdjustingSignalCompensationDelayWhileRunningSupported") }
     @available(Android, unavailable, message: "Not available on Android: The system background replacement is done by Apple's camera system, which Android doesn't have")
     public class var isBackgroundReplacementEnabled: Bool { _unimplemented("AVCaptureDevice.isBackgroundReplacementEnabled") }
     @available(Android, unavailable, message: "Not available on Android: Center Stage framing is done by Apple's camera system, which Android doesn't have")
     public class var isCenterStageEnabled: Bool { get { _unimplemented("AVCaptureDevice.isCenterStageEnabled") } set { _unimplemented("AVCaptureDevice.isCenterStageEnabled") } }
-    public var isContinuousAutoFocusTrackingEnabled: Bool { get { _unimplemented("AVCaptureDevice.isContinuousAutoFocusTrackingEnabled") } set { _unimplemented("AVCaptureDevice.isContinuousAutoFocusTrackingEnabled") } }
-    public var isContinuousAutoFocusTrackingSubjectAcquired: Bool { _unimplemented("AVCaptureDevice.isContinuousAutoFocusTrackingSubjectAcquired") }
     @available(Android, unavailable, message: "Not available on Android: Edge light is done by Apple's camera system, which Android doesn't have")
     public class var isEdgeLightEnabled: Bool { _unimplemented("AVCaptureDevice.isEdgeLightEnabled") }
-    public var isFollowingExternalSyncDevice: Bool { _unimplemented("AVCaptureDevice.isFollowingExternalSyncDevice") }
     @available(Android, unavailable, message: "Not available on Android: The system portrait effect is done by Apple's camera system, which Android doesn't have")
     public class var isPortraitEffectEnabled: Bool { _unimplemented("AVCaptureDevice.isPortraitEffectEnabled") }
     @available(Android, unavailable, message: "Not available on Android: The system studio light effect is done by Apple's camera system, which Android doesn't have")
     public class var isStudioLightEnabled: Bool { _unimplemented("AVCaptureDevice.isStudioLightEnabled") }
-    public var minSupportedExternalSyncFrameDuration: CMTime { _unimplemented("AVCaptureDevice.minSupportedExternalSyncFrameDuration") }
-    public var minSupportedLockedVideoFrameDuration: CMTime { _unimplemented("AVCaptureDevice.minSupportedLockedVideoFrameDuration") }
     @available(Android, unavailable, message: "Not available on Android: Gesture reaction effects are drawn by Apple's camera system, which Android doesn't have")
     public func performEffect(for reactionType: AVCaptureReactionType) { _unimplemented("AVCaptureDevice.performEffect(for:)") }
     @available(Android, unavailable, message: "Not available on Android: The system microphone modes and video effects menu exist only in Apple's Control Center")
@@ -79,11 +63,6 @@ extension AVCaptureDevice {
     public func setCinematicVideoTrackingFocus(at point: CGPoint, focusMode: AVCaptureDevice.CinematicVideoFocusMode) { _unimplemented("AVCaptureDevice.setCinematicVideoTrackingFocus(at:focusMode:)") }
     @available(Android, unavailable, message: "Not available on Android: Cinematic video is recorded by Apple's camera system, which Android doesn't have")
     public func setCinematicVideoTrackingFocus(detectedObjectID: Int, focusMode: AVCaptureDevice.CinematicVideoFocusMode) { _unimplemented("AVCaptureDevice.setCinematicVideoTrackingFocus(detectedObjectID:focusMode:)") }
-    @discardableResult public func setDynamicAspectRatio(_ dynamicAspectRatio: AVCaptureDevice.AspectRatio) async throws -> CMTime { _unimplemented("AVCaptureDevice.setDynamicAspectRatio(_:)") }
-    public func setDynamicAspectRatio(_ dynamicAspectRatio: AVCaptureDevice.AspectRatio, completionHandler handler: (@Sendable (CMTime, (any Error)?) -> Void)? = nil) { _unimplemented("AVCaptureDevice.setDynamicAspectRatio(_:completionHandler:)") }
-    @discardableResult public func setExposureModeCustom(lensAperture: Float, duration: CMTime, iso ISO: Float) async -> CMTime { _unimplemented("AVCaptureDevice.setExposureModeCustom(lensAperture:duration:iso:)") }
-    public func setPrimaryConstituentDeviceSwitchingBehavior(_ switchingBehavior: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior, restrictedSwitchingBehaviorConditions: AVCaptureDevice.PrimaryConstituentDeviceRestrictedSwitchingBehaviorConditions) { _unimplemented("AVCaptureDevice.setPrimaryConstituentDeviceSwitchingBehavior(_:restrictedSwitchingBehaviorConditions:)") }
-    public func setPrimaryConstituentDeviceSwitchingBehaviorLockedWith(_ device: AVCaptureDevice) { _unimplemented("AVCaptureDevice.setPrimaryConstituentDeviceSwitchingBehaviorLockedWith(_:)") }
     @available(Android, unavailable, message: "Not available on Android: The system microphone modes and video effects menu exist only in Apple's Control Center")
     public class func showSystemUserInterface(_ systemUserInterface: AVCaptureDevice.SystemUserInterface) { _unimplemented("AVCaptureDevice.showSystemUserInterface(_:)") }
     @available(Android, unavailable, message: "Not available on Android: Smart framing recommendations come from Apple's camera system, which Android doesn't have")
@@ -118,13 +97,6 @@ extension AVCaptureDevice {
 }
 
 extension AVCaptureDevice.Format {
-    public var defaultSimulatedAperture: Float { _unimplemented("AVCaptureDevice.Format.defaultSimulatedAperture") }
-    public var maxSimulatedAperture: Float { _unimplemented("AVCaptureDevice.Format.maxSimulatedAperture") }
-    public var minSimulatedAperture: Float { _unimplemented("AVCaptureDevice.Format.minSimulatedAperture") }
-    public var supportedDynamicAspectRatios: [AVCaptureDevice.AspectRatio] { _unimplemented("AVCaptureDevice.Format.supportedDynamicAspectRatios") }
-    public var supportedVideoZoomFactorsForDepthDataDelivery: [CGFloat] { _unimplemented("AVCaptureDevice.Format.supportedVideoZoomFactorsForDepthDataDelivery") }
-    public var supportedVideoZoomRangesForDepthDataDelivery: [ClosedRange<CGFloat>] { _unimplemented("AVCaptureDevice.Format.supportedVideoZoomRangesForDepthDataDelivery") }
-    @discardableResult public func supportsExposureModeCustom(lensAperture: Float, duration: CMTime, iso ISO: Float) -> Bool { _unimplemented("AVCaptureDevice.Format.supportsExposureModeCustom(lensAperture:duration:iso:)") }
     @available(Android, unavailable, message: "Not available on Android: The system background replacement is done by Apple's camera system, which Android doesn't have")
     public var videoFrameRateRangeForBackgroundReplacement: AVFrameRateRange? { _unimplemented("AVCaptureDevice.Format.videoFrameRateRangeForBackgroundReplacement") }
     @available(Android, unavailable, message: "Not available on Android: Center Stage framing is done by Apple's camera system, which Android doesn't have")
@@ -141,12 +113,9 @@ extension AVCaptureDevice.Format {
     public var videoMaxZoomFactorForCenterStage: CGFloat { _unimplemented("AVCaptureDevice.Format.videoMaxZoomFactorForCenterStage") }
     @available(Android, unavailable, message: "Not available on Android: Cinematic video is recorded by Apple's camera system, which Android doesn't have")
     public var videoMaxZoomFactorForCinematicVideo: CGFloat { _unimplemented("AVCaptureDevice.Format.videoMaxZoomFactorForCinematicVideo") }
-    public var videoMaxZoomFactorForDepthDataDelivery: CGFloat { _unimplemented("AVCaptureDevice.Format.videoMaxZoomFactorForDepthDataDelivery") }
     @available(Android, unavailable, message: "Not available on Android: Center Stage framing is done by Apple's camera system, which Android doesn't have")
     public var videoMinZoomFactorForCenterStage: CGFloat { _unimplemented("AVCaptureDevice.Format.videoMinZoomFactorForCenterStage") }
     @available(Android, unavailable, message: "Not available on Android: Cinematic video is recorded by Apple's camera system, which Android doesn't have")
     public var videoMinZoomFactorForCinematicVideo: CGFloat { _unimplemented("AVCaptureDevice.Format.videoMinZoomFactorForCinematicVideo") }
-    public var videoMinZoomFactorForDepthDataDelivery: CGFloat { _unimplemented("AVCaptureDevice.Format.videoMinZoomFactorForDepthDataDelivery") }
-    public var zoomFactorsOutsideOfVideoZoomRangesForDepthDeliverySupported: Bool { _unimplemented("AVCaptureDevice.Format.zoomFactorsOutsideOfVideoZoomRangesForDepthDeliverySupported") }
 }
 

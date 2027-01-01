@@ -24,6 +24,7 @@ import UniformTypeIdentifiers
 import UserNotifications
 import _CryptoExtras
 
+@available(Android, unavailable, message: "Not available on Android: Pro video storage is space iOS sets aside for ProRes recording; Android has no reserved recording storage")
 open class AVProVideoStorage: NSObject {
     open var busyReasons: Set<AVProVideoStorage.BusyReason> { _unimplemented("AVProVideoStorage.busyReasons") }
     open var initialCapacity: Int { _unimplemented("AVProVideoStorage.initialCapacity") }
@@ -35,6 +36,7 @@ open class AVProVideoStorage: NSObject {
     open class var shared: AVProVideoStorage? { _unimplemented("AVProVideoStorage.shared") }
 }
 
+@available(Android, unavailable, message: "Not available on Android: Pro video storage is space iOS sets aside for ProRes recording; Android has no reserved recording storage")
 extension AVProVideoStorage {
     public struct BusyReason: RawRepresentable, Hashable, Equatable, Sendable, SendableMetatype {
         public var rawValue: String

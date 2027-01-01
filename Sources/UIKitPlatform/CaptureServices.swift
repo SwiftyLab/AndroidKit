@@ -70,6 +70,11 @@ public struct CameraInfo: Equatable, Sendable {
     public var hasManualSensor: Bool
     /// Whether the camera takes set white balance gains (Camera2's manual post-processing capability).
     public var hasManualPostProcessing: Bool
+    /// Where the lens's optical centre is, in metres from Camera2's reference (`LENS_POSE_TRANSLATION`), and the
+    /// quaternion (x, y, z, w) that turns the reference's axes into the camera's (`LENS_POSE_ROTATION`); empty when
+    /// the camera doesn't say.
+    public var poseTranslation: [Double]
+    public var poseRotation: [Double]
 
     public init(identifier: String, facing: CameraFacing, sensorOrientation: Int = 90, hasFlash: Bool = false,
                 focalLengths: [Double] = [4.0], apertures: [Double] = [1.8], sensorWidth: Double = 5.6, sensorHeight: Double = 4.2,
@@ -78,7 +83,8 @@ public struct CameraInfo: Equatable, Sendable {
                 minExposureDuration: Double = 0, maxExposureDuration: Double = 0,
                 photoSizes: [CameraSize] = [], videoSizes: [CameraSize] = [], frameRateRanges: [ClosedRange<Double>] = [],
                 torchStrengthLevels: Int = 0, hasStabilization: Bool = false, physicalCameras: [String] = [],
-                hasManualSensor: Bool = false, hasManualPostProcessing: Bool = false) {
+                hasManualSensor: Bool = false, hasManualPostProcessing: Bool = false, poseTranslation: [Double] = [],
+                poseRotation: [Double] = []) {
         self.identifier = identifier
         self.facing = facing
         self.sensorOrientation = sensorOrientation
@@ -104,6 +110,8 @@ public struct CameraInfo: Equatable, Sendable {
         self.physicalCameras = physicalCameras
         self.hasManualSensor = hasManualSensor
         self.hasManualPostProcessing = hasManualPostProcessing
+        self.poseTranslation = poseTranslation
+        self.poseRotation = poseRotation
     }
 }
 
@@ -121,6 +129,8 @@ public enum CameraControlMode: Int32, Sendable {
 public enum CameraWhiteBalance: Equatable, Sendable {
     /// Continuously.
     case auto
+    /// Until it settles, then keep the gains (`controlsSettled` follows).
+    case once
     /// Keep the current gains.
     case locked
     /// These red, green and blue gains.
@@ -147,10 +157,14 @@ public struct CameraFrameState: Equatable, Sendable {
     public var isBalancingWhite: Bool
     /// The frame's timestamp in seconds of the system's uptime clock.
     public var timestamp: Double
+    /// While white balance is locked, the red and blue gains (green 1) that would make the preview's average grey;
+    /// 0 when not known.
+    public var grayWorldRedGain: Float
+    public var grayWorldBlueGain: Float
 
     public init(exposureDuration: Double = 0, iso: Int = 0, focusDistance: Double = 0, aperture: Double = 0, redGain: Float = 1,
                 greenGain: Float = 1, blueGain: Float = 1, isFocusing: Bool = false, isExposing: Bool = false,
-                isBalancingWhite: Bool = false, timestamp: Double = 0) {
+                isBalancingWhite: Bool = false, timestamp: Double = 0, grayWorldRedGain: Float = 0, grayWorldBlueGain: Float = 0) {
         self.exposureDuration = exposureDuration
         self.iso = iso
         self.focusDistance = focusDistance
@@ -162,6 +176,8 @@ public struct CameraFrameState: Equatable, Sendable {
         self.isExposing = isExposing
         self.isBalancingWhite = isBalancingWhite
         self.timestamp = timestamp
+        self.grayWorldRedGain = grayWorldRedGain
+        self.grayWorldBlueGain = grayWorldBlueGain
     }
 }
 
@@ -182,6 +198,9 @@ public enum CameraSessionEvent: Equatable, Sendable {
     case recordingFinished(error: String?)
     /// The camera's exposure, focus or white balance changed (at most about ten times a second).
     case frameState(CameraFrameState)
+    /// A one-shot focus, exposure or white balance (`CameraControlMode.once`, `CameraWhiteBalance.once`) settled and
+    /// is now held.
+    case controlsSettled(focus: Bool, exposure: Bool, whiteBalance: Bool)
 }
 
 /// One camera streaming into a `TextureView` in a panel window over UIKit's window (placed as a video player is),
@@ -221,6 +240,10 @@ public protocol CameraSessionHandle: AnyObject {
     func setWhiteBalance(_ whiteBalance: CameraWhiteBalance)
     /// The frame rates the auto-exposure keeps to; 0 for the camera's default.
     func setFrameRateRange(min: Double, max: Double)
+    /// The lens aperture (f-number) while exposure is manual, nil for the camera's.
+    func setLensAperture(_ fNumber: Double?)
+    /// The place written into the next recording (degrees), nil for none; takes effect at the next `startRecording`.
+    func setRecordingLocation(latitude: Double, longitude: Double, set: Bool)
     /// The largest JPEG size for photos, 0 for the default (the largest of the preview's aspect ratio); takes
     /// effect at the next `start`.
     func setPhotoSize(width: Int, height: Int)
@@ -232,6 +255,8 @@ extension CameraSessionHandle {
     public func setLensFocusDistance(_ dioptres: Double?) {}
     public func setWhiteBalance(_ whiteBalance: CameraWhiteBalance) {}
     public func setFrameRateRange(min: Double, max: Double) {}
+    public func setLensAperture(_ fNumber: Double?) {}
+    public func setRecordingLocation(latitude: Double, longitude: Double, set: Bool) {}
     public func setPhotoSize(width: Int, height: Int) {}
 }
 

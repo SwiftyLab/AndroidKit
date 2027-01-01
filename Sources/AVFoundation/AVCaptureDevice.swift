@@ -192,10 +192,20 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     private var _zoom: CGFloat = 1
     private var _bias: Float = 0
     private var _activeFormat: Format?
-    private var _minFrameDuration = CMTime(value: 1, timescale: 30)
-    private var _maxFrameDuration = CMTime(value: 1, timescale: 30)
-    /// Whether the app set the frame durations (else the camera picks its rate).
-    private var _frameRateSet = false
+    /// The frame durations the app set; nil for the active format's default.
+    private var _minFrameDuration: CMTime?
+    private var _maxFrameDuration: CMTime?
+    /// Whether the app chose `activeFormat` since a session preset was last set (the session is then at
+    /// `.inputPriority` and streams at the format's size).
+    private var _formatChosen = false
+    /// The lens aperture (f-number) set with custom exposure; nil for the camera's.
+    private var _customAperture: Float?
+    /// A device input's exactly held frame duration (`activeLockedVideoFrameDuration`), and its override of the
+    /// shortest frame duration (`videoMinFrameDurationOverride`).
+    private var _lockedDuration: CMTime?
+    private var _minDurationOverride: CMTime?
+    /// Settings of features Android has no control for, kept to be read back.
+    let _features = _DeviceFeatureState()
     /// The set exposure time and sensitivity in custom exposure mode.
     private var _customExposure: (duration: CMTime, iso: Float)?
     /// The set focus distance in dioptres while focus is locked at a lens position.
@@ -399,7 +409,8 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
 
     // MARK: Configuration
 
-    /// Succeeds while the device is listed; settings changed without it still apply here.
+    /// Succeeds while the device is listed. As on iOS, changing a setting without holding the lock stops the app
+    /// (iOS raises `NSGenericException`).
     open func lockForConfiguration() throws {
         guard isConnected else {
             throw AVError(.unknown, userInfo: [NSLocalizedDescriptionKey: "The device isn't connected"])
@@ -408,6 +419,20 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     }
 
     open func unlockForConfiguration() { lock.withLock { _lockedForConfiguration = false } }
+
+    /// Whether `lockForConfiguration()` is held.
+    var _isLockedForConfiguration: Bool { lock.withLock { _lockedForConfiguration } }
+
+    /// Stops the app when a setting changes without the configuration lock, where iOS raises `NSGenericException`.
+    func _requireConfigurationLock(_ member: StaticString) {
+        precondition(_isLockedForConfiguration,
+                     "AVFoundation: AVCaptureDevice.\(member) needs lockForConfiguration() first (NSGenericException)")
+    }
+
+    /// Stops the app for an argument iOS raises `NSInvalidArgumentException` for.
+    func _requireArgument(_ condition: Bool, _ member: StaticString, _ why: @autoclosure () -> String) {
+        precondition(condition, "AVFoundation: AVCaptureDevice.\(member): \(why()) (NSInvalidArgumentException)")
+    }
 
     private func changed() { _session?._deviceSettingsChanged(self) }
 
@@ -541,7 +566,9 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
         return (sorted.isEmpty ? [CameraSize(width: 1280, height: 720)] : sorted).map { Format(size: $0, camera: c) }
     }
 
-    /// 1080p (or the closest size under it) until set.
+    /// 1080p (or the closest size under it) until set. Setting it (with the configuration lock, to one of
+    /// `formats`) puts the session that uses the camera at `.inputPriority`, streaming at the format's size, and
+    /// resets the frame durations to the format's default, as on iOS.
     open var activeFormat: AVCaptureDevice.Format {
         get {
             if let f = lock.withLock({ _activeFormat }) { return f }
@@ -550,45 +577,115 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
             lock.withLock { _activeFormat = pick }
             return pick
         }
-        set { lock.withLock { _activeFormat = newValue } }
+        set {
+            _requireConfigurationLock("activeFormat")
+            _requireArgument(formats.contains { $0._size == newValue._size } && newValue._camera == _camera, "activeFormat",
+                             "the format isn't one of the device's formats")
+            lock.withLock {
+                _activeFormat = newValue
+                _minFrameDuration = nil
+                _maxFrameDuration = nil
+                _formatChosen = true
+            }
+            _session?._outputSettingsChanged()
+        }
     }
 
-    /// The shortest frame duration (the highest frame rate): the camera keeps to the auto-exposure frame rate range
-    /// closest to these durations' rates. An invalid time goes back to the camera's default.
+    /// Whether the app chose the active format since the session's preset was set.
+    var _hasChosenFormat: Bool { lock.withLock { _formatChosen } }
+
+    /// A session preset was set: it decides the size again.
+    func _presetChanged() { lock.withLock { _formatChosen = false } }
+
+    /// One frame at the format's default rate: 30 frames per second, or the format's highest rate below that.
+    var _defaultFrameDuration: CMTime {
+        let top = activeFormat.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 30
+        return AVFrameRateRange._duration(min(30, top))
+    }
+
+    /// Whether a frame duration lies in one of the active format's frame rate ranges.
+    func _isSupportedFrameDuration(_ duration: CMTime) -> Bool {
+        guard duration.isNumeric, duration.seconds > 0 else { return false }
+        let seconds = duration.seconds
+        return activeFormat.videoSupportedFrameRateRanges.contains { range in
+            seconds >= range.minFrameDuration.seconds * (1 - 1e-6) && seconds <= range.maxFrameDuration.seconds * (1 + 1e-6)
+        }
+    }
+
+    /// The shortest frame duration (the highest frame rate). It must lie in one of the active format's
+    /// `videoSupportedFrameRateRanges` (anything else stops the app, where iOS raises `NSInvalidArgumentException`);
+    /// an invalid time goes back to the format's default. The camera keeps its auto-exposure to the narrowest of its
+    /// frame rate ranges that holds the rates between this and `activeVideoMaxFrameDuration` (Camera2's
+    /// `CONTROL_AE_TARGET_FPS_RANGE`).
     open var activeVideoMinFrameDuration: CMTime {
-        get { lock.withLock { _minFrameDuration } }
+        get { lock.withLock { _lockedDuration ?? _minDurationOverride ?? _minFrameDuration } ?? _defaultFrameDuration }
         set {
+            _requireConfigurationLock("activeVideoMinFrameDuration")
+            if newValue.isValid {
+                _requireArgument(_isSupportedFrameDuration(newValue), "activeVideoMinFrameDuration",
+                                 "\(newValue.seconds) s isn't in the active format's frame rate ranges")
+            }
+            let fallback = _defaultFrameDuration
             lock.withLock {
-                _minFrameDuration = newValue.isValid ? newValue : CMTime(value: 1, timescale: 30)
-                _frameRateSet = newValue.isValid || _maxFrameDuration != CMTime(value: 1, timescale: 30)
+                _minFrameDuration = newValue.isValid ? newValue : nil
+                // The longest duration can't be shorter than the shortest.
+                let low = _minFrameDuration ?? fallback
+                if (_maxFrameDuration ?? fallback) < low { _maxFrameDuration = low }
             }
             changed()
         }
     }
 
+    /// The longest frame duration (the lowest frame rate), under the same rules as `activeVideoMinFrameDuration`.
     open var activeVideoMaxFrameDuration: CMTime {
-        get { lock.withLock { _maxFrameDuration } }
+        get { lock.withLock { _lockedDuration ?? _maxFrameDuration } ?? _defaultFrameDuration }
         set {
+            _requireConfigurationLock("activeVideoMaxFrameDuration")
+            if newValue.isValid {
+                _requireArgument(_isSupportedFrameDuration(newValue), "activeVideoMaxFrameDuration",
+                                 "\(newValue.seconds) s isn't in the active format's frame rate ranges")
+            }
+            let fallback = _defaultFrameDuration
             lock.withLock {
-                _maxFrameDuration = newValue.isValid ? newValue : CMTime(value: 1, timescale: 30)
-                _frameRateSet = newValue.isValid || _minFrameDuration != CMTime(value: 1, timescale: 30)
+                _maxFrameDuration = newValue.isValid ? newValue : nil
+                let high = _maxFrameDuration ?? fallback
+                if (_minFrameDuration ?? fallback) > high { _minFrameDuration = high }
             }
             changed()
         }
+    }
+
+    var _lockedFrameDuration: CMTime? { lock.withLock { _lockedDuration } }
+
+    /// A device input holds the frame duration exactly, or lets go (nil).
+    func _setLockedFrameDuration(_ duration: CMTime?) {
+        lock.withLock { _lockedDuration = duration }
+        changed()
+    }
+
+    /// A device input overrides the shortest frame duration (nil: the device's own).
+    func _setMinFrameDurationOverride(_ duration: CMTime?) {
+        lock.withLock { _minDurationOverride = duration }
+        changed()
     }
 
     /// The frame rate range a session asks the camera for, nil for its default.
     var _frameRateSetting: ClosedRange<Double>? {
-        lock.withLock {
-            guard _frameRateSet, _minFrameDuration.seconds > 0, _maxFrameDuration.seconds > 0 else { return nil }
-            let high = 1 / _minFrameDuration.seconds, low = 1 / _maxFrameDuration.seconds
-            return min(low, high)...max(low, high)
-        }
+        if let locked = _lockedFrameDuration, locked.seconds > 0 { return (1 / locked.seconds)...(1 / locked.seconds) }
+        let (set, override, maxDuration) = lock.withLock { (_minFrameDuration, _minDurationOverride, _maxFrameDuration) }
+        let minDuration = override ?? set
+        guard minDuration != nil || maxDuration != nil else { return nil }
+        let fallback = _defaultFrameDuration
+        let shortest = (minDuration ?? fallback).seconds, longest = (maxDuration ?? fallback).seconds
+        guard shortest > 0, longest > 0 else { return nil }
+        let high = 1 / shortest, low = 1 / longest
+        return min(low, high)...max(low, high)
     }
 
-    open var activeColorSpace: AVCaptureColorSpace = .sRGB
-    open var activeMaxExposureDuration: CMTime = .invalid
-    open var isVideoFrameDurationLocked: Bool { false }
+    open var activeColorSpace: AVCaptureColorSpace = .sRGB { willSet { _requireConfigurationLock("activeColorSpace") } }
+    open var activeMaxExposureDuration: CMTime = .invalid { willSet { _requireConfigurationLock("activeMaxExposureDuration") } }
+    /// While a device input holds `activeLockedVideoFrameDuration`.
+    open var isVideoFrameDurationLocked: Bool { _lockedFrameDuration != nil }
 
     // MARK: Flash and torch
 
@@ -607,6 +704,7 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     open var torchMode: AVCaptureDevice.TorchMode {
         get { lock.withLock { _torchMode } }
         set {
+            _requireConfigurationLock("torchMode")
             guard isTorchModeSupported(newValue) else { return }
             lock.withLock {
                 _torchMode = newValue
@@ -618,6 +716,7 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
 
     /// Turns the torch on at a level in 0...1 (levels below full need Android 13 and a camera that has them).
     open func setTorchModeOn(level torchLevel: Float) throws {
+        _requireConfigurationLock("setTorchModeOn(level:)")
         guard hasTorch else { throw AVError(.unknown, userInfo: [NSLocalizedDescriptionKey: "The device has no torch"]) }
         let level = torchLevel == Self.maxAvailableTorchLevel ? 1 : torchLevel
         guard level > 0, level <= 1 else { throw AVError(.unknown, userInfo: [NSLocalizedDescriptionKey: "The torch level must be in (0, 1]"]) }
@@ -645,7 +744,10 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     @available(*, deprecated, message: "Use AVCapturePhotoSettings.flashMode instead")
     open var flashMode: AVCaptureDevice.FlashMode {
         get { lock.withLock { _flashMode } }
-        set { lock.withLock { _flashMode = newValue } }
+        set {
+            _requireConfigurationLock("flashMode")
+            lock.withLock { _flashMode = newValue }
+        }
     }
 
     var _legacyFlashMode: FlashMode { lock.withLock { _flashMode } }
@@ -662,7 +764,8 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     open var focusMode: AVCaptureDevice.FocusMode {
         get { lock.withLock { _focusMode } }
         set {
-            guard isFocusModeSupported(newValue) else { return }
+            _requireConfigurationLock("focusMode")
+            _requireArgument(isFocusModeSupported(newValue), "focusMode", "the device doesn't support focus mode \(newValue.rawValue)")
             lock.withLock {
                 _focusMode = newValue
                 _lensDistance = nil
@@ -678,7 +781,10 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     /// (0, 0) top left to (1, 1) bottom right of the sensor's landscape image; applied with the next focus mode set.
     open var focusPointOfInterest: CGPoint {
         get { lock.withLock { _focusPoint } }
-        set { lock.withLock { _focusPoint = newValue } }
+        set {
+            _requireConfigurationLock("focusPointOfInterest")
+            lock.withLock { _focusPoint = newValue }
+        }
     }
 
     open var focusRectOfInterest: CGRect {
@@ -703,11 +809,11 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     /// While the camera's autofocus scans, from its capture results.
     open var isAdjustingFocus: Bool { lock.withLock { _frameState?.isFocusing ?? false } }
     open var isAutoFocusRangeRestrictionSupported: Bool { false }
-    open var autoFocusRangeRestriction: AVCaptureDevice.AutoFocusRangeRestriction = .none
+    open var autoFocusRangeRestriction: AVCaptureDevice.AutoFocusRangeRestriction = .none { willSet { _requireConfigurationLock("autoFocusRangeRestriction") } }
     open var isSmoothAutoFocusSupported: Bool { false }
-    open var isSmoothAutoFocusEnabled: Bool = false
-    open var isFaceDrivenAutoFocusEnabled: Bool = false
-    open var automaticallyAdjustsFaceDrivenAutoFocusEnabled: Bool = true
+    open var isSmoothAutoFocusEnabled: Bool = false { willSet { _requireConfigurationLock("isSmoothAutoFocusEnabled") } }
+    open var isFaceDrivenAutoFocusEnabled: Bool = false { willSet { _requireConfigurationLock("isFaceDrivenAutoFocusEnabled") } }
+    open var automaticallyAdjustsFaceDrivenAutoFocusEnabled: Bool = true { willSet { _requireConfigurationLock("automaticallyAdjustsFaceDrivenAutoFocusEnabled") } }
     /// With Camera2's manual sensor capability and a lens that focuses.
     open var isLockingFocusWithCustomLensPositionSupported: Bool {
         guard let c = _camera else { return false }
@@ -726,6 +832,7 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     /// Locks focus at a lens position (0 closest to 1 infinity); `currentLensPosition` keeps the camera's. The
     /// handler gets the timestamp of the first frame with it, on the main queue.
     open func setFocusModeLocked(lensPosition: Float, completionHandler handler: (@Sendable (CMTime) -> Void)? = nil) {
+        _requireConfigurationLock("setFocusModeLocked(lensPosition:completionHandler:)")
         guard let closest = _camera?.minimumFocusDistance, isLockingFocusWithCustomLensPositionSupported else {
             focusMode = .locked
             _settingApplied(handler)
@@ -761,9 +868,9 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     /// The default lens's 35 mm equivalent focal length.
     open var nominalFocalLengthIn35mmFilm: Float { _camera == nil ? 0 : Float(_equivalentFocalLength) }
 
-    open var isSubjectAreaChangeMonitoringEnabled: Bool = false
+    open var isSubjectAreaChangeMonitoringEnabled: Bool = false { willSet { _requireConfigurationLock("isSubjectAreaChangeMonitoringEnabled") } }
     open var isGeometricDistortionCorrectionSupported: Bool { false }
-    open var isGeometricDistortionCorrectionEnabled: Bool = false
+    open var isGeometricDistortionCorrectionEnabled: Bool = false { willSet { _requireConfigurationLock("isGeometricDistortionCorrectionEnabled") } }
 
     // MARK: Exposure
 
@@ -776,7 +883,8 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     open var exposureMode: AVCaptureDevice.ExposureMode {
         get { lock.withLock { _exposureMode } }
         set {
-            guard isExposureModeSupported(newValue) else { return }
+            _requireConfigurationLock("exposureMode")
+            _requireArgument(isExposureModeSupported(newValue), "exposureMode", "the device doesn't support exposure mode \(newValue.rawValue)")
             if newValue == .custom {
                 setExposureModeCustom(duration: Self.currentExposureDuration, iso: Self.currentISO)
                 return
@@ -784,6 +892,7 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
             lock.withLock {
                 _exposureMode = newValue
                 _customExposure = nil
+                _customAperture = nil
             }
             changed()
         }
@@ -791,11 +900,40 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
 
     /// Exposes for a set time and sensitivity, clamped to the format's ranges; `currentExposureDuration` and
     /// `currentISO` keep the camera's. The handler gets the timestamp of the first frame with it, on the main queue.
+    /// The device must support `.custom` (Camera2's manual sensor capability).
     open func setExposureModeCustom(duration: CMTime, iso ISO: Float, completionHandler handler: (@Sendable (CMTime) -> Void)? = nil) {
-        guard isExposureModeSupported(.custom) else {
-            _settingApplied(handler)
-            return
+        _requireConfigurationLock("setExposureModeCustom(duration:iso:completionHandler:)")
+        _setCustomExposure(aperture: nil, duration: duration, iso: ISO, handler)
+    }
+
+    @discardableResult open func setExposureModeCustom(duration: CMTime, iso ISO: Float) async -> CMTime {
+        await withCheckedContinuation { c in setExposureModeCustom(duration: duration, iso: ISO) { c.resume(returning: $0) } }
+    }
+
+    /// Custom exposure with a lens aperture too: one of the active format's `recommendedLensApertureStops`
+    /// (Camera2's `LENS_INFO_AVAILABLE_APERTURES`; anything else stops the app, where iOS raises
+    /// `NSInvalidArgumentException`), or `currentLensAperture` to keep the lens's.
+    open func setExposureModeCustom(lensAperture: Float, duration: CMTime, iso ISO: Float,
+                                    completionHandler handler: (@Sendable (CMTime) -> Void)? = nil) {
+        _requireConfigurationLock("setExposureModeCustom(lensAperture:duration:iso:completionHandler:)")
+        let format = activeFormat
+        let aperture: Float? = lensAperture == Self.currentLensAperture ? nil : lensAperture
+        if let aperture {
+            _requireArgument(format.recommendedLensApertureStops.contains { abs($0 - aperture) < 0.01 },
+                             "setExposureModeCustom(lensAperture:duration:iso:completionHandler:)",
+                             "f/\(aperture) isn't one of the lens's apertures")
         }
+        _setCustomExposure(aperture: aperture, duration: duration, iso: ISO, handler)
+    }
+
+    @discardableResult open func setExposureModeCustom(lensAperture: Float, duration: CMTime, iso ISO: Float) async -> CMTime {
+        await withCheckedContinuation { c in
+            setExposureModeCustom(lensAperture: lensAperture, duration: duration, iso: ISO) { c.resume(returning: $0) }
+        }
+    }
+
+    private func _setCustomExposure(aperture: Float?, duration: CMTime, iso ISO: Float, _ handler: ((CMTime) -> Void)?) {
+        _requireArgument(isExposureModeSupported(.custom), "setExposureModeCustom", "the device doesn't support custom exposure")
         let format = activeFormat
         let time = duration == Self.currentExposureDuration || !duration.isValid ? exposureDuration : duration
         let seconds = min(format.maxExposureDuration.seconds, max(format.minExposureDuration.seconds, time.seconds))
@@ -803,14 +941,18 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
         lock.withLock {
             _exposureMode = .custom
             _customExposure = (CMTime(seconds: seconds, preferredTimescale: 1_000_000_000), sensitivity)
+            _customAperture = aperture
         }
         changed()
         _settingApplied(handler)
     }
 
-    @discardableResult open func setExposureModeCustom(duration: CMTime, iso ISO: Float) async -> CMTime {
-        await withCheckedContinuation { c in setExposureModeCustom(duration: duration, iso: ISO) { c.resume(returning: $0) } }
-    }
+    /// Whether the camera picks the lens aperture: always, but in custom exposure with a set aperture (Camera2's
+    /// auto-exposure controls `LENS_APERTURE` while it runs).
+    open var automaticallyAdjustsLensAperture: Bool { lock.withLock { _exposureMode != .custom || _customAperture == nil } }
+
+    /// The aperture a session asks the camera for, nil for the auto-exposure's.
+    var _apertureSetting: Float? { lock.withLock { _exposureMode == .custom ? _customAperture : nil } }
 
     /// Whether the camera picks the exposure time: in every mode but custom.
     open var automaticallyAdjustsExposureDuration: Bool { exposureMode != .custom }
@@ -827,7 +969,10 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
 
     open var exposurePointOfInterest: CGPoint {
         get { lock.withLock { _exposurePoint } }
-        set { lock.withLock { _exposurePoint = newValue } }
+        set {
+            _requireConfigurationLock("exposurePointOfInterest")
+            lock.withLock { _exposurePoint = newValue }
+        }
     }
 
     open var exposureRectOfInterest: CGRect {
@@ -856,17 +1001,18 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
         if let state, state.iso > 0 { return Float(state.iso) }
         return custom?.iso ?? activeFormat.minISO
     }
-    open var isFaceDrivenAutoExposureEnabled: Bool = false
-    open var automaticallyAdjustsFaceDrivenAutoExposureEnabled: Bool = true
+    open var isFaceDrivenAutoExposureEnabled: Bool = false { willSet { _requireConfigurationLock("isFaceDrivenAutoExposureEnabled") } }
+    open var automaticallyAdjustsFaceDrivenAutoExposureEnabled: Bool = true { willSet { _requireConfigurationLock("automaticallyAdjustsFaceDrivenAutoExposureEnabled") } }
     open var isLowLightBoostSupported: Bool { false }
     open var isLowLightBoostEnabled: Bool { false }
-    open var automaticallyEnablesLowLightBoostWhenAvailable: Bool = false
-    open var isVideoHDREnabled: Bool = false
-    open var automaticallyAdjustsVideoHDREnabled: Bool = true
-    open var isGlobalToneMappingEnabled: Bool = false
+    open var automaticallyEnablesLowLightBoostWhenAvailable: Bool = false { willSet { _requireConfigurationLock("automaticallyEnablesLowLightBoostWhenAvailable") } }
+    open var isVideoHDREnabled: Bool = false { willSet { _requireConfigurationLock("isVideoHDREnabled") } }
+    open var automaticallyAdjustsVideoHDREnabled: Bool = true { willSet { _requireConfigurationLock("automaticallyAdjustsVideoHDREnabled") } }
+    open var isGlobalToneMappingEnabled: Bool = false { willSet { _requireConfigurationLock("isGlobalToneMappingEnabled") } }
 
     /// Sets the compensation (clamped to the camera's range, in its steps); the handler runs on the main queue.
     open func setExposureTargetBias(_ bias: Float, completionHandler handler: (@Sendable (CMTime) -> Void)? = nil) {
+        _requireConfigurationLock("setExposureTargetBias(_:completionHandler:)")
         let wanted = bias == Self.currentExposureTargetBias ? exposureTargetBias : bias
         let clamped = min(maxExposureTargetBias, max(minExposureTargetBias, wanted))
         lock.withLock { _bias = clamped }
@@ -889,15 +1035,19 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
 
     // MARK: White balance
 
-    /// Locked holds the camera's auto white balance where it is (Camera2's AWB lock); auto and continuous run it.
+    /// All three modes on a camera: continuous runs Camera2's auto white balance, auto runs it until it settles and
+    /// then locks (the mode becomes `.locked`, as on iOS), and locked holds it (`CONTROL_AWB_LOCK`).
     open func isWhiteBalanceModeSupported(_ whiteBalanceMode: AVCaptureDevice.WhiteBalanceMode) -> Bool {
         _camera != nil
     }
 
+    /// Needs the configuration lock, and a mode the device supports (else the app stops, where iOS raises).
     open var whiteBalanceMode: AVCaptureDevice.WhiteBalanceMode {
         get { lock.withLock { _whiteBalanceMode } }
         set {
-            guard isWhiteBalanceModeSupported(newValue) else { return }
+            _requireConfigurationLock("whiteBalanceMode")
+            _requireArgument(isWhiteBalanceModeSupported(newValue), "whiteBalanceMode",
+                             "the device doesn't support white balance mode \(newValue.rawValue)")
             lock.withLock {
                 _whiteBalanceMode = newValue
                 _lockedGains = nil
@@ -910,6 +1060,7 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     open var isAdjustingWhiteBalance: Bool { lock.withLock { _frameState?.isBalancingWhite ?? false } }
     /// With Camera2's manual post-processing capability.
     open var isLockingWhiteBalanceWithCustomDeviceGainsSupported: Bool { _camera?.hasManualPostProcessing ?? false }
+    /// Camera2 doesn't publish a largest gain; 4, about what iOS cameras report.
     open var maxWhiteBalanceGain: Float { 4 }
 
     /// The camera's gains (green 1) from its capture results while a session runs; else the locked ones, or 1.
@@ -919,22 +1070,35 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
         return locked ?? WhiteBalanceGains()
     }
 
-    /// The gains the camera's auto white balance picked: the same as `deviceWhiteBalanceGains` here.
-    open var grayWorldDeviceWhiteBalanceGains: AVCaptureDevice.WhiteBalanceGains { deviceWhiteBalanceGains }
+    /// The gains that would make the scene's average grey: while white balance is locked, estimated from the
+    /// preview's average colour (about twice a second); while auto white balance runs, the gains it picked.
+    open var grayWorldDeviceWhiteBalanceGains: AVCaptureDevice.WhiteBalanceGains {
+        if let state = lock.withLock({ _frameState }), state.grayWorldRedGain > 0, state.grayWorldBlueGain > 0 {
+            return WhiteBalanceGains(redGain: state.grayWorldRedGain, greenGain: 1, blueGain: state.grayWorldBlueGain)
+        }
+        return deviceWhiteBalanceGains
+    }
 
-    /// Locks white balance at the gains (each 1 through `maxWhiteBalanceGain`); `currentWhiteBalanceGains` keeps the
-    /// camera's. Without manual post-processing it locks the camera's own. The handler gets the timestamp of the
-    /// first frame with it, on the main queue.
+    /// Locks white balance at the gains, each 1 through `maxWhiteBalanceGain`; `currentWhiteBalanceGains` locks the
+    /// camera's own. Custom gains need `isLockingWhiteBalanceWithCustomDeviceGainsSupported` (Camera2's
+    /// `COLOR_CORRECTION_GAINS` with the `TRANSFORM_MATRIX` mode). As on iOS, other gains stop the app (iOS raises
+    /// `NSInvalidArgumentException`), and so does calling it without the configuration lock. The handler gets the
+    /// timestamp of the first frame with it, on the main queue.
     open func setWhiteBalanceModeLocked(with whiteBalanceGains: AVCaptureDevice.WhiteBalanceGains,
                                         completionHandler handler: (@Sendable (CMTime) -> Void)? = nil) {
-        let keep = whiteBalanceGains == Self.currentWhiteBalanceGains || !isLockingWhiteBalanceWithCustomDeviceGainsSupported
-        let top = maxWhiteBalanceGain
-        let gains = keep ? nil : WhiteBalanceGains(redGain: min(top, max(1, whiteBalanceGains.redGain)),
-                                                   greenGain: min(top, max(1, whiteBalanceGains.greenGain)),
-                                                   blueGain: min(top, max(1, whiteBalanceGains.blueGain)))
+        _requireConfigurationLock("setWhiteBalanceModeLocked(with:completionHandler:)")
+        let keep = whiteBalanceGains == Self.currentWhiteBalanceGains
+        if !keep {
+            _requireArgument(isLockingWhiteBalanceWithCustomDeviceGainsSupported, "setWhiteBalanceModeLocked(with:completionHandler:)",
+                             "the device doesn't take custom white balance gains")
+            let top = maxWhiteBalanceGain
+            let gains = [whiteBalanceGains.redGain, whiteBalanceGains.greenGain, whiteBalanceGains.blueGain]
+            _requireArgument(gains.allSatisfy { $0 >= 1 && $0 <= top }, "setWhiteBalanceModeLocked(with:completionHandler:)",
+                             "each gain must be 1 through maxWhiteBalanceGain (\(top)), not \(gains)")
+        }
         lock.withLock {
             _whiteBalanceMode = .locked
-            _lockedGains = gains
+            _lockedGains = keep ? nil : whiteBalanceGains
         }
         changed()
         _settingApplied(handler)
@@ -944,23 +1108,27 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
         await withCheckedContinuation { c in setWhiteBalanceModeLocked(with: whiteBalanceGains) { c.resume(returning: $0) } }
     }
 
-    /// Locks white balance at a temperature and tint, through `deviceWhiteBalanceGains(for:)`.
+    /// Locks white balance at a temperature and tint, through `deviceWhiteBalanceGains(for:)`, scaled so the
+    /// smallest gain is 1 and clamped to `maxWhiteBalanceGain`.
     open func setWhiteBalanceModeLocked(whiteBalanceTemperatureAndTintValues: AVCaptureDevice.WhiteBalanceTemperatureAndTintValues,
                                         handler: ((CMTime) -> Void)? = nil) {
         let gains = deviceWhiteBalanceGains(for: whiteBalanceTemperatureAndTintValues)
-        // Scaled so the smallest gain is 1, as the camera's gains are.
         let bottom = min(gains.redGain, gains.greenGain, gains.blueGain)
-        let scale = bottom > 0 ? 1 / bottom : 1
-        let scaled = WhiteBalanceGains(redGain: gains.redGain * scale, greenGain: gains.greenGain * scale, blueGain: gains.blueGain * scale)
+        let scale = bottom > 0 ? 1 / bottom : 1, top = maxWhiteBalanceGain
+        // Clamped both ways: dividing by the smallest gain can land a rounding step under 1.
+        func fit(_ g: Float) -> Float { min(top, max(1, g * scale)) }
+        let scaled = WhiteBalanceGains(redGain: fit(gains.redGain), greenGain: fit(gains.greenGain), blueGain: fit(gains.blueGain))
         nonisolated(unsafe) let handler = handler
         setWhiteBalanceModeLocked(with: scaled) { time in handler?(time) }
     }
 
     var _whiteBalanceSetting: CameraWhiteBalance {
         lock.withLock {
-            guard _whiteBalanceMode == .locked else { return .auto }
-            guard let g = _lockedGains else { return .locked }
-            return .gains(red: g.redGain, green: g.greenGain, blue: g.blueGain)
+            switch _whiteBalanceMode {
+            case .continuousAutoWhiteBalance: return .auto
+            case .autoWhiteBalance: return .once
+            case .locked: return _lockedGains.map { .gains(red: $0.redGain, green: $0.greenGain, blue: $0.blueGain) } ?? .locked
+            }
         }
     }
 
@@ -987,6 +1155,19 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
         for handler in handlers { handler(time) }
     }
 
+    /// A session's camera finished a one-shot focus, exposure or white balance: as on iOS, the mode becomes locked
+    /// (main queue).
+    func _controlsSettled(focus: Bool, exposure: Bool, whiteBalance: Bool) {
+        let changed = lock.withLock { () -> Bool in
+            var changed = false
+            if focus, _focusMode == .autoFocus { _focusMode = .locked; changed = true }
+            if exposure, _exposureMode == .autoExpose { _exposureMode = .locked; changed = true }
+            if whiteBalance, _whiteBalanceMode == .autoWhiteBalance { _whiteBalanceMode = .locked; _lockedGains = nil; changed = true }
+            return changed
+        }
+        if changed { self.changed() }
+    }
+
     /// The white point the gains make neutral, through linear sRGB.
     open func chromaticityValues(for whiteBalanceGains: AVCaptureDevice.WhiteBalanceGains) -> AVCaptureDevice.WhiteBalanceChromaticityValues {
         let r = Double(1 / max(0.0001, whiteBalanceGains.redGain)), g = Double(1 / max(0.0001, whiteBalanceGains.greenGain))
@@ -1005,23 +1186,19 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
         return WhiteBalanceGains(redGain: gr, greenGain: 1, blueGain: gb)
     }
 
-    /// The temperature (McCamy's approximation) of the gains' white point; the tint is 0.
+    /// The correlated colour temperature of the gains' white point (the closest point of the Planckian locus in
+    /// CIE 1960 uv), and its tint: the distance from the locus, scaled by 3000 as raw converters do, positive
+    /// towards magenta (below the locus) and negative towards green.
     open func temperatureAndTintValues(for whiteBalanceGains: AVCaptureDevice.WhiteBalanceGains) -> AVCaptureDevice.WhiteBalanceTemperatureAndTintValues {
         let c = chromaticityValues(for: whiteBalanceGains)
-        let n = (Double(c.x) - 0.3320) / (0.1858 - Double(c.y))
-        let cct = 449 * n * n * n + 3525 * n * n + 6823.3 * n + 5520.33
-        return WhiteBalanceTemperatureAndTintValues(temperature: Float(cct), tint: 0)
+        let (temperature, tint) = _WhiteBalanceMath.temperatureAndTint(x: Double(c.x), y: Double(c.y))
+        return WhiteBalanceTemperatureAndTintValues(temperature: Float(temperature), tint: Float(tint))
     }
 
-    /// The gains for a point on the Planckian locus (a cubic fit for 1667–25000 K); the tint isn't used.
+    /// The gains for a temperature (1667 through 25000 K) and tint, the inverse of
+    /// `temperatureAndTintValues(for:)`.
     open func deviceWhiteBalanceGains(for tempAndTintValues: AVCaptureDevice.WhiteBalanceTemperatureAndTintValues) -> AVCaptureDevice.WhiteBalanceGains {
-        let t = Double(min(25000, max(1667, tempAndTintValues.temperature)))
-        let x = t <= 4000 ? -0.2661239e9 / (t * t * t) - 0.2343589e6 / (t * t) + 0.8776956e3 / t + 0.179910
-            : -3.0258469e9 / (t * t * t) + 2.1070379e6 / (t * t) + 0.2226347e3 / t + 0.240390
-        let y: Double
-        if t <= 2222 { y = -1.1063814 * x * x * x - 1.34811020 * x * x + 2.18555832 * x - 0.20219683 }
-        else if t <= 4000 { y = -0.9549476 * x * x * x - 1.37418593 * x * x + 2.09137015 * x - 0.16748867 }
-        else { y = 3.0817580 * x * x * x - 5.87338670 * x * x + 3.75112997 * x - 0.37001483 }
+        let (x, y) = _WhiteBalanceMath.chromaticity(temperature: Double(tempAndTintValues.temperature), tint: Double(tempAndTintValues.tint))
         return deviceWhiteBalanceGains(for: WhiteBalanceChromaticityValues(x: Float(x), y: Float(y)))
     }
 
@@ -1039,7 +1216,8 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     open var videoZoomFactor: CGFloat {
         get { lock.withLock { _zoom } }
         set {
-            cancelVideoZoomRamp()
+            _requireConfigurationLock("videoZoomFactor")
+            _cancelRamp()
             _setZoom(newValue)
         }
     }
@@ -1054,7 +1232,8 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
 
     /// Zooms smoothly to the factor at a rate in powers of two per second, in steps on the main queue.
     open func ramp(toVideoZoomFactor factor: CGFloat, withRate rate: Float) {
-        cancelVideoZoomRamp()
+        _requireConfigurationLock("ramp(toVideoZoomFactor:withRate:)")
+        _cancelRamp()
         let target = min(maxAvailableVideoZoomFactor, max(1, factor))
         guard rate > 0 else { _setZoom(target); return }
         let timer = DispatchSource.makeTimerSource(queue: .main)
@@ -1066,13 +1245,18 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
             let current = self.videoZoomFactor
             let next = target > current ? min(target, current * factorPerStep) : max(target, current / factorPerStep)
             self._setZoom(next)
-            if next == target { self.cancelVideoZoomRamp() }
+            if next == target { self._cancelRamp() }
         }
         lock.withLock { _zoomRamp = timer }
         timer.resume()
     }
 
     open func cancelVideoZoomRamp() {
+        _requireConfigurationLock("cancelVideoZoomRamp()")
+        _cancelRamp()
+    }
+
+    private func _cancelRamp() {
         let timer = lock.withLock { () -> DispatchSourceTimer? in
             defer { _zoomRamp = nil }
             return _zoomRamp
@@ -1083,8 +1267,13 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     // MARK: Other state
 
     open var systemPressureState: AVCaptureDevice.SystemPressureState { SystemPressureState() }
-    open var activePrimaryConstituentDeviceSwitchingBehavior: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior { .unsupported }
-    open var primaryConstituentDeviceSwitchingBehavior: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior { .unsupported }
+    /// `.auto` on a virtual device (Android switches a logical camera's lenses as it zooms), else `.unsupported`.
+    open var activePrimaryConstituentDeviceSwitchingBehavior: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior {
+        isVirtualDevice ? .auto : .unsupported
+    }
+    open var primaryConstituentDeviceSwitchingBehavior: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior {
+        isVirtualDevice ? .auto : .unsupported
+    }
     open var activePrimaryConstituent: AVCaptureDevice? { nil }
     open var supportedFallbackPrimaryConstituentDevices: [AVCaptureDevice] { [] }
     open var fallbackPrimaryConstituentDevices: [AVCaptureDevice] = []
@@ -1098,7 +1287,7 @@ open class AVCaptureDevice: NSObject, @unchecked Sendable {
     open var isCameraLensSmudgeDetectionEnabled: Bool { false }
     open var cameraLensSmudgeDetectionStatus: AVCaptureCameraLensSmudgeDetectionStatus { .disabled }
     open var cameraLensSmudgeDetectionInterval: CMTime { .invalid }
-    open var isAutoVideoFrameRateEnabled: Bool = false
+    open var isAutoVideoFrameRateEnabled: Bool = false { willSet { _requireConfigurationLock("isAutoVideoFrameRateEnabled") } }
 
     open override var description: String { "<AVCaptureDevice \(localizedName) \(uniqueID)>" }
 }
@@ -1163,4 +1352,94 @@ extension AVCaptureDevice {
             }
         }
     }
+}
+
+/// Colour temperature and tint from scratch: the Planckian locus from Kim et al.'s cubic fit in CIE 1931 xy
+/// (1667 to 25000 K), its points and normals in CIE 1960 uv, and the closest locus point to a white point.
+enum _WhiteBalanceMath {
+    static let lowest = 1667.0, highest = 25000.0
+    /// How much a uv distance from the locus is scaled by to make a tint.
+    static let tintScale = 3000.0
+
+    /// The locus's xy at a temperature.
+    static func locusXY(_ kelvin: Double) -> (x: Double, y: Double) {
+        let t = min(highest, max(lowest, kelvin))
+        let x = t <= 4000 ? -0.2661239e9 / (t * t * t) - 0.2343589e6 / (t * t) + 0.8776956e3 / t + 0.179910
+            : -3.0258469e9 / (t * t * t) + 2.1070379e6 / (t * t) + 0.2226347e3 / t + 0.240390
+        let y: Double
+        if t <= 2222 { y = -1.1063814 * x * x * x - 1.34811020 * x * x + 2.18555832 * x - 0.20219683 }
+        else if t <= 4000 { y = -0.9549476 * x * x * x - 1.37418593 * x * x + 2.09137015 * x - 0.16748867 }
+        else { y = 3.0817580 * x * x * x - 5.87338670 * x * x + 3.75112997 * x - 0.37001483 }
+        return (x, y)
+    }
+
+    static func uv(x: Double, y: Double) -> (u: Double, v: Double) {
+        let d = -2 * x + 12 * y + 3
+        return (4 * x / d, 6 * y / d)
+    }
+
+    static func xy(u: Double, v: Double) -> (x: Double, y: Double) {
+        let d = 2 * u - 8 * v + 4
+        return (3 * u / d, 2 * v / d)
+    }
+
+    static func locusUV(_ kelvin: Double) -> (u: Double, v: Double) {
+        let p = locusXY(kelvin)
+        return uv(x: p.x, y: p.y)
+    }
+
+    /// The unit normal of the locus at a temperature, pointing to larger v (towards green).
+    static func normal(_ kelvin: Double) -> (u: Double, v: Double) {
+        let mired = 1e6 / kelvin
+        let a = locusUV(1e6 / (mired + 0.5)), b = locusUV(1e6 / max(1, mired - 0.5))
+        let du = b.u - a.u, dv = b.v - a.v, length = max(1e-12, (du * du + dv * dv).squareRoot())
+        var n = (u: -dv / length, v: du / length)
+        if n.v < 0 { n = (-n.u, -n.v) }
+        return n
+    }
+
+    static func temperatureAndTint(x: Double, y: Double) -> (temperature: Double, tint: Double) {
+        let p = uv(x: x, y: y)
+        func distance(_ mired: Double) -> Double {
+            let q = locusUV(1e6 / mired)
+            return (p.u - q.u) * (p.u - q.u) + (p.v - q.v) * (p.v - q.v)
+        }
+        // A coarse scan over reciprocal temperature, then a golden-section search around the best step.
+        let low = 1e6 / highest, high = 1e6 / lowest
+        var best = low, bestDistance = Double.greatestFiniteMagnitude
+        for step in 0...120 {
+            let m = low + (high - low) * Double(step) / 120
+            let d = distance(m)
+            if d < bestDistance { best = m; bestDistance = d }
+        }
+        let width = (high - low) / 120
+        var a = max(low, best - width), b = min(high, best + width)
+        let ratio = (5.0.squareRoot() - 1) / 2
+        for _ in 0..<60 {
+            let c = b - ratio * (b - a), d = a + ratio * (b - a)
+            if distance(c) < distance(d) { b = d } else { a = c }
+        }
+        let mired = (a + b) / 2, kelvin = 1e6 / mired
+        let q = locusUV(kelvin), n = normal(kelvin)
+        let offset = (p.u - q.u) * n.u + (p.v - q.v) * n.v
+        return (kelvin, -offset * tintScale)
+    }
+
+    static func chromaticity(temperature: Double, tint: Double) -> (x: Double, y: Double) {
+        let kelvin = min(highest, max(lowest, temperature))
+        let q = locusUV(kelvin), n = normal(kelvin)
+        let offset = -tint / tintScale
+        return xy(u: q.u + n.u * offset, v: q.v + n.v * offset)
+    }
+}
+
+/// What a device keeps for the features Android has no control for.
+final class _DeviceFeatureState: @unchecked Sendable {
+    struct Values {
+        var apertureRateLimit: Float = 0
+        var automaticExposureSignals = true
+    }
+    private let lock = NSLock()
+    private var values = Values()
+    func withLock<T>(_ body: (inout Values) -> T) -> T { lock.withLock { body(&values) } }
 }

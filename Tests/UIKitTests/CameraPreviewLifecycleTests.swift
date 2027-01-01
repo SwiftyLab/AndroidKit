@@ -70,8 +70,10 @@ extension SharedStateTests {
         try await withDevices { capture in
             let camera = try #require(AVCaptureDevice.default(for: .video))
             #expect(camera.isVirtualDevice && camera.constituentDevices.map(\.uniqueID) == ["camera:0", "camera:2"])
+            try camera.lockForConfiguration()
             camera.activeVideoMinFrameDuration = .invalid
             camera.activeVideoMaxFrameDuration = .invalid
+            camera.unlockForConfiguration()
             #expect(camera.activeVideoMinFrameDuration == CMTime(value: 1, timescale: 30))
             #expect(camera.activeVideoMaxFrameDuration == camera.activeVideoMinFrameDuration)
             let session = AVCaptureSession()

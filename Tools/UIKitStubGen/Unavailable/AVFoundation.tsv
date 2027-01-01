@@ -22,6 +22,10 @@ AVExternalSyncDevice	External sync devices are Apple camera accessories with no 
 AVExternalSyncDeviceStatus	External sync devices are Apple camera accessories with no Android API
 AVExternalSyncDeviceDelegate	External sync devices are Apple camera accessories with no Android API
 # AirPlay and the system's caption preview.
+AVRouteDetector	Route detection looks for AirPlay receivers, which Android doesn't have
+# Apple's ProRes storage for writing to external drives.
+AVAssetWriter/isProVideoStorageSupported	Pro video storage is Apple's ProRes recording storage, which Android doesn't have
+AVAssetWriter/usesProVideoStorage	Pro video storage is Apple's ProRes recording storage, which Android doesn't have
 AVPlayer/externalPlaybackVideoGravity	AirPlay video is Apple's; Android's player has no external playback to size
 AVPlayerLayer/setCaptionPreviewProfileID(_:position:text:)	Caption preview profiles are iOS accessibility settings with no Android counterpart
 AVPlayerLayer/stopShowingCaptionPreview()	Caption preview profiles are iOS accessibility settings with no Android counterpart
@@ -115,3 +119,9 @@ AVSemanticSegmentationMatte	Person and segmentation mattes come from Apple's dep
 AVSpatialVideoConfiguration	Spatial video and audio capture need Apple's stereo capture pipeline, which Android doesn't have
 # CoreAudioTypes' layout tag, which spatialAudioChannelLayoutTag above returns.
 AudioChannelLayoutTag	Spatial video and audio capture need Apple's stereo capture pipeline, which Android doesn't have
+# Capture: more of Apple's camera system and accessories.
+AVCaptureFraming	Smart framing is Apple's camera feature (with AVCaptureSmartFramingMonitor); Android's camera has no framing monitor
+AVCaptureDeviceInput/unfollowExternalSyncDevice()	External sync devices are Apple camera accessories with no Android API
+AVProVideoStorage	Pro video storage is space iOS sets aside for ProRes recording; Android has no reserved recording storage
+AVCaptureMovieFileOutput/usesProVideoStorage	Pro video storage is space iOS sets aside for ProRes recording; Android has no reserved recording storage
+AVCaptureSession/configuresApplicationAudioSessionForBluetoothHighQualityRecording	High-quality Bluetooth recording is an AirPods recording mode; Android records Bluetooth headsets over the hands-free profile only

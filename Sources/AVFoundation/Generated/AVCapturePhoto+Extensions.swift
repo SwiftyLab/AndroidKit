@@ -25,10 +25,6 @@ import UserNotifications
 import _CryptoExtras
 
 extension AVCapturePhoto {
-    public var bracketSettings: AVCaptureBracketedStillImageSettings? { _unimplemented("AVCapturePhoto.bracketSettings") }
-    public var cameraCalibrationData: AVCameraCalibrationData? { _unimplemented("AVCapturePhoto.cameraCalibrationData") }
-    public var depthData: AVDepthData? { _unimplemented("AVCapturePhoto.depthData") }
-    @discardableResult public func fileDataRepresentation(with customizer: any AVCapturePhotoFileDataRepresentationCustomizer) -> Data? { _unimplemented("AVCapturePhoto.fileDataRepresentation(with:)") }
     @available(Android, unavailable, message: "Not available on Android: Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide")
     public var portraitEffectsMatte: AVPortraitEffectsMatte? { _unimplemented("AVCapturePhoto.portraitEffectsMatte") }
     @available(Android, unavailable, message: "Not available on Android: Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide")

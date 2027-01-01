@@ -3,6 +3,7 @@ package com.soumyamahunt.androidkit;
 import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
 import android.graphics.PixelFormat;
@@ -68,8 +69,9 @@ import org.json.JSONObject;
  * (error code, message), 2 disconnected, 3 shutter (token), 4 photo finished (token, 1 if written, else the
  * message), 5 recording started, 6 recording finished (1 if it worked, else the message), 7 the frame state (the
  * focus, exposure and white balance states in bits 0, 1 and 2, the sensitivity, and the exposure time in
- * nanoseconds, focus distance, aperture, red, green and blue gains and timestamp in seconds as text), sent when it
- * changes, at most ten times a second.
+ * nanoseconds, focus distance, aperture, red, green and blue gains, timestamp in seconds, and, while white balance
+ * is locked, the red and blue gains that would make the preview's average grey, as text), sent when it changes, at
+ * most ten times a second, and 8 a one-shot control settled (focus, exposure and white balance in bits 0, 1 and 2).
  */
 public final class CaptureBridge implements TextureView.SurfaceTextureListener {
     static native void nativeEvent(long id, int kind, int a, int b, String text);
@@ -113,6 +115,15 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
     private float gainRed = 1, gainGreen = 1, gainBlue = 1;
     private ColorSpaceTransform lastTransform;
     private int fpsMin, fpsMax;
+    private float aperture;
+    private float recordLatitude, recordLongitude;
+    private boolean hasRecordLocation;
+    /** One-shot focus, exposure and white balance waiting to settle, and when they started. */
+    private boolean focusOnce, exposureOnce, whiteBalanceOnce;
+    private int onceResults;
+    private long onceStart;
+    private long lastGrayTime;
+    private float grayRed, grayBlue;
     private int photoWidth, photoHeight;
     private String lastState;
     private long lastStateTime;
@@ -244,6 +255,8 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
                 int[] capabilities = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
                 o.put("manualSensor", contains(capabilities, CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR));
                 o.put("manualPostProcessing", contains(capabilities, CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING));
+                o.put("poseTranslation", floats(c.get(CameraCharacteristics.LENS_POSE_TRANSLATION)));
+                o.put("poseRotation", floats(c.get(CameraCharacteristics.LENS_POSE_ROTATION)));
                 result.put(o);
             }
         } catch (CameraAccessException | JSONException | RuntimeException e) {
@@ -598,6 +611,7 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
             b.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
             b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, manualExposureNs);
             b.set(CaptureRequest.SENSOR_SENSITIVITY, manualISO);
+            if (aperture > 0) b.set(CaptureRequest.LENS_APERTURE, aperture);
         } else {
             b.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON);
         }
@@ -610,21 +624,27 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
             b.set(CaptureRequest.COLOR_CORRECTION_TRANSFORM, lastTransform != null ? lastTransform
                 : new ColorSpaceTransform(new int[] { 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1 }));
         } else {
+            // 0 locked, 2 continuous, 3 until it settles (then 0).
             b.set(CaptureRequest.CONTROL_AWB_MODE, CameraMetadata.CONTROL_AWB_MODE_AUTO);
             b.set(CaptureRequest.CONTROL_AWB_LOCK, whiteBalanceMode == 0);
         }
         b.set(CaptureRequest.FLASH_MODE, torch ? CameraMetadata.FLASH_MODE_TORCH : CameraMetadata.FLASH_MODE_OFF);
     }
 
-    /** The camera's frame rate range closest to the one asked for, or null for its default. */
+    /**
+     * The narrowest of the camera's frame rate ranges that holds the one asked for (the auto-exposure then keeps to
+     * it), else the closest; null for the camera's default.
+     */
     private Range<Integer> fpsRange() {
         if (fpsMax <= 0 || characteristics == null) return null;
         Range<Integer>[] ranges = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
         if (ranges == null) return null;
         Range<Integer> best = null;
-        int bestScore = Integer.MAX_VALUE;
+        long bestScore = Long.MAX_VALUE;
         for (Range<Integer> r : ranges) {
-            int score = Math.abs(r.getUpper() - fpsMax) * 4 + Math.abs(r.getLower() - fpsMin);
+            boolean holds = r.getLower() <= fpsMin && r.getUpper() >= fpsMax;
+            long score = holds ? (r.getUpper() - r.getLower())
+                : 1_000_000L + Math.abs(r.getUpper() - fpsMax) * 4L + Math.abs(r.getLower() - fpsMin);
             if (score < bestScore) {
                 best = r;
                 bestScore = score;
@@ -640,14 +660,91 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
         }
     };
 
+    /** Whether a one-shot control has had time to start: a few results and 100 ms since it was asked for. */
+    private boolean onceStarted() {
+        return onceResults >= 3 && SystemClock.uptimeMillis() - onceStart >= 100;
+    }
+
+    /**
+     * Locks a one-shot focus, exposure or white balance once the camera says it settled (or after three seconds),
+     * and reports which.
+     */
+    private void settleOneShots(TotalCaptureResult result) {
+        if (!focusOnce && !exposureOnce && !whiteBalanceOnce) return;
+        onceResults++;
+        if (!onceStarted()) return;
+        boolean late = SystemClock.uptimeMillis() - onceStart > 3000;
+        int settled = 0;
+        Integer af = result.get(CaptureResult.CONTROL_AF_STATE);
+        if (focusOnce && (late || af == null || af == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED
+            || af == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED || af == CaptureResult.CONTROL_AF_STATE_INACTIVE)) {
+            focusOnce = false;
+            focusMode = 0;
+            settled |= 1;
+        }
+        Integer ae = result.get(CaptureResult.CONTROL_AE_STATE);
+        if (exposureOnce && (late || ae == null || ae == CaptureResult.CONTROL_AE_STATE_CONVERGED
+            || ae == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED || ae == CaptureResult.CONTROL_AE_STATE_LOCKED)) {
+            exposureOnce = false;
+            exposureMode = 0;
+            settled |= 2;
+        }
+        Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE);
+        if (whiteBalanceOnce && (late || awb == null || awb == CaptureResult.CONTROL_AWB_STATE_CONVERGED
+            || awb == CaptureResult.CONTROL_AWB_STATE_LOCKED)) {
+            whiteBalanceOnce = false;
+            whiteBalanceMode = 0;
+            settled |= 4;
+        }
+        if (settled == 0) return;
+        repeat();
+        nativeEvent(id, 8, settled, 0, null);
+    }
+
+    /**
+     * While white balance is locked, the red and blue gains that would make the preview's average grey: its mean
+     * linear red, green and blue (from a small copy of the preview, twice a second) scaled into the current gains.
+     */
+    private void estimateGrayWorld(RggbChannelVector gains) {
+        if (whiteBalanceMode == 2 || whiteBalanceMode == 3 || gains == null || viewSurface == null || !view.isAvailable()) {
+            grayRed = 0;
+            grayBlue = 0;
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - lastGrayTime < 500) return;
+        lastGrayTime = now;
+        Bitmap small = view.getBitmap(32, 24);
+        if (small == null) return;
+        double r = 0, g = 0, b = 0;
+        int[] pixels = new int[small.getWidth() * small.getHeight()];
+        small.getPixels(pixels, 0, small.getWidth(), 0, 0, small.getWidth(), small.getHeight());
+        small.recycle();
+        for (int p : pixels) {
+            r += linear((p >> 16) & 0xff);
+            g += linear((p >> 8) & 0xff);
+            b += linear(p & 0xff);
+        }
+        if (r <= 0 || g <= 0 || b <= 0) return;
+        float green = Math.max(0.0001f, (gains.getGreenEven() + gains.getGreenOdd()) / 2);
+        grayRed = (float) (gains.getRed() / green * (g / r));
+        grayBlue = (float) (gains.getBlue() / green * (g / b));
+    }
+
+    private static double linear(int value) {
+        double c = value / 255.0;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
     /** Reports what the camera did for a frame when it changed, at most ten times a second. */
     private void frameState(TotalCaptureResult result) {
+        settleOneShots(result);
         ColorSpaceTransform transform = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM);
         if (transform != null && whiteBalanceMode != 1) lastTransform = transform;
         Long exposure = result.get(CaptureResult.SENSOR_EXPOSURE_TIME);
         Integer iso = result.get(CaptureResult.SENSOR_SENSITIVITY);
         Float distance = result.get(CaptureResult.LENS_FOCUS_DISTANCE);
-        Float aperture = result.get(CaptureResult.LENS_APERTURE);
+        Float lensAperture = result.get(CaptureResult.LENS_APERTURE);
         RggbChannelVector gains = result.get(CaptureResult.COLOR_CORRECTION_GAINS);
         Integer afState = result.get(CaptureResult.CONTROL_AF_STATE);
         Integer aeState = result.get(CaptureResult.CONTROL_AE_STATE);
@@ -660,8 +757,9 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
             || aeState == CaptureResult.CONTROL_AE_STATE_PRECAPTURE)) flags |= 2;
         if (awbState != null && awbState == CaptureResult.CONTROL_AWB_STATE_SEARCHING) flags |= 4;
         float green = gains == null ? 1 : Math.max(0.0001f, (gains.getGreenEven() + gains.getGreenOdd()) / 2);
+        estimateGrayWorld(gains);
         String state = (exposure == null ? 0 : exposure) + " " + (distance == null ? 0 : distance) + " "
-            + (aperture == null ? 0 : aperture) + " " + (gains == null ? 1 : gains.getRed() / green) + " 1 "
+            + (lensAperture == null ? 0 : lensAperture) + " " + (gains == null ? 1 : gains.getRed() / green) + " 1 "
             + (gains == null ? 1 : gains.getBlue() / green);
         String key = flags + " " + (iso == null ? 0 : iso) + " " + state;
         long now = SystemClock.uptimeMillis();
@@ -669,7 +767,7 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
         lastState = key;
         lastStateTime = now;
         double seconds = timestamp == null ? now / 1000.0 : timestamp / 1e9;
-        nativeEvent(id, 7, flags, iso == null ? 0 : iso, state + " " + seconds);
+        nativeEvent(id, 7, flags, iso == null ? 0 : iso, state + " " + seconds + " " + grayRed + " " + grayBlue);
     }
 
     private void repeat() {
@@ -705,6 +803,9 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
         generation++;
         if (recording) finishRecording(null);
         lastState = null;
+        focusOnce = false;
+        exposureOnce = false;
+        whiteBalanceOnce = false;
         if (session != null) {
             session.close();
             session = null;
@@ -745,11 +846,15 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
 
     /** 0 locked, 1 once, 2 continuous; the point in 0...1 of the sensor's image. */
     public void setFocus(int mode, float x, float y) {
+        // A one-shot focus already under way at the same point isn't started again.
+        boolean start = mode == 1 && (!focusOnce || x != focusX || y != focusY);
         focusMode = mode;
         focusX = x;
         focusY = y;
+        if (start) startOneShot();
+        focusOnce = mode == 1;
         repeat();
-        if (mode == 1) trigger(true, false);
+        if (start) trigger(true, false);
     }
 
     /** A set exposure time and sensitivity (both 0 for automatic exposure). */
@@ -765,8 +870,15 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
         repeat();
     }
 
-    /** 0 locked, 1 the gains, 2 automatic. */
+    private void startOneShot() {
+        onceResults = 0;
+        onceStart = SystemClock.uptimeMillis();
+    }
+
+    /** 0 locked, 1 the gains, 2 automatic, 3 automatic until it settles, then locked. */
     public void setWhiteBalance(int mode, float red, float green, float blue) {
+        if (mode == 3 && !whiteBalanceOnce) startOneShot();
+        whiteBalanceOnce = mode == 3;
         whiteBalanceMode = mode;
         gainRed = red;
         gainGreen = green;
@@ -781,6 +893,19 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
         repeat();
     }
 
+    /** The lens aperture (f-number) while exposure is manual; 0 or less for the camera's. */
+    /** The place written into the next recording's MP4 (MediaRecorder.setLocation), when set. */
+    public void setRecordingLocation(float latitude, float longitude, boolean set) {
+        recordLatitude = latitude;
+        recordLongitude = longitude;
+        hasRecordLocation = set;
+    }
+
+    public void setLensAperture(float fNumber) {
+        aperture = fNumber;
+        repeat();
+    }
+
     /** The largest JPEG size, used from the next start; 0 for the default. */
     public void setPhotoSize(int width, int height) {
         photoWidth = width;
@@ -788,12 +913,15 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
     }
 
     public void setExposure(int mode, float x, float y, float compensation) {
+        boolean start = mode == 1 && (!exposureOnce || x != exposureX || y != exposureY);
         exposureMode = mode;
         exposureX = x;
         exposureY = y;
         bias = compensation;
+        if (start) startOneShot();
+        exposureOnce = mode == 1;
         repeat();
-        if (mode == 1) trigger(false, true);
+        if (start) trigger(false, true);
     }
 
     private int orientationHint() {
@@ -907,6 +1035,7 @@ public final class CaptureBridge implements TextureView.SurfaceTextureListener {
                 made.setAudioEncodingBitRate(128_000);
             }
             made.setOrientationHint(orientationHint());
+            if (hasRecordLocation) made.setLocation(recordLatitude, recordLongitude);
             if (maxSeconds > 0) made.setMaxDuration((int) Math.min(Integer.MAX_VALUE, Math.round(maxSeconds * 1000)));
             if (maxBytes > 0) made.setMaxFileSize(maxBytes);
             made.setOnInfoListener((mr, what, extra) -> {

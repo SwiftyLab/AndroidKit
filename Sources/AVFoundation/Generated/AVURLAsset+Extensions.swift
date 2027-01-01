@@ -25,9 +25,6 @@ import UserNotifications
 import _CryptoExtras
 
 extension AVURLAsset {
-    @discardableResult public func compatibleTrack(for compositionTrack: AVCompositionTrack) -> AVAssetTrack? { _unimplemented("AVURLAsset.compatibleTrack(for:)") }
-    @discardableResult public func findCompatibleTrack(for compositionTrack: AVCompositionTrack) async throws -> AVAssetTrack? { _unimplemented("AVURLAsset.findCompatibleTrack(for:)") }
-    public func findCompatibleTrack(for compositionTrack: AVCompositionTrack, completionHandler: @escaping @Sendable (AVAssetTrack?, (any Error)?) -> Void) { _unimplemented("AVURLAsset.findCompatibleTrack(for:completionHandler:)") }
     public var resourceLoader: AVAssetResourceLoader { _unimplemented("AVURLAsset.resourceLoader") }
 }
 

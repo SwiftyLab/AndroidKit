@@ -17,6 +17,9 @@ extension FrameworkDemo {
             FrameworkDemo(title: "Trim and export", subtitle: "AVAssetExportSession copying a clip into a new file") {
                 AVFoundationAssetsExportViewController()
             },
+            FrameworkDemo(title: "Reader and writer", subtitle: "AVAssetReader sample counts, sample cursors and an AVAssetWriter tone") {
+                AVFoundationAssetsReaderWriterViewController()
+            },
             FrameworkDemo(title: "Composition editor", subtitle: "AVMutableComposition segments: insert, cut, slow down") {
                 AVFoundationAssetsCompositionViewController()
             },

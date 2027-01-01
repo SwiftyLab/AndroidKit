@@ -154,6 +154,8 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
     nonisolated(unsafe) private static var nextIdentifier = 1
     private let _progress = Progress(totalUnitCount: 100)
     var _location: URL?
+    /// The aggregate task this one downloads for, which its delegate hears about instead.
+    weak var _aggregate: AVAggregateAssetDownloadTask?
 
     init(session: AVAssetDownloadURLSession, asset: AVURLAsset, title: String?, artwork: Data?, destination: URL?, options: [String: Any]?,
          configuration: AVAssetDownloadConfiguration?) {
@@ -240,6 +242,18 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
 
     private var _delegate: (any AVAssetDownloadDelegate)? { _session._assetDelegate }
 
+    /// Sets the progress and announces it: Android's `Progress` doesn't announce its own changes, so observations
+    /// of `fractionCompleted` (or the unit counts) hear of them from here.
+    private func _setProgress(completed: Int64, total: Int64? = nil) {
+        let oldFraction = _progress.fractionCompleted, oldCompleted = _progress.completedUnitCount, oldTotal = _progress.totalUnitCount
+        if let total { _progress.totalUnitCount = total }
+        _progress.completedUnitCount = completed
+        if let total, total != oldTotal { KeyValueObservers.didChange(_progress, key: "totalUnitCount", from: oldTotal, to: total) }
+        if completed != oldCompleted { KeyValueObservers.didChange(_progress, key: "completedUnitCount", from: oldCompleted, to: completed) }
+        let fraction = _progress.fractionCompleted
+        if fraction != oldFraction { KeyValueObservers.didChange(_progress, key: "fractionCompleted", from: oldFraction, to: fraction) }
+    }
+
     func _finish(_ failure: (any Error)?) {
         let first: Bool = lock.withLock {
             guard _state != .completed else { return false }
@@ -249,7 +263,13 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
         }
         guard first else { return }
         let session = _session
+        let aggregate = _aggregate
         _session._deliver { [self] in
+            if let aggregate {
+                if failure == nil { for selection in aggregate._selections { _delegate?.urlSession(session, aggregateAssetDownloadTask: aggregate, didCompleteFor: selection) } }
+                _delegate?.urlSession(session, task: aggregate, didCompleteWithError: failure)
+                return
+            }
             if failure == nil, let location = lock.withLock({ _location }) {
                 (_delegate as (any AVAssetDownloadDelegate)?)?.urlSession(session, assetDownloadTask: self, didFinishDownloadingTo: location)
             }
@@ -293,7 +313,14 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
         let location = _destination ?? _AssetDownloadPackage.newLocation(title: _title ?? _configuration?._title)
         lock.withLock { _location = location }
         let session = _session
-        _session._deliver { [self] in _delegate?.urlSession(session, assetDownloadTask: self, willDownloadTo: location) }
+        let aggregate = _aggregate
+        _session._deliver { [self] in
+            if let aggregate {
+                _delegate?.urlSession(session, aggregateAssetDownloadTask: aggregate, willDownloadTo: location)
+            } else {
+                _delegate?.urlSession(session, assetDownloadTask: self, willDownloadTo: location)
+            }
+        }
         do {
             try FileManager.default.createDirectory(at: location, withIntermediateDirectories: true)
             var manifest = _AssetDownloadPackage.Manifest(source: _asset.url.absoluteString, title: _title ?? _configuration?._title)
@@ -355,7 +382,7 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
                 let name = "media.\(ext)"
                 try data.write(to: location.appendingPathComponent(name))
                 manifest.media = name
-                _progress.completedUnitCount = _progress.totalUnitCount
+                _setProgress(completed: 1, total: 1)
             }
             guard _checkpoint() else { throw NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled, userInfo: [NSLocalizedDescriptionKey: "cancelled"]) }
             try manifest.write(to: location)
@@ -375,7 +402,7 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
         var lastMap: URL?
         let total = playlist.duration
         var loaded = 0.0
-        if reportsProgress { _progress.totalUnitCount = Int64(max(1, playlist.segments.count)) }
+        if reportsProgress { _setProgress(completed: 0, total: Int64(max(1, playlist.segments.count))) }
         for (index, segment) in playlist.segments.enumerated() {
             guard _checkpoint() else { throw NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled, userInfo: [NSLocalizedDescriptionKey: "cancelled"]) }
             if let map = segment.map, map != lastMap {
@@ -400,12 +427,19 @@ open class AVAssetDownloadTask: URLSessionTask, @unchecked Sendable {
                 _loaded = [CMTimeRange(start: .zero, duration: CMTime(seconds: loaded, preferredTimescale: 1000))]
                 return _loaded.map { NSValue(timeRange: $0) }
             }
-            _progress.completedUnitCount = Int64(index + 1)
+            _setProgress(completed: Int64(index + 1))
             let expected = CMTimeRange(start: .zero, duration: CMTime(seconds: total, preferredTimescale: 1000))
             let session = _session
+            let aggregate = _aggregate
             _session._deliver { [self] in
-                (_delegate as (any AVAssetDownloadDelegate)?)?.urlSession(session, assetDownloadTask: self, didLoad: range, totalTimeRangesLoaded: all,
-                                                                          timeRangeExpectedToLoad: expected)
+                if let aggregate {
+                    let selection = aggregate._selections.first ?? _asset._preferredSelection()
+                    _delegate?.urlSession(session, aggregateAssetDownloadTask: aggregate, didLoad: range, totalTimeRangesLoaded: all,
+                                          timeRangeExpectedToLoad: expected, for: selection)
+                } else {
+                    (_delegate as (any AVAssetDownloadDelegate)?)?.urlSession(session, assetDownloadTask: self, didLoad: range, totalTimeRangesLoaded: all,
+                                                                              timeRangeExpectedToLoad: expected)
+                }
             }
         }
     }
@@ -426,6 +460,7 @@ open class AVAggregateAssetDownloadTask: URLSessionTask, @unchecked Sendable {
                                      configuration: configuration)
         _selections = mediaSelections
         super.init()
+        _inner._aggregate = self
     }
 
     open var urlAsset: AVURLAsset { _inner.urlAsset }

@@ -29,6 +29,7 @@ extension AVCaptureSession {
     public func addControl(_ control: AVCaptureControl) { _unimplemented("AVCaptureSession.addControl(_:)") }
     @available(Android, unavailable, message: "Not available on Android: Camera Control is the iPhone camera button; Android has no such hardware control")
     @discardableResult public func canAddControl(_ control: AVCaptureControl) -> Bool { _unimplemented("AVCaptureSession.canAddControl(_:)") }
+    @available(Android, unavailable, message: "Not available on Android: High-quality Bluetooth recording is an AirPods recording mode; Android records Bluetooth headsets over the hands-free profile only")
     public var configuresApplicationAudioSessionForBluetoothHighQualityRecording: Bool { get { _unimplemented("AVCaptureSession.configuresApplicationAudioSessionForBluetoothHighQualityRecording") } set { _unimplemented("AVCaptureSession.configuresApplicationAudioSessionForBluetoothHighQualityRecording") } }
     @available(Android, unavailable, message: "Not available on Android: Camera Control is the iPhone camera button; Android has no such hardware control")
     public var controls: [AVCaptureControl] { _unimplemented("AVCaptureSession.controls") }

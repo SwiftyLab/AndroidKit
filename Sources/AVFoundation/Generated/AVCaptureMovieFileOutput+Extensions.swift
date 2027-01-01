@@ -31,8 +31,7 @@ extension AVCaptureMovieFileOutput {
     public var isCinematicVideoMetadataCaptureEnabled: Bool { get { _unimplemented("AVCaptureMovieFileOutput.isCinematicVideoMetadataCaptureEnabled") } set { _unimplemented("AVCaptureMovieFileOutput.isCinematicVideoMetadataCaptureEnabled") } }
     @available(Android, unavailable, message: "Not available on Android: Spatial video and audio capture need Apple's stereo capture pipeline, which Android doesn't have")
     public var isSpatialVideoCaptureEnabled: Bool { get { _unimplemented("AVCaptureMovieFileOutput.isSpatialVideoCaptureEnabled") } set { _unimplemented("AVCaptureMovieFileOutput.isSpatialVideoCaptureEnabled") } }
-    public var metadata: [AVMetadataItem]? { get { _unimplemented("AVCaptureMovieFileOutput.metadata") } set { _unimplemented("AVCaptureMovieFileOutput.metadata") } }
-    public func setPrimaryConstituentDeviceSwitchingBehaviorForRecording(_ switchingBehavior: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior, restrictedSwitchingBehaviorConditions: AVCaptureDevice.PrimaryConstituentDeviceRestrictedSwitchingBehaviorConditions) { _unimplemented("AVCaptureMovieFileOutput.setPrimaryConstituentDeviceSwitchingBehaviorForRecording(_:restrictedSwitchingBehaviorConditions:)") }
+    @available(Android, unavailable, message: "Not available on Android: Pro video storage is space iOS sets aside for ProRes recording; Android has no reserved recording storage")
     public var usesProVideoStorage: Bool { get { _unimplemented("AVCaptureMovieFileOutput.usesProVideoStorage") } set { _unimplemented("AVCaptureMovieFileOutput.usesProVideoStorage") } }
 }
 

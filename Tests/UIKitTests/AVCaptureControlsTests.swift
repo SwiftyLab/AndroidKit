@@ -108,10 +108,10 @@ extension SharedStateTests {
             defer { session.stopRunning() }
             try camera.lockForConfiguration()
             nonisolated(unsafe) var exposed: CMTime?
-            // Out-of-range values are clamped to the format's.
+            // Out-of-range exposure values are clamped to the format's; white balance gains must be in range, as on iOS.
             camera.setExposureModeCustom(duration: CMTime(value: 1, timescale: 2), iso: 50) { exposed = $0 }
             camera.setFocusModeLocked(lensPosition: 0.75, completionHandler: nil)
-            camera.setWhiteBalanceModeLocked(with: .init(redGain: 2, greenGain: 1, blueGain: 9), completionHandler: nil)
+            camera.setWhiteBalanceModeLocked(with: .init(redGain: 2, greenGain: 1, blueGain: 4), completionHandler: nil)
             camera.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 60)
             camera.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 24)
             camera.unlockForConfiguration()

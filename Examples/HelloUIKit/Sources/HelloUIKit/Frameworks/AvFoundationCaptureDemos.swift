@@ -10,7 +10,7 @@ extension FrameworkDemo {
             FrameworkDemo(title: "Cameras on this device", subtitle: "AVCaptureDevice discovery, formats and ranges") {
                 CaptureDevicesDemoViewController()
             },
-            FrameworkDemo(title: "Manual camera", subtitle: "Custom exposure, lens position, white balance gains and frame rate") {
+            FrameworkDemo(title: "Manual camera", subtitle: "Custom exposure, lens position, frame-rate picker and white balance lock") {
                 ManualCameraDemoViewController()
             },
             FrameworkDemo(title: "Microphone samples", subtitle: "AVCaptureAudioDataOutput sample buffers and audio channel levels") {

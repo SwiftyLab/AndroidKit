@@ -1,4 +1,5 @@
 @testable import AVFoundation
+import CoreMedia
 import Foundation
 import Testing
 import UIKit
@@ -89,7 +90,9 @@ extension SharedStateTests {
             #expect(port.sourceDeviceType == camera.deviceType && port.formatDescription != nil && port.clock != nil)
             #expect(input.ports(for: .video, sourceDeviceType: nil, sourceDevicePosition: .front).isEmpty)
             #expect(!input.isAudioZoomSupported && !input.isWindNoiseRemovalSupported && !input.isExternalSyncSupported)
-            #expect(!input.isLockedVideoFrameDurationSupported && input.isMultichannelAudioModeSupported(.none))
+            // The back camera's fixed 30 fps range is one it can hold exactly.
+            #expect(input.isLockedVideoFrameDurationSupported && input.isMultichannelAudioModeSupported(.none))
+            #expect(camera.minSupportedLockedVideoFrameDuration == CMTime(value: 1, timescale: 30))
             let session = AVCaptureSession()
             let output = AVCapturePhotoOutput()
             session.beginConfiguration()

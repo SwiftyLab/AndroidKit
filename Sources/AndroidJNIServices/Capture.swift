@@ -71,7 +71,8 @@ public final class JNICapture: CaptureServices, @unchecked Sendable {
                               torchStrengthLevels: Int(number("torchLevels") ?? 0), hasStabilization: (o["stabilization"] as? Bool) ?? false,
                               physicalCameras: ((o["physical"] as? [Any]) ?? []).compactMap { $0 as? String },
                               hasManualSensor: (o["manualSensor"] as? Bool) ?? false,
-                              hasManualPostProcessing: (o["manualPostProcessing"] as? Bool) ?? false)
+                              hasManualPostProcessing: (o["manualPostProcessing"] as? Bool) ?? false,
+                              poseTranslation: doubles(o["poseTranslation"]), poseRotation: doubles(o["poseRotation"]))
         }
     }
 
@@ -202,6 +203,10 @@ final class JNICameraSession: CameraSessionHandle {
         void("setManualExposure", "(JI)V", [jvalue(long: Int64((duration * 1e9).rounded())), jvalue(int: Int32(clamping: iso))])
     }
 
+    func setRecordingLocation(latitude: Double, longitude: Double, set: Bool) {
+        void("setRecordingLocation", "(FFZ)V", [jvalue(float: Float(latitude)), jvalue(float: Float(longitude)), jvalue(bool: set)])
+    }
+
     func setLensFocusDistance(_ dioptres: Double?) { void("setLensFocusDistance", "(F)V", [jvalue(float: Float(dioptres ?? -1))]) }
 
     func setWhiteBalance(_ whiteBalance: CameraWhiteBalance) {
@@ -210,6 +215,7 @@ final class JNICameraSession: CameraSessionHandle {
         case .locked: args = (0, 1, 1, 1)
         case let .gains(r, g, b): args = (1, r, g, b)
         case .auto: args = (2, 1, 1, 1)
+        case .once: args = (3, 1, 1, 1)
         }
         void("setWhiteBalance", "(IFFF)V", [jvalue(int: args.0), jvalue(float: args.1), jvalue(float: args.2), jvalue(float: args.3)])
     }
@@ -217,6 +223,8 @@ final class JNICameraSession: CameraSessionHandle {
     func setFrameRateRange(min: Double, max: Double) {
         void("setFrameRateRange", "(II)V", [jvalue(int: Int32(min.rounded())), jvalue(int: Int32(max.rounded()))])
     }
+
+    func setLensAperture(_ fNumber: Double?) { void("setLensAperture", "(F)V", [jvalue(float: Float(fNumber ?? 0))]) }
 
     func setPhotoSize(width: Int, height: Int) {
         void("setPhotoSize", "(II)V", [jvalue(int: Int32(clamping: width)), jvalue(int: Int32(clamping: height))])
@@ -247,19 +255,20 @@ final class JNICameraSession: CameraSessionHandle {
         case 4: .photoFinished(token: Int(a), error: b == 1 ? nil : (message ?? "Couldn't take the photo"))
         case 5: .recordingStarted
         case 7: .frameState(frameState(flags: Int(a), iso: Int(b), message ?? ""))
+        case 8: .controlsSettled(focus: a & 1 != 0, exposure: a & 2 != 0, whiteBalance: a & 4 != 0)
         default: .recordingFinished(error: a == 1 ? nil : (message ?? "The recording failed"))
         }
     }
 
     /// The frame state from its flags, sensitivity and text (exposure in nanoseconds, focus distance, aperture, the
-    /// three gains and the timestamp in seconds).
+    /// three gains, the timestamp in seconds, and the grey world red and blue gains, 0 when not known).
     static func frameState(flags: Int, iso: Int, _ text: String) -> CameraFrameState {
         let n = text.split(separator: " ").map { Double($0) ?? 0 }
         func at(_ i: Int, _ fallback: Double = 0) -> Double { i < n.count ? n[i] : fallback }
         return CameraFrameState(exposureDuration: at(0) / 1e9, iso: iso, focusDistance: at(1), aperture: at(2),
                                 redGain: Float(at(3, 1)), greenGain: Float(at(4, 1)), blueGain: Float(at(5, 1)),
                                 isFocusing: flags & 1 != 0, isExposing: flags & 2 != 0, isBalancingWhite: flags & 4 != 0,
-                                timestamp: at(6))
+                                timestamp: at(6), grayWorldRedGain: Float(at(7)), grayWorldBlueGain: Float(at(8)))
     }
 }
 #endif

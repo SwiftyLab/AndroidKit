@@ -25,16 +25,13 @@ import UserNotifications
 import _CryptoExtras
 
 extension AVCaptureDeviceInput {
-    public var activeExternalSyncVideoFrameDuration: CMTime { _unimplemented("AVCaptureDeviceInput.activeExternalSyncVideoFrameDuration") }
-    public var activeLockedVideoFrameDuration: CMTime { get { _unimplemented("AVCaptureDeviceInput.activeLockedVideoFrameDuration") } set { _unimplemented("AVCaptureDeviceInput.activeLockedVideoFrameDuration") } }
     @available(Android, unavailable, message: "Not available on Android: External sync devices are Apple camera accessories with no Android API")
     public var externalSyncDevice: AVExternalSyncDevice? { _unimplemented("AVCaptureDeviceInput.externalSyncDevice") }
     @available(Android, unavailable, message: "Not available on Android: External sync devices are Apple camera accessories with no Android API")
     public func follow(_ externalSyncDevice: AVExternalSyncDevice, videoFrameDuration frameDuration: CMTime, delegate: (any AVExternalSyncDeviceDelegate)?) { _unimplemented("AVCaptureDeviceInput.follow(_:videoFrameDuration:delegate:)") }
-    public var isAudioZoomEnabled: Bool { get { _unimplemented("AVCaptureDeviceInput.isAudioZoomEnabled") } set { _unimplemented("AVCaptureDeviceInput.isAudioZoomEnabled") } }
     @available(Android, unavailable, message: "Not available on Android: Cinematic video is recorded by Apple's camera system, which Android doesn't have")
     public var isCinematicVideoCaptureEnabled: Bool { get { _unimplemented("AVCaptureDeviceInput.isCinematicVideoCaptureEnabled") } set { _unimplemented("AVCaptureDeviceInput.isCinematicVideoCaptureEnabled") } }
-    public var simulatedAperture: Float { get { _unimplemented("AVCaptureDeviceInput.simulatedAperture") } set { _unimplemented("AVCaptureDeviceInput.simulatedAperture") } }
+    @available(Android, unavailable, message: "Not available on Android: External sync devices are Apple camera accessories with no Android API")
     public func unfollowExternalSyncDevice() { _unimplemented("AVCaptureDeviceInput.unfollowExternalSyncDevice()") }
 }
 

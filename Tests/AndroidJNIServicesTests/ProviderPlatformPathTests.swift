@@ -43,6 +43,18 @@ import UIKitPlatform
         }
         #expect(state.iso == 200 && state.isExposing && state.isFocusing)
         #expect(state.timestamp == 0 && state.greenGain == 1)
+        #expect(state.grayWorldRedGain == 0 && state.grayWorldBlueGain == 0)
+    }
+
+    @Test func captureEventsCarryGrayWorldGainsAndSettledControls() {
+        let decode = JNICameraSession.sessionEvent
+        guard case let .frameState(state) = decode(7, 4, 100, "8000000 0.5 1.8 1.9 1 2.3 12.5 2.1 1.7") else {
+            Issue.record("Expected frame metadata")
+            return
+        }
+        #expect(state.exposureDuration == 0.008 && state.isBalancingWhite && state.timestamp == 12.5)
+        #expect(state.grayWorldRedGain == 2.1 && state.grayWorldBlueGain == 1.7)
+        #expect(decode(8, 5, 0, nil) == .controlsSettled(focus: true, exposure: false, whiteBalance: true))
     }
 
     @Test func missingCoordinatesAndMalformedDiscoveryPayloads() throws {

@@ -114,12 +114,18 @@ extension SharedStateTests.PlaybackServiceFallbackTests {
         #expect(engine.outputConnectionPoints(for: inputMixer, outputBus: 0).first?.node === outputMixer)
     }
 
-    @Test func focusFallsBackToTheManualPositionWhileNoFrameIsAvailable() {
+    @Test func focusFallsBackToTheManualPositionWhileNoFrameIsAvailable() throws {
         var camera = FakeCapture.back
         camera.hasManualSensor = true
+        // The camera is listed, so the device can be locked for configuration.
+        let savedCapture = CaptureServicesOverride.capture
+        CaptureServicesOverride.capture = FakeCapture([camera])
+        defer { CaptureServicesOverride.capture = savedCapture }
         let device = AVCaptureDevice(camera: camera)
         #expect(device.lensPosition == 1)
+        try device.lockForConfiguration()
         device.setFocusModeLocked(lensPosition: 0.25, completionHandler: nil)
+        device.unlockForConfiguration()
         #expect(device.focusMode == .locked)
         #expect(abs(device.lensPosition - 0.25) < 0.001)
         let session = AVCaptureSession()

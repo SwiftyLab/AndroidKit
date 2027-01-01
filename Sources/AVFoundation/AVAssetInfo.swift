@@ -134,6 +134,9 @@ struct _TrackInfo: @unchecked Sendable {
     var isEnabled = true
     var timescale: Int32 = 600
     var timeRange: CMTimeRange = CMTimeRange(start: .zero, duration: .zero)
+    /// Where the track's media starts playing (an edit list's media time, or gapless audio's priming); invalid when
+    /// the media plays from its start.
+    var mediaStart: CMTime = .invalid
     var naturalSize: CGSize = .zero
     var preferredTransform: CGAffineTransform = .identity
     var volume: Float = 0
@@ -200,6 +203,7 @@ enum _AssetLoader {
                 ]))
             }
             if let info = _MP4Reader.read(url: url) { return .success(info) }
+            if let info = _SoundFile.info(url: url) { return .success(info) }
         }
         let services = Self.services()
         if let services, let description = services.describe(url: url.absoluteString, headers: headers) {

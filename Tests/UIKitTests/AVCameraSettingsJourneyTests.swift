@@ -18,7 +18,11 @@ extension SharedStateTests {
         let oldPreferred = AVCaptureDevice.userPreferredCamera
         let permissions = FakeMedia()
         permissions.grants = [.camera: .granted, .microphone: .granted]
-        CaptureServicesOverride.capture = FakeCapture([FakeCapture.back, FakeCapture.front])
+        // Custom exposure and white balance gains need Camera2's manual capabilities, as iOS checks them too.
+        var manualBack = FakeCapture.back
+        manualBack.hasManualSensor = true
+        manualBack.hasManualPostProcessing = true
+        CaptureServicesOverride.capture = FakeCapture([manualBack, FakeCapture.front])
         MediaServicesOverride.media = permissions
         AVCaptureDevice._forgetDevices()
         defer {

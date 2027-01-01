@@ -24,6 +24,7 @@ import UniformTypeIdentifiers
 import UserNotifications
 import _CryptoExtras
 
+@available(Android, unavailable, message: "Not available on Android: Smart framing is Apple's camera feature (with AVCaptureSmartFramingMonitor); Android's camera has no framing monitor")
 open class AVCaptureFraming: NSObject {
     open var aspectRatio: AVCaptureDevice.AspectRatio { _unimplemented("AVCaptureFraming.aspectRatio") }
     open var zoomFactor: Float { _unimplemented("AVCaptureFraming.zoomFactor") }
