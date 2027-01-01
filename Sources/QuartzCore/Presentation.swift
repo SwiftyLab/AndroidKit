@@ -741,7 +741,8 @@ func _vector(_ v: Any?) -> [Double]? {
     switch v {
     case let p as CGPoint: return [Double(p.x), Double(p.y)]
     case let s as CGSize: return [Double(s.width), Double(s.height)]
-    case let r as CGRect: return [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height)]
+    // The raw fields: a difference of rects can have a negative size, which minX and width would standardize away.
+    case let r as CGRect: return [Double(r.origin.x), Double(r.origin.y), Double(r.size.width), Double(r.size.height)]
     case let c as CGColor:
         let x = c.rgba
         return [Double(x.r), Double(x.g), Double(x.b), Double(x.a)]

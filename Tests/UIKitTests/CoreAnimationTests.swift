@@ -149,6 +149,22 @@ extension SharedStateTests {
         #expect(abs(x(l, t0 + 0.5) - 60) < 1e-6)
     }
 
+    @Test func additiveBoundsShrinkFromANegativeSizeDelta() {
+        // What UIView.animate adds when a view grows from 100 to 300 wide: the old size minus the new.
+        let l = layer()
+        l.bounds = CGRect(x: 0, y: 0, width: 300, height: 40)
+        let a = CABasicAnimation(keyPath: "bounds")
+        a.fromValue = CGRect(origin: .zero, size: CGSize(width: -200, height: 0))
+        a.toValue = CGRect.zero
+        a.isAdditive = true
+        a.duration = 1
+        a.beginTime = t0
+        a.timingFunction = CAMediaTimingFunction(name: .linear)
+        l.add(a, forKey: "grow")
+        let halfway = l._presented("bounds", t0 + 0.5) as? CGRect
+        #expect(halfway?.origin.x == 0 && halfway?.size.width == 200)
+    }
+
     @Test func transformsInterpolateByRotation() {
         let l = layer()
         let a = CABasicAnimation(keyPath: "transform")
