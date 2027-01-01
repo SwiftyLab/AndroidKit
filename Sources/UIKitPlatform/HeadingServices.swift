@@ -71,6 +71,19 @@ extension LocationServicesOverride {
 /// The geometry behind a heading. Rotation matrices are 3 × 3, row by row, and turn a vector on the device's axes
 /// (x to the right, y to the top, z out of the screen) into one on the world's (east, north, up).
 public enum HeadingMath {
+    /// The largest likely error of a heading, in degrees: the rotation vector sensor's own estimate (radians) when
+    /// it gives a positive one (some devices' fusion reports 0, which isn't a perfect heading), else a guess from
+    /// the magnetometer's `ASENSOR_STATUS_*` (3 high, 2 medium, 1 low); negative when neither says.
+    public static func accuracy(rotationEstimate: Double?, fieldStatus: Int32) -> Double {
+        if let rotationEstimate, rotationEstimate > 0 { return rotationEstimate * 180 / .pi }
+        switch fieldStatus {
+        case 3: return 10
+        case 2: return 20
+        case 1: return 40
+        default: return -1
+        }
+    }
+
     /// The rotation a rotation vector sensor reports: the vector part of a unit quaternion, and its scalar part when
     /// the sensor gives it (else it's worked out).
     public static func rotationMatrix(x: Double, y: Double, z: Double, w: Double? = nil) -> [Double] {

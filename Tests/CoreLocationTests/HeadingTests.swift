@@ -180,6 +180,13 @@ extension LocationManagerTests {
         return HeadingMath.rotationMatrix(x: axis.0 * sin(half), y: axis.1 * sin(half), z: axis.2 * sin(half), w: cos(half))
     }
 
+    @Test func aZeroSensorEstimateIsntAPerfectHeading() {
+        #expect(close(HeadingMath.accuracy(rotationEstimate: .pi / 18, fieldStatus: 1), 10))
+        #expect(HeadingMath.accuracy(rotationEstimate: 0, fieldStatus: 3) == 10)
+        #expect(HeadingMath.accuracy(rotationEstimate: -1, fieldStatus: 1) == 40)
+        #expect(HeadingMath.accuracy(rotationEstimate: nil, fieldStatus: 0) < 0)
+    }
+
     @Test func flatDeviceHeadings() {
         let identity = rotation(0, axis: (0, 0, 1))
         #expect(close(HeadingMath.heading(rotation: identity, axis: .top), 0))

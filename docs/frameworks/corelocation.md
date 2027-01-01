@@ -112,7 +112,8 @@ The app's manifest must declare the permissions it uses:
   it, the subclass's method isn't called; implement it in the conforming class (and override it in subclasses).
 - **Headings** come from the NDK's sensors: the rotation vector sensor (which fuses the magnetometer, accelerometer
   and gyroscope and estimates its own accuracy), else the accelerometer and magnetometer, smoothed, with the
-  accuracy guessed from the magnetometer's status (10°, 20° or 40°, negative when unreliable). `headingAvailable()`
+  accuracy guessed from the magnetometer's status (10°, 20° or 40°, negative when unreliable). Some devices'
+  rotation vector estimates 0, which gets the magnetometer's guess too. `headingAvailable()`
   is whether the device has them; without them `startUpdatingHeading()` reports nothing, as on an iOS device
   without a compass. Updates come about 20 times a second, filtered by `headingFilter`. The heading is the
   direction of the `headingOrientation`'s top edge along the ground, turning toward where the device's back faces

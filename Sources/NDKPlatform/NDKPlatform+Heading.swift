@@ -30,7 +30,7 @@ final class NDKHeading: HeadingService {
     /// What `auk_heading_start` started: 2 the rotation vector, 1 the accelerometer, 0 nothing.
     private var mode: Int32 = 0
     private var rotation: [Double]?
-    private var rotationAccuracy: Double = -1
+    private var rotationEstimate: Double?
     private var gravity: (Double, Double, Double)?
     private var field: (Double, Double, Double)?
     private var fieldStatus: Int32 = -1
@@ -43,6 +43,7 @@ final class NDKHeading: HeadingService {
     func startUpdates(axis: HeadingAxis, onSample: @escaping (HeadingSample) -> Void) -> (any LocationUpdates)? {
         if subscribers.isEmpty {
             rotation = nil
+            rotationEstimate = nil
             gravity = nil
             field = nil
             fieldStatus = -1
@@ -76,7 +77,7 @@ final class NDKHeading: HeadingService {
             guard count >= 3 else { return }
             let w = count >= 4 ? Double(values[3]) : nil
             rotation = HeadingMath.rotationMatrix(x: Double(values[0]), y: Double(values[1]), z: Double(values[2]), w: w)
-            rotationAccuracy = count >= 5 && values[4] >= 0 ? Double(values[4]) * 180 / .pi : -1
+            rotationEstimate = count >= 5 ? Double(values[4]) : nil
             emit()
         case 1:
             gravity = Self.smooth(gravity, (Double(values[0]), Double(values[1]), Double(values[2])))
@@ -106,15 +107,7 @@ final class NDKHeading: HeadingService {
             matrix = nil
         }
         guard let matrix else { return }
-        var accuracy = rotationAccuracy
-        if mode != 2 || accuracy < 0 {
-            switch fieldStatus {
-            case Self.high: accuracy = 10
-            case Self.medium: accuracy = 20
-            case Self.low: accuracy = 40
-            default: accuracy = -1
-            }
-        }
+        let accuracy = HeadingMath.accuracy(rotationEstimate: mode == 2 ? rotationEstimate : nil, fieldStatus: fieldStatus)
         let raw = field ?? (0, 0, 0)
         let time = Date().timeIntervalSince1970
         let needsCalibration = fieldStatus == Self.unreliable || fieldStatus == Self.low
