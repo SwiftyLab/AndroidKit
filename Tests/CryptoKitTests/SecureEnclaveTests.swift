@@ -27,8 +27,11 @@ import Security
         #endif
     }
 
-    @Test func accessControlThatNeedsTheUserIsRefused() throws {
-        let control = try #require(SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, nil))
+    @Test func accessControlTheKeystoreCantCheckIsRefused() throws {
+        // User presence, biometry and the passcode bind the key to the user on Android (LocalAuthentication's
+        // tests), so what happens then depends on the device. An application password can't be checked anywhere.
+        let control = try #require(SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+                                                                   .applicationPassword, nil))
         #expect(status { _ = try SecureEnclave.P256.Signing.PrivateKey(accessControl: control, authenticationContext: LAContext()) }
                 == errSecUnimplemented)
     }
