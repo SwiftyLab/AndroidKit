@@ -11,6 +11,10 @@ import Rasterizer
 /// When the APK carries `libVkLayer_khronos_validation.so` (`make apk VALIDATION=1`), the presenter
 /// enables Khronos' validation layer and logs its warnings and errors to logcat.
 ///
+/// Groups (`DrawItem.Fill.group`: layers with filters, or isolated for their opacity) are drawn first, each into an
+/// offscreen target of the window's format, then filtered pass by pass into other targets (a color matrix, or a
+/// Gaussian blur's two directions, on a copy halved for wide blurs), and sampled by the items that show them.
+///
 /// Two frames are in flight. Each frame's instance data and texture uploads go in host-visible buffers
 /// that belong to its frame slot and grow as needed. Textures are cached by `Texture.id`, re-uploaded
 /// when `Texture.version` changes, and released a few frames after they were last drawn.
@@ -39,6 +43,12 @@ public final class VulkanPresenter {
     private var renderPassClearToCopy: VkRenderPass?
     private var renderPassLoadToCopy: VkRenderPass?
     private var renderPassLoadToPresent: VkRenderPass?
+    /// Draws a group (a filtered or isolated layer) into an offscreen target, which later passes sample.
+    private var renderPassOffscreen: VkRenderPass?
+    /// Whether the window's format can be drawn into and sampled, for groups; if not, the CPU draws them.
+    private var groupsSupported = false
+    /// Frames an offscreen target may go unused in its frame slot before it's released.
+    private static let targetLifetime = 30
     /// Whether the device can copy the swapchain image into a mipmapped texture; if not, backdrops are drawn
     /// as a frosted tint.
     private var backdropSupported = false
@@ -298,6 +308,11 @@ public final class VulkanPresenter {
             throw VulkanError("the surface offers no formats")
         }
         surfaceFormat = format
+        var properties = VkFormatProperties()
+        vkGetPhysicalDeviceFormatProperties(physicalDevice, format.format, &properties)
+        let needed = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT.rawValue | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT.rawValue
+            | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT.rawValue | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT.rawValue
+        groupsSupported = properties.optimalTilingFeatures & needed == needed
     }
 
     private func createPipeline() throws {
@@ -306,6 +321,7 @@ public final class VulkanPresenter {
         renderPassClearToCopy = try makeRenderPass(load: false, from: VK_IMAGE_LAYOUT_UNDEFINED, to: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
         renderPassLoadToCopy = try makeRenderPass(load: true, from: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
         renderPassLoadToPresent = try makeRenderPass(load: true, from: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to: VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)
+        renderPassOffscreen = try makeOffscreenRenderPass()
         try createPipelineObjects()
     }
 
@@ -377,7 +393,7 @@ public final class VulkanPresenter {
             }
         }
 
-        var pushRange = VkPushConstantRange(stageFlags: VK_SHADER_STAGE_VERTEX_BIT.rawValue, offset: 0, size: 16)
+        var pushRange = VkPushConstantRange(stageFlags: Self.pushStages, offset: 0, size: UInt32(Self.pushFloats * 4))
         try withUnsafePointer(to: &setLayout) { layoutPtr in
             try withUnsafePointer(to: &pushRange) { rangePtr in
                 var info = VkPipelineLayoutCreateInfo()
@@ -727,77 +743,171 @@ public final class VulkanPresenter {
             white.version = 1
             uploads.append(Upload(texture: white, bitmap: Bitmap(width: 1, height: 1, pixels: [255, 255, 255, 255]), fresh: true))
         }
-        try frame.instances.reserve(items.count * Self.instanceFloats * 4, usage: VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, presenter: self)
+        let capacity = Self.instanceCount(items)
+        try frame.instances.reserve(capacity * Self.instanceFloats * 4, usage: VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, presenter: self)
         let data = frame.instances.mapped!.assumingMemoryBound(to: Float.self)
-        var draws: [(set: VkDescriptorSet?, first: UInt32, count: UInt32, backdrop: Bool)] = []
-        var currentSet = white?.descriptorSet
-        var needsNewDraw = true
         var count = 0
         let noClip = Clip(rect: SIMD4(-1e6, -1e6, 1e6, 1e6))
-        for item in items {
-            guard item.transform.inverseAffine2D() != nil else { continue }
-            let clip = item.clip ?? noClip
-            guard !clip.isEmpty else { continue }
-            var kind: Float = 0, nearest: Float = 0, sigma: Float = 0
-            var uv = SIMD4<Float>(0, 0, 1, 1)
-            var c = item.color
-            var isBackdrop = false
-            switch item.fill {
-            case .color: break
-            case .shadow(let s): kind = 2; sigma = s
-            case .backdrop(let s, let saturation):
-                if backdropSupported {
-                    // Sigma in the image's pixels; the image's size and the saturation ride in the uv slot.
-                    kind = 3
-                    sigma = s * item.transform.approximateScale
-                    uv = SIMD4(Float(extent.width), Float(extent.height), saturation, 0)
-                    isBackdrop = true
-                } else {
-                    // No copies of the frame: a frosted tint stands in for the blur.
-                    let a = item.color.a * 0.75
-                    c = Color(r: 0.92 * a, g: 0.92 * a, b: 0.94 * a, a: a)
-                }
-            case .texture(let t, let u):
-                let gpu: GPUTexture?
-                do {
-                    gpu = try texture(for: t, uploads: &uploads)
-                } catch {
-                    // Skip just this item: failing the frame would fail every frame that shows the texture.
-                    if !reportedTextureError { Self.log(6, "Vulkan texture \(t.bitmap.width)x\(t.bitmap.height) failed: \(error)") }
-                    reportedTextureError = true
-                    continue
-                }
-                guard let gpu else { continue }
-                kind = 1; uv = u; nearest = t.nearest ? 1 : 0
-                if gpu.descriptorSet != currentSet {
-                    currentSet = gpu.descriptorSet
-                    needsNewDraw = true
-                }
-            }
-            if isBackdrop {
-                // A draw of its own, after the frame so far is copied.
-                draws.append((nil, UInt32(count), 0, true))
-                needsNewDraw = true
-            } else if needsNewDraw {
-                draws.append((currentSet, UInt32(count), 0, false))
-                needsNewDraw = false
-            }
+        // Groups (filtered or isolated layers) are drawn into offscreen targets first, inner groups before the
+        // groups they're in, in these passes; the frame's draws then sample the targets.
+        var passes: [OffscreenPass] = []
+        var fallbackTextures: UInt64 = 0
+        beginTargets(frame)
+
+        func put(transform: Matrix4, rect: SIMD4<Float>, radii: SIMD4<Float>, color c: Color, clip: Clip, params: SIMD4<Float>,
+                 uv: SIMD4<Float>, kind: SIMD4<Float>) {
             let p = data + count * Self.instanceFloats
-            for i in 0..<16 { p[i] = item.transform.m[i] }
-            store(item.rect, p + 16)
-            store(item.radii, p + 20)
+            for i in 0..<16 { p[i] = transform.m[i] }
+            store(rect, p + 16)
+            store(radii, p + 20)
             store(SIMD4(c.r, c.g, c.b, c.a), p + 24)
             store(clip.rect, p + 28)
-            // A shadow's knockout: a flag, and the offset back to the shape that casts it.
-            let knockout = kind == 2 ? item.knockout : nil
-            store(SIMD4(item.borderWidth, sigma, knockout == nil ? 0 : 1, item.transform.approximateScale), p + 32)
+            store(params, p + 32)
             store(uv, p + 36)
-            store(SIMD4(kind, nearest, knockout?.x ?? 0, knockout?.y ?? 0), p + 40)
+            store(kind, p + 40)
             store(clip.radii, p + 44)
-            draws[draws.count - 1].count += 1
             count += 1
         }
 
+        /// A quad over `width` by `height` pixels of a target that samples `source`'s same-sized corner.
+        func putPass(kind: Float, width: Int, height: Int, source: OffscreenTarget, uvScale: Float = 1, sigma: Float = 0,
+                     opaque: Bool = false, step: SIMD2<Float> = .zero) {
+            let uv = SIMD4(0, 0, Float(width) * uvScale / Float(source.width), Float(height) * uvScale / Float(source.height))
+            put(transform: .identity, rect: SIMD4(0, 0, Float(width), Float(height)), radii: .zero, color: .white, clip: noClip,
+                params: SIMD4(0, sigma, opaque ? 1 : 0, 1), uv: uv, kind: SIMD4(kind, kind == 1 ? 0 : 1, step.x, step.y))
+        }
+
+        /// The draws for `list`, batched by texture. `finals` gets the targets of the groups in it, which its draws read.
+        func encode(_ list: [DrawItem], onScreen: Bool, finals: inout [OffscreenTarget]) throws -> [Draw] {
+            var draws: [Draw] = []
+            var currentSet = white?.descriptorSet
+            var needsNewDraw = true
+            for item in list {
+                guard count < capacity, item.transform.inverseAffine2D() != nil else { continue }
+                let clip = item.clip ?? noClip
+                guard !clip.isEmpty else { continue }
+                var kind: Float = 0, nearest: Float = 0, sigma: Float = 0
+                var uv = SIMD4<Float>(0, 0, 1, 1)
+                var c = item.color
+                var isBackdrop = false
+                switch item.fill {
+                case .color: break
+                case .shadow(let s): kind = 2; sigma = s
+                case .backdrop(let s, let saturation):
+                    if backdropSupported && onScreen {
+                        // Sigma in the image's pixels; the image's size and the saturation ride in the uv slot.
+                        kind = 3
+                        sigma = s * item.transform.approximateScale
+                        uv = SIMD4(Float(extent.width), Float(extent.height), saturation, 0)
+                        isBackdrop = true
+                    } else {
+                        // No copies of the frame (or inside a group): a frosted tint stands in for the blur.
+                        let a = item.color.a * 0.75
+                        c = Color(r: 0.92 * a, g: 0.92 * a, b: 0.94 * a, a: a)
+                    }
+                case .texture(let t, let u):
+                    let gpu: GPUTexture?
+                    do {
+                        gpu = try texture(for: t, uploads: &uploads)
+                    } catch {
+                        // Skip just this item: failing the frame would fail every frame that shows the texture.
+                        if !reportedTextureError { Self.log(6, "Vulkan texture \(t.bitmap.width)x\(t.bitmap.height) failed: \(error)") }
+                        reportedTextureError = true
+                        continue
+                    }
+                    guard let gpu else { continue }
+                    kind = 1; uv = u; nearest = t.nearest ? 1 : 0
+                    if gpu.descriptorSet != currentSet {
+                        currentSet = gpu.descriptorSet
+                        needsNewDraw = true
+                    }
+                case .group(let group):
+                    guard let result = try encodeGroup(group) else { continue }
+                    if let target = result.target { finals.append(target) }
+                    kind = 1; uv = result.uv; nearest = result.nearest
+                    // The group's own instances went in after this list's last batch.
+                    currentSet = result.set
+                    needsNewDraw = true
+                }
+                guard count < capacity else { continue }
+                if isBackdrop {
+                    // A draw of its own, after the frame so far is copied.
+                    draws.append(Draw(set: nil, first: UInt32(count), count: 0, backdrop: true))
+                    needsNewDraw = true
+                } else if needsNewDraw {
+                    draws.append(Draw(set: currentSet, first: UInt32(count), count: 0, backdrop: false))
+                    needsNewDraw = false
+                }
+                // A shadow's knockout: a flag, and the offset back to the shape that casts it.
+                let knockout = kind == 2 ? item.knockout : nil
+                put(transform: item.transform, rect: item.rect, radii: item.radii, color: c, clip: clip,
+                    params: SIMD4(item.borderWidth, sigma, knockout == nil ? 0 : 1, item.transform.approximateScale),
+                    uv: uv, kind: SIMD4(kind, nearest, knockout?.x ?? 0, knockout?.y ?? 0))
+                draws[draws.count - 1].count += 1
+            }
+            return draws
+        }
+
+        /// Draws `group` into a target and runs its filters, in passes; the result's descriptor set and the part of
+        /// it to sample. Without offscreen targets, the CPU draws the group and it's uploaded as a texture.
+        func encodeGroup(_ group: DrawGroup) throws -> GroupResult? {
+            if groupsSupported, group.width <= maxImageDimension, group.height <= maxImageDimension {
+                let content = try acquireTarget(frame, width: group.width, height: group.height)
+                var inner: [OffscreenTarget] = []
+                let draws = try encode(group.items, onScreen: false, finals: &inner)
+                passes.append(OffscreenPass(target: content, draws: draws, matrix: nil))
+                // Later passes may draw into the inner groups' targets again once this pass has read them.
+                for target in inner { target.inUse = false }
+                var current = content, factor = 1
+                var width = group.width, height = group.height
+                func pass(_ kind: Float, into target: OffscreenTarget, matrix: ColorMatrix? = nil, uvScale: Float = 1,
+                          sigma: Float = 0, opaque: Bool = false, step: SIMD2<Float> = .zero) {
+                    guard count < capacity else { return }
+                    let first = UInt32(count)
+                    putPass(kind: kind, width: width, height: height, source: current,
+                            uvScale: uvScale, sigma: sigma, opaque: opaque, step: step)
+                    passes.append(OffscreenPass(target: target, draws: [Draw(set: current.texture.descriptorSet, first: first, count: 1, backdrop: false)],
+                                                matrix: matrix))
+                    current.inUse = false
+                    current = target
+                }
+                for filter in group.filters {
+                    switch filter {
+                    case .colorMatrix(let matrix):
+                        pass(4, into: try acquireTarget(frame, width: width, height: height), matrix: matrix)
+                    case let .blur(sigma, opaque):
+                        // Wide blurs run on a copy halved as many times as GroupFilters' factor says.
+                        let wanted = GroupFilters.blurFactor(sigma: sigma)
+                        while factor < wanted {
+                            width = (width + 1) / 2
+                            height = (height + 1) / 2
+                            factor *= 2
+                            pass(1, into: try acquireTarget(frame, width: width, height: height), uvScale: 2)
+                        }
+                        // (An opaque blur of nothing still comes out opaque.)
+                        let s = max(sigma / Float(factor), 0.01)
+                        pass(5, into: try acquireTarget(frame, width: width, height: height), sigma: s,
+                             step: SIMD2(1 / Float(current.width), 0))
+                        pass(5, into: try acquireTarget(frame, width: width, height: height), sigma: s, opaque: opaque,
+                             step: SIMD2(0, 1 / Float(current.height)))
+                    }
+                }
+                current.inUse = true
+                let uv = SIMD4(0, 0, Float(group.width) / Float(factor) / Float(current.width),
+                               Float(group.height) / Float(factor) / Float(current.height))
+                return GroupResult(set: current.texture.descriptorSet, target: current, uv: uv, nearest: factor == 1 ? 1 : 0)
+            }
+            var image = Bitmap(width: group.width, height: group.height)
+            SoftwareRenderer().render(group.items, into: &image)
+            for filter in group.filters { GroupFilters.apply(filter, to: &image) }
+            fallbackTextures += 1
+            let texture = Texture(id: UInt64.max - fallbackTextures, version: frameNumber, bitmap: image, nearest: true)
+            guard let gpu = try? self.texture(for: texture, uploads: &uploads) else { return nil }
+            return GroupResult(set: gpu.descriptorSet, target: nil, uv: SIMD4(0, 0, 1, 1), nearest: 1)
+        }
+
+        var onScreenFinals: [OffscreenTarget] = []
+        let draws = try encode(items, onScreen: true, finals: &onScreenFinals)
         let staging = uploads.reduce(0) { $0 + $1.bitmap.pixels.count }
         if staging > 0 { try frame.staging.reserve(staging, usage: VK_BUFFER_USAGE_TRANSFER_SRC_BIT, presenter: self) }
         let lastBackdrop = draws.lastIndex { $0.backdrop && $0.count > 0 }
@@ -833,6 +943,7 @@ public final class VulkanPresenter {
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT.rawValue
         try checkAcquired(vkBeginCommandBuffer(cmd, &begin), "vkBeginCommandBuffer")
         if !uploads.isEmpty { recordUploads(uploads, staging: frame.staging, cmd: cmd) }
+        for pass in passes { recordOffscreen(pass, cmd: cmd, frame: frame) }
 
         var clearValue = VkClearValue(color: VkClearColorValue(float32: (clear.r, clear.g, clear.b, clear.a)))
         withUnsafePointer(to: &clearValue) { clearPtr in
@@ -854,8 +965,9 @@ public final class VulkanPresenter {
                 vkCmdSetScissor(cmd, 0, 1, &scissor)
                 // The draw list's pixel size, and the rotation from its upright clip space to the images'.
                 let angle = Self.rotation(of: preTransform) ?? 0
-                var push = SIMD4<Float>(Float(logicalExtent.width), Float(logicalExtent.height), Self.cosine(angle), Self.sine(angle))
-                vkCmdPushConstants(cmd, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT.rawValue, 0, 16, &push)
+                var push = Self.pushConstants(viewport: SIMD2(Float(logicalExtent.width), Float(logicalExtent.height)),
+                                              rotation: SIMD2(Self.cosine(angle), Self.sine(angle)), matrix: nil)
+                vkCmdPushConstants(cmd, pipelineLayout, Self.pushStages, 0, UInt32(push.count * 4), &push)
                 var buffer = frame.instances.buffer
                 var offset: VkDeviceSize = 0
                 vkCmdBindVertexBuffers(cmd, 0, 1, &buffer, &offset)
@@ -942,6 +1054,209 @@ public final class VulkanPresenter {
 
         frameNumber += 1
         evictTextures()
+    }
+
+    // MARK: Groups
+
+    private struct Draw {
+        var set: VkDescriptorSet?
+        var first: UInt32
+        var count: UInt32
+        var backdrop: Bool
+    }
+
+    /// A render pass into an offscreen target: a group's items, or one step of its filters.
+    private struct OffscreenPass {
+        var target: OffscreenTarget
+        var draws: [Draw]
+        /// For a color matrix step.
+        var matrix: ColorMatrix?
+    }
+
+    private struct GroupResult {
+        var set: VkDescriptorSet?
+        /// The target the group ended in, nil when the CPU drew it.
+        var target: OffscreenTarget?
+        var uv: SIMD4<Float>
+        var nearest: Float
+    }
+
+    private static let pushStages = VK_SHADER_STAGE_VERTEX_BIT.rawValue | VK_SHADER_STAGE_FRAGMENT_BIT.rawValue
+    /// The viewport and rotation (both shaders), then a color matrix's columns and offset (quad.frag).
+    private static let pushFloats = 24
+
+    private static func pushConstants(viewport: SIMD2<Float>, rotation: SIMD2<Float>, matrix: ColorMatrix?) -> [Float] {
+        var push = [viewport.x, viewport.y, rotation.x, rotation.y]
+        let m = matrix ?? .identity
+        // Column j holds input j's coefficient in each output (GLSL's mat4 is column-major).
+        for j in 0..<4 { push += [m.r[j], m.g[j], m.b[j], m.a[j]] }
+        push += [m.offset.x, m.offset.y, m.offset.z, m.offset.w]
+        return push
+    }
+
+    /// An upper bound on the instances `items` need, with their groups' items and filter steps.
+    private static func instanceCount(_ items: [DrawItem]) -> Int {
+        var n = 0
+        for item in items {
+            n += 1
+            if case .group(let group) = item.fill { n += instanceCount(group.items) + group.filters.count * 6 }
+        }
+        return n
+    }
+
+    /// Makes the frame slot's targets free for this frame, and releases those it hasn't used for a while. The slot's
+    /// fence has been waited on, so none is still being drawn.
+    private func beginTargets(_ frame: FrameSlot) {
+        let cutoff = frameNumber - Self.targetLifetime
+        for target in frame.targets where target.lastUsed < cutoff { destroy(target) }
+        frame.targets.removeAll { $0.lastUsed < cutoff }
+        for target in frame.targets { target.inUse = false }
+    }
+
+    /// A free target of at least `width` by `height` in the frame slot: the smallest that fits, or a new one a little
+    /// larger, so it fits the next frames' groups too.
+    private func acquireTarget(_ frame: FrameSlot, width: Int, height: Int) throws -> OffscreenTarget {
+        let w = max(1, width), h = max(1, height)
+        if let best = frame.targets.filter({ !$0.inUse && $0.width >= w && $0.height >= h && $0.width * $0.height <= 4 * w * h + 65_536 })
+            .min(by: { $0.width * $0.height < $1.width * $1.height }) {
+            best.inUse = true
+            best.lastUsed = frameNumber
+            return best
+        }
+        func rounded(_ n: Int) -> Int { min(maxImageDimension, (n + 63) / 64 * 64) }
+        let texture = GPUTexture(width: rounded(w), height: rounded(h))
+        let target = OffscreenTarget(texture: texture)
+        do {
+            var info = VkImageCreateInfo()
+            info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO
+            info.imageType = VK_IMAGE_TYPE_2D
+            info.format = surfaceFormat.format
+            info.extent = VkExtent3D(width: UInt32(texture.width), height: UInt32(texture.height), depth: 1)
+            info.mipLevels = 1
+            info.arrayLayers = 1
+            info.samples = VK_SAMPLE_COUNT_1_BIT
+            info.tiling = VK_IMAGE_TILING_OPTIMAL
+            info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT.rawValue | VK_IMAGE_USAGE_SAMPLED_BIT.rawValue
+            info.sharingMode = VK_SHARING_MODE_EXCLUSIVE
+            info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
+            try check(vkCreateImage(device, &info, nil, &texture.image), "vkCreateImage(group)")
+            var requirements = VkMemoryRequirements()
+            vkGetImageMemoryRequirements(device, texture.image, &requirements)
+            texture.memory = try allocate(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT.rawValue)
+            try check(vkBindImageMemory(device, texture.image, texture.memory, 0), "vkBindImageMemory(group)")
+            texture.view = try makeImageView(texture.image, format: surfaceFormat.format)
+            try allocateDescriptorSet(for: texture)
+            try withUnsafePointer(to: texture.view) { viewPtr in
+                var fbInfo = VkFramebufferCreateInfo()
+                fbInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO
+                fbInfo.renderPass = renderPassOffscreen
+                fbInfo.attachmentCount = 1
+                fbInfo.pAttachments = viewPtr
+                fbInfo.width = UInt32(texture.width)
+                fbInfo.height = UInt32(texture.height)
+                fbInfo.layers = 1
+                try check(vkCreateFramebuffer(device, &fbInfo, nil, &target.framebuffer), "vkCreateFramebuffer(group)")
+            }
+        } catch {
+            destroy(target)
+            throw error
+        }
+        target.inUse = true
+        target.lastUsed = frameNumber
+        frame.targets.append(target)
+        return target
+    }
+
+    private func destroy(_ target: OffscreenTarget) {
+        if let framebuffer = target.framebuffer { vkDestroyFramebuffer(device, framebuffer, nil) }
+        target.framebuffer = nil
+        destroy(target.texture)
+    }
+
+    /// Clears the whole target, so what the pass doesn't draw (and a downsample's odd edge reads) is clear, then draws.
+    private func recordOffscreen(_ pass: OffscreenPass, cmd: VkCommandBuffer?, frame: FrameSlot) {
+        let w = UInt32(pass.target.width), h = UInt32(pass.target.height)
+        var clearValue = VkClearValue(color: VkClearColorValue(float32: (0, 0, 0, 0)))
+        withUnsafePointer(to: &clearValue) { clearPtr in
+            var info = VkRenderPassBeginInfo()
+            info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO
+            info.renderPass = renderPassOffscreen
+            info.framebuffer = pass.target.framebuffer
+            info.renderArea = VkRect2D(offset: VkOffset2D(x: 0, y: 0), extent: VkExtent2D(width: w, height: h))
+            info.clearValueCount = 1
+            info.pClearValues = clearPtr
+            vkCmdBeginRenderPass(cmd, &info, VK_SUBPASS_CONTENTS_INLINE)
+        }
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline)
+        var viewport = VkViewport(x: 0, y: 0, width: Float(w), height: Float(h), minDepth: 0, maxDepth: 1)
+        vkCmdSetViewport(cmd, 0, 1, &viewport)
+        var scissor = VkRect2D(offset: VkOffset2D(x: 0, y: 0), extent: VkExtent2D(width: w, height: h))
+        vkCmdSetScissor(cmd, 0, 1, &scissor)
+        // The group's pixels are the target's, upright.
+        var push = Self.pushConstants(viewport: SIMD2(Float(w), Float(h)), rotation: SIMD2(1, 0), matrix: pass.matrix)
+        vkCmdPushConstants(cmd, pipelineLayout, Self.pushStages, 0, UInt32(push.count * 4), &push)
+        var buffer = frame.instances.buffer
+        var offset: VkDeviceSize = 0
+        vkCmdBindVertexBuffers(cmd, 0, 1, &buffer, &offset)
+        var bound: VkDescriptorSet?
+        for draw in pass.draws where draw.count > 0 {
+            if draw.set != bound || bound == nil {
+                var set = draw.set
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &set, 0, nil)
+                bound = draw.set
+            }
+            vkCmdDraw(cmd, 4, draw.count, 0, draw.first)
+        }
+        vkCmdEndRenderPass(cmd)
+    }
+
+    /// The pass groups are drawn in: cleared, and left ready for sampling. It waits for earlier passes' reads of the
+    /// target (a target is drawn into again once what read it has been recorded) and makes its writes visible to the
+    /// fragment shaders that sample it after.
+    private func makeOffscreenRenderPass() throws -> VkRenderPass? {
+        var pass: VkRenderPass?
+        var attachment = VkAttachmentDescription()
+        attachment.format = surfaceFormat.format
+        attachment.samples = VK_SAMPLE_COUNT_1_BIT
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE
+        attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE
+        attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE
+        attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
+        attachment.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+        var colorRef = VkAttachmentReference(attachment: 0, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+        var dependencies = [VkSubpassDependency](repeating: VkSubpassDependency(), count: 2)
+        dependencies[0].srcSubpass = UInt32.max // VK_SUBPASS_EXTERNAL
+        dependencies[0].dstSubpass = 0
+        dependencies[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT.rawValue | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue
+        dependencies[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue
+        dependencies[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue
+        dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT.rawValue | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue
+        dependencies[1].srcSubpass = 0
+        dependencies[1].dstSubpass = UInt32.max
+        dependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue
+        dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue
+        dependencies[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT.rawValue
+        dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT.rawValue
+        try withUnsafePointer(to: &colorRef) { colorRefPtr in
+            var subpass = VkSubpassDescription()
+            subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS
+            subpass.colorAttachmentCount = 1
+            subpass.pColorAttachments = colorRefPtr
+            var info = VkRenderPassCreateInfo()
+            info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO
+            info.attachmentCount = 1
+            info.subpassCount = 1
+            info.dependencyCount = 2
+            try withUnsafePointer(to: &attachment) { info.pAttachments = $0
+                try withUnsafePointer(to: &subpass) { info.pSubpasses = $0
+                    try dependencies.withUnsafeBufferPointer { info.pDependencies = $0.baseAddress
+                        try check(vkCreateRenderPass(device, &info, nil, &pass), "vkCreateRenderPass(group)")
+                    }
+                }
+            }
+        }
+        return pass
     }
 
     // MARK: Backdrops
@@ -1333,6 +1648,8 @@ public final class VulkanPresenter {
         destroySwapchain()
         for frame in frames {
             if let backdrop = frame.backdrop { destroy(backdrop) }
+            for target in frame.targets { destroy(target) }
+            frame.targets = []
             destroyHostBuffer(frame.instances)
             destroyHostBuffer(frame.staging)
             vkDestroyFence(device, frame.fence, nil)
@@ -1352,6 +1669,7 @@ public final class VulkanPresenter {
         vkDestroyRenderPass(device, renderPassClearToCopy, nil)
         vkDestroyRenderPass(device, renderPassLoadToCopy, nil)
         vkDestroyRenderPass(device, renderPassLoadToPresent, nil)
+        vkDestroyRenderPass(device, renderPassOffscreen, nil)
         vkDestroyDevice(device, nil)
         self.device = nil
         destroyMessenger()
@@ -1387,6 +1705,22 @@ private final class FrameSlot {
     /// The frame drawn so far at half size with its mip levels, which backdrops blur; made when first needed.
     var backdrop: GPUTexture?
     var backdropLevels = 1
+    /// Offscreen targets for groups, reused from frame to frame.
+    var targets: [OffscreenTarget] = []
+}
+
+/// An image a group is drawn into and then sampled from.
+private final class OffscreenTarget {
+    let texture: GPUTexture
+    var framebuffer: VkFramebuffer?
+    /// Taken in the current frame: no other pass may draw into it until it's given back.
+    var inUse = false
+    var lastUsed = 0
+
+    var width: Int { texture.width }
+    var height: Int { texture.height }
+
+    init(texture: GPUTexture) { self.texture = texture }
 }
 
 /// A persistently mapped, host-coherent buffer that grows on demand. Only grown after its frame slot's

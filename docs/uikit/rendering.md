@@ -103,8 +103,18 @@ errors to logcat as "Vulkan validation warning: …" / "Vulkan validation error:
 HelloUIKit runs clean under it: home, details and back, dragging the card, backgrounding and
 relaunching, and rotating to both landscapes.
 
+A layer with filters (`CALayer._filters`, an Android addition behind SwiftUI's color filters and blur) or an isolated
+group (`_isolatesGroup`, behind `compositingGroup` and `drawingGroup`) becomes one draw item holding its own draw
+list: the layer and its sublayers are drawn into an image of their own in device pixels, grown by the blur's reach,
+the filters run on it in order (a 4×5 color matrix on straight colors, or a Gaussian blur, which an opaque one keeps
+to the layer's bounds by repeating their edge), and the result is drawn with the layer's opacity. The Vulkan presenter
+draws these groups first, inner groups before outer ones, into offscreen targets it reuses from frame to frame, and
+runs each filter as a pass into another target (blurs of more than 6 pixels on a copy halved up to three times);
+`SoftwareRenderer` does the same on the CPU ([Filters.swift](../../Sources/Compositor/Filters.swift)). A device
+whose window format can't be drawn into and sampled gets its groups drawn on the CPU and uploaded.
+
 The GLSL in `Shaders/` must match the `SDF` shape math in
-[SoftwareRenderer.swift](../../Sources/Compositor/SoftwareRenderer.swift). `make shaders` compiles the
+[SoftwareRenderer.swift](../../Sources/Compositor/SoftwareRenderer.swift) and the filters in Filters.swift. `make shaders` compiles the
 shaders to SPIR-V arrays in `Sources/VulkanRenderer/Shaders.swift`, which is checked in, so builds don't
 need `glslc`.
 

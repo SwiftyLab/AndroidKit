@@ -11,7 +11,7 @@ layout(location = 6) in vec4 inColor;   // premultiplied
 layout(location = 7) in vec4 inClip;    // minX, minY, maxX, maxY in device pixels
 layout(location = 8) in vec4 inParams;  // border width, shadow sigma, shadow knockout (1 or 0), device pixels per point
 layout(location = 9) in vec4 inUV;      // u0, v0, u1, v1
-layout(location = 10) in vec4 inKind;   // kind (0 color, 1 texture, 2 shadow, 3 backdrop), nearest sampling, knockout offset
+layout(location = 10) in vec4 inKind;   // kind (0 color, 1 texture, 2 shadow, 3 backdrop, 4 color matrix, 5 blur), nearest sampling, knockout offset or blur step
 layout(location = 11) in vec4 inClipRadii; // the clip's corner radii in device pixels: TL, TR, BR, BL
 
 // The draw list's size in pixels, and the cosine and sine of the swapchain's pre-rotation (clockwise).

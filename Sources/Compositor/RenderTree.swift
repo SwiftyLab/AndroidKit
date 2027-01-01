@@ -92,6 +92,12 @@ public struct RenderNode: Sendable {
     /// Multiplies the colors of the node and everything under it, as straight `r, g, b, a`
     /// (`CAReplicatorLayer`'s instance colors).
     public var colorMultiplier: SIMD4<Float>?
+    /// Filters on everything the node draws (its background, contents, sublayers and border), flattened first
+    /// into an image of its own, in order. The node's opacity applies after them.
+    public var filters: [LayerFilter] = []
+    /// Draws the node and its sublayers into an image of their own before its opacity applies, so overlapping
+    /// sublayers don't show through each other (SwiftUI's `compositingGroup` and `drawingGroup`).
+    public var isolatesGroup = false
     public var contents: Contents?
     public var children: [RenderNode] = []
 
@@ -104,4 +110,60 @@ public struct RenderNode: Sendable {
         return SIMD4(maskedCorners & 1 != 0 ? r : 0, maskedCorners & 2 != 0 ? r : 0,
                      maskedCorners & 8 != 0 ? r : 0, maskedCorners & 4 != 0 ? r : 0)
     }
+}
+
+/// A color matrix on straight (unpremultiplied) `r, g, b, a` in 0…1: each output component is its row's dot
+/// product with the color plus its offset, clamped to 0…1.
+public struct ColorMatrix: Equatable, Sendable {
+    public var r: SIMD4<Float>
+    public var g: SIMD4<Float>
+    public var b: SIMD4<Float>
+    public var a: SIMD4<Float>
+    public var offset: SIMD4<Float>
+
+    public init(r: SIMD4<Float> = SIMD4(1, 0, 0, 0), g: SIMD4<Float> = SIMD4(0, 1, 0, 0), b: SIMD4<Float> = SIMD4(0, 0, 1, 0),
+                a: SIMD4<Float> = SIMD4(0, 0, 0, 1), offset: SIMD4<Float> = .zero) {
+        self.r = r
+        self.g = g
+        self.b = b
+        self.a = a
+        self.offset = offset
+    }
+
+    public static let identity = ColorMatrix()
+
+    /// Whether the matrix changes no 8-bit color: every entry within a millionth of the identity's.
+    public var isNearlyIdentity: Bool {
+        let e: Float = 1e-6
+        func near(_ u: SIMD4<Float>, _ v: SIMD4<Float>) -> Bool { ((u - v) * (u - v)).max() <= e * e }
+        let i = ColorMatrix.identity
+        return near(r, i.r) && near(g, i.g) && near(b, i.b) && near(a, i.a) && near(offset, i.offset)
+    }
+
+    /// The matrix applied to a straight color, clamped.
+    @inline(__always)
+    public func apply(_ c: SIMD4<Float>) -> SIMD4<Float> {
+        var out = SIMD4((r * c).sum(), (g * c).sum(), (b * c).sum(), (a * c).sum()) + offset
+        out = out.replacing(with: 0, where: out .< 0)
+        return out.replacing(with: 1, where: out .> 1)
+    }
+
+    /// The matrix applied to a premultiplied color: unpremultiplied, mapped, clamped and premultiplied again. A
+    /// clear color counts as clear black.
+    @inline(__always)
+    public func applyPremultiplied(_ c: SIMD4<Float>) -> SIMD4<Float> {
+        let straight = c.w > 0 ? SIMD4(c.x / c.w, c.y / c.w, c.z / c.w, c.w) : .zero
+        var out = apply(straight)
+        out = SIMD4(out.x * out.w, out.y * out.w, out.z * out.w, out.w)
+        return out
+    }
+}
+
+/// A filter on a node's flattened drawing (`RenderNode.filters`).
+public enum LayerFilter: Equatable, Sendable {
+    /// Maps each pixel's color.
+    case colorMatrix(ColorMatrix)
+    /// A Gaussian blur whose standard deviation is `radius` points. An opaque blur stays inside the node's bounds,
+    /// repeats the edge pixels past them, and comes out opaque.
+    case blur(radius: Float, opaque: Bool)
 }

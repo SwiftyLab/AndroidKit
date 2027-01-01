@@ -3,6 +3,12 @@ import CoreGraphics
 import Foundation
 import UIKitFoundationShims
 
+/// A filter on a layer's flattened drawing (`CALayer._filters`), an Android addition behind SwiftUI's color filters
+/// and blur.
+public typealias _CALayerFilter = LayerFilter
+/// The color matrix of a `_CALayerFilter`, on straight colors.
+public typealias _CAColorMatrix = ColorMatrix
+
 /// The pixel format a layer's backing store asks for. Layers here always draw 8-bit RGBA, whatever the format says.
 public struct CALayerContentsFormat: RawRepresentable, Hashable, Sendable {
     public var rawValue: String
@@ -588,6 +594,7 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
         shadowRadius = l.shadowRadius; shadowPath = l.shadowPath; isDoubleSided = l.isDoubleSided
         name = l.name; style = l.style; actions = l.actions; _otherValues = l._otherValues
         _backdropBlurRadius = l._backdropBlurRadius; _backdropSaturation = l._backdropSaturation
+        _filters = l._filters; _isolatesGroup = l._isolatesGroup
         _usesSuperlayerCorners = l._usesSuperlayerCorners
         _shadowExcludesShape = l._shadowExcludesShape
         beginTime = l.beginTime; duration = l.duration; speed = l.speed; timeOffset = l.timeOffset
@@ -627,6 +634,19 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
     /// and scales its saturation, before the layer's own background and contents draw over it.
     public var _backdropBlurRadius: CGFloat = 0 { didSet { CALayer._willAnimate(self, "backdropBlurRadius", oldValue); CALayer.markDirty() } }
     public var _backdropSaturation: CGFloat = 1 { didSet { CALayer._willAnimate(self, "backdropSaturation", oldValue); CALayer.markDirty() } }
+    /// Android addition behind SwiftUI's color filters and blur: filters on everything the layer draws (its
+    /// background, contents, sublayers and border), flattened into an image first, in order. The layer's opacity
+    /// applies after them. Animates inside a `UIView` animation when the old and new lists have the same kinds.
+    public var _filters: [_CALayerFilter] = [] {
+        didSet {
+            guard _filters != oldValue else { return }
+            CALayer._willAnimate(self, "_filters", oldValue)
+            CALayer.markDirty()
+        }
+    }
+    /// Android addition behind SwiftUI's `compositingGroup` and `drawingGroup`: the layer and its sublayers are
+    /// flattened before the layer's opacity applies, so overlapping sublayers don't show through each other.
+    public var _isolatesGroup = false { didSet { if _isolatesGroup != oldValue { CALayer.markDirty() } } }
 
     // MARK: CAMediaTiming
 

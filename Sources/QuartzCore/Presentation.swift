@@ -256,6 +256,7 @@ extension CALayer {
         case "masksToBounds": return masksToBounds
         case "backdropBlurRadius": return _backdropBlurRadius
         case "backdropSaturation": return _backdropSaturation
+        case "_filters": return _filters
         default: return _otherValues[key]
         }
     }
@@ -295,6 +296,7 @@ extension CALayer {
         case "masksToBounds": if let b = value as? Bool { masksToBounds = b }
         case "backdropBlurRadius": if let x = _cgScalar(value) { _backdropBlurRadius = x }
         case "backdropSaturation": if let x = _cgScalar(value) { _backdropSaturation = x }
+        case "_filters": if let f = value as? [_CALayerFilter] { _filters = f }
         default:
             _otherValues[key] = value
             CALayer.markDirty()
@@ -798,6 +800,7 @@ func _interpolate(_ a: Any?, _ b: Any?, _ t: CGFloat) -> Any? {
     let a = _unwrap(a), b = _unwrap(b)
     switch (a, b) {
     case let (x as CATransform3D, y as CATransform3D): return _interpolateTransform(x, y, t)
+    case let (x as [_CALayerFilter], y as [_CALayerFilter]): return _interpolateFilters(x, y, t)
     case let (x as CGPath, y as CGPath): return _interpolatePath(x, y, t)
     case (nil, let y as CGColor):
         let q = y.rgba
@@ -812,6 +815,27 @@ func _interpolate(_ a: Any?, _ b: Any?, _ t: CGFloat) -> Any? {
         }
         return t < 0.5 ? a : b
     }
+}
+
+/// Filter lists of the same kinds interpolate filter by filter (radii, and the matrices entry by entry); others
+/// switch halfway.
+func _interpolateFilters(_ a: [_CALayerFilter], _ b: [_CALayerFilter], _ t: CGFloat) -> [_CALayerFilter] {
+    guard a.count == b.count else { return t < 0.5 ? a : b }
+    let f = Float(t)
+    var out: [_CALayerFilter] = []
+    for (x, y) in zip(a, b) {
+        switch (x, y) {
+        case let (.colorMatrix(p), .colorMatrix(q)):
+            func mix(_ u: SIMD4<Float>, _ v: SIMD4<Float>) -> SIMD4<Float> { u + (v - u) * f }
+            out.append(.colorMatrix(ColorMatrix(r: mix(p.r, q.r), g: mix(p.g, q.g), b: mix(p.b, q.b), a: mix(p.a, q.a),
+                                                offset: mix(p.offset, q.offset))))
+        case let (.blur(r, o), .blur(s, p)) where o == p:
+            out.append(.blur(radius: r + (s - r) * f, opaque: o))
+        default:
+            return t < 0.5 ? a : b
+        }
+    }
+    return out
 }
 
 /// Paths with the same elements interpolate point by point; others switch halfway.
@@ -1029,6 +1053,8 @@ extension CALayer {
         node.borderWidth = Float(s.borderWidth)
         node.borderColor = s.borderColor?._premultiplied ?? .black
         node.masksToBounds = masksToBounds
+        node.filters = animationsByKey.isEmpty ? _filters : (_applyAnimations("_filters", to: _filters, at: time) as? [_CALayerFilter] ?? _filters)
+        node.isolatesGroup = _isolatesGroup
         if s.backdropBlurRadius > 0.01 || abs(s.backdropSaturation - 1) > 0.001 {
             node.backdrop = RenderNode.Backdrop(radius: Float(s.backdropBlurRadius), saturation: Float(s.backdropSaturation))
         }

@@ -65,6 +65,8 @@ public struct SoftwareRenderer {
         for item in items {
             if case .backdrop(let sigma, let saturation) = item.fill {
                 drawBackdrop(item, sigma: sigma, saturation: saturation, into: &bitmap)
+            } else if case .group(let group) = item.fill {
+                drawGroup(item, group, into: &bitmap)
             } else if !item.transform.isAffine2D {
                 drawProjective(item, into: &bitmap)
             } else {
@@ -104,7 +106,7 @@ public struct SoftwareRenderer {
         case .color: (texture, uv, nearest, sigma) = (nil, SIMD4(0, 0, 1, 1), false, 0)
         case .texture(let t, let u): (texture, uv, nearest, sigma) = (t.bitmap, u, t.nearest, 0)
         case .shadow(let s): (texture, uv, nearest, sigma) = (nil, SIMD4(0, 0, 1, 1), false, s)
-        case .backdrop: return
+        case .backdrop, .group: return
         }
         // An empty texture has nothing to draw (and no texels to sample).
         if let texture, texture.width <= 0 || texture.height <= 0 || texture.pixels.isEmpty { return }
@@ -338,6 +340,17 @@ public struct SoftwareRenderer {
 }
 
 extension SoftwareRenderer {
+    /// The group's items drawn into an image of their own, filtered, then drawn as a texture.
+    func drawGroup(_ item: DrawItem, _ group: DrawGroup, into bitmap: inout Bitmap) {
+        guard group.width > 0, group.height > 0, item.color.a > 0.001 else { return }
+        var image = Bitmap(width: group.width, height: group.height)
+        render(group.items, into: &image, clear: .clear)
+        for filter in group.filters { GroupFilters.apply(filter, to: &image) }
+        var composite = item
+        composite.fill = .texture(Texture(id: 0, version: 0, bitmap: image, nearest: true), uv: SIMD4(0, 0, 1, 1))
+        if composite.transform.isAffine2D { draw(composite, into: &bitmap) } else { drawProjective(composite, into: &bitmap) }
+    }
+
     /// The coverage of a device pixel center `(dx, dy)` by a clip.
     @inline(__always)
     static func clipCoverage(_ clip: Clip?, _ dx: Float, _ dy: Float) -> Float {
