@@ -49,9 +49,10 @@ import DeveloperToolsSupport
     open var frame: CGRect {
         get { _layer.frame }
         set {
-            let old = _layer.bounds.size
+            let old = _layer.bounds.size, oldPosition = _layer.position
             _layer.frame = newValue
             _boundsSizeChanged(from: old)
+            if _layer.position != oldPosition { _positionChanged() }
             _alFrameDidChange()
             if preservesSuperviewLayoutMargins { _layoutMarginsMayHaveChanged() }
         }
@@ -70,7 +71,9 @@ import DeveloperToolsSupport
     open var center: CGPoint {
         get { _layer.position }
         set {
+            let oldPosition = _layer.position
             _layer.position = newValue
+            if newValue != oldPosition { _positionChanged() }
             _alFrameDidChange()
             if preservesSuperviewLayoutMargins { _layoutMarginsMayHaveChanged() }
         }
@@ -89,6 +92,13 @@ import DeveloperToolsSupport
     open var contentScaleFactor: CGFloat {
         get { _layer.contentsScale }
         set { _layer.contentsScale = newValue; setNeedsDisplay() }
+    }
+
+    /// The view moved in its superview. As on iOS, a move that changes its safe area (out from under a bar, say)
+    /// lays it out again, which tells it the safe area changed; a size change lays it out anyway.
+    private func _positionChanged() {
+        guard window != nil, !_layer.needsLayout(), safeAreaInsets != _lastSafeArea else { return }
+        setNeedsLayout()
     }
 
     /// The bounds' size changed (through `frame` or `bounds`). `UIScrollView` overrides it.

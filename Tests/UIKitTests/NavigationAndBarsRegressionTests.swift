@@ -522,6 +522,49 @@ extension SharedStateTests {
         w.isHidden = true
     }
 
+    /// A scroll view pinned below the safe area's top starts with its content right under the bar, as on iOS:
+    /// nothing of the bar overlaps it, so it has no top inset and its offset is zero.
+    @Test(arguments: [40.0, 2000.0])
+    func aScrollViewBelowTheBarStartsAtItsTop(contentHeight: Double) {
+        final class Pinned: UIViewController {
+            let scroll = UIScrollView()
+            var contentHeight: CGFloat = 0
+            override func viewDidLoad() {
+                super.viewDidLoad()
+                scroll.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(scroll)
+                let content = UIView()
+                content.translatesAutoresizingMaskIntoConstraints = false
+                scroll.addSubview(content)
+                NSLayoutConstraint.activate([
+                    scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+                    scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                    scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                    scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                    content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 16),
+                    content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -16),
+                    content.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor),
+                    content.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor),
+                    content.heightAnchor.constraint(equalToConstant: contentHeight),
+                ])
+            }
+        }
+        install()
+        let root = UIViewController()
+        let nav = UINavigationController(rootViewController: root)
+        let w = window(nav)
+        let pushed = Pinned()
+        pushed.contentHeight = CGFloat(contentHeight)
+        nav.pushViewController(pushed, animated: false)
+        w.layoutIfNeeded()
+        w.layoutIfNeeded()
+        let barBottom = nav.navigationBar.convert(nav.navigationBar.bounds, to: w).maxY
+        #expect(pushed.scroll.convert(pushed.scroll.bounds, to: w).minY - pushed.scroll.contentOffset.y == barBottom)
+        #expect(pushed.scroll.adjustedContentInset.top == 0)
+        #expect(pushed.scroll.contentOffset.y == 0)
+        w.isHidden = true
+    }
+
     // MARK: Accessibility
 
     /// A list cell with a disclosure chevron and a checkmark is one element that reads its text and is
