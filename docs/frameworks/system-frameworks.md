@@ -103,20 +103,44 @@ handler and `async` forms, `DCError` with its codes and `DCErrorDomain`. An `NSE
 <details>
 <summary>More about DeviceCheck</summary>
 
-Android has no DeviceCheck. The answers come from providers: set `DCDevice.provider` to a `DeviceCheckProvider` and
-`DCAppAttestService.provider` to an `AppAttestProvider`, for example backed by the Play Integrity API. By default
-(`UnsupportedDeviceCheckProvider`) `isSupported` is false and every call throws `DCError.featureUnsupported`.
+Android has no DeviceCheck. The answers come from providers: `DCDevice.provider` (a `DeviceCheckProvider`) and
+`DCAppAttestService.provider` (an `AppAttestProvider`).
+
+App Attest's default, `KeystoreAppAttestProvider`, uses the Android Keystore's key attestation, which is part of
+Android and needs no Play library:
+
+- `generateKey()` returns a new key ID: 32 random bytes, base64.
+- `attestKey(_:clientDataHash:)` makes a P-256 key in the Keystore (StrongBox where the device has one) with
+  `clientDataHash` as the attestation challenge. It returns a CBOR attestation object in WebAuthn's `android-key`
+  format: `fmt`, `attStmt` (`alg` -7, `sig`, and `x5c`, the Keystore's certificate chain, which carries the
+  challenge in its leaf) and `authData`. `authData` holds the SHA-256 of the app's package name, the flags, a zero
+  counter, and the credential: the key ID and the COSE public key. `sig` is ECDSA with SHA-256 over `authData`
+  followed by `clientDataHash`.
+- `generateAssertion(_:clientDataHash:)` returns CBOR `signature` and `authenticatorData` (the package name's hash,
+  the flags, and a counter that goes up by one each time), signed the same way.
+
+A server checks these as a WebAuthn `android-key` attestation and assertion: the chain up to Google's hardware
+attestation root, the challenge in the leaf, the key in the leaf matching the COSE key, and the signature.
+
+DCDevice's default, `UnsupportedDeviceCheckProvider`, has `isSupported` false, and every call throws
+`DCError.featureUnsupported`. Android's device tokens come from Play Integrity, in a Play library: the app adds
+`com.google.android.play:integrity:<version>` to `DEPENDENCIES` with `PACKAGING=gradle` (see
+[Packaging with Gradle](../uikit/packaging.md#packaging-with-gradle)) and sets a provider that calls it.
 
 </details>
 
 <details>
-<summary>Limits (3 items)</summary>
+<summary>Limits (5 items)</summary>
 
-- **No built-in attestation.** There's no Play Integrity backend, so no default provider that works. The app adds
-  `com.google.android.play:integrity:<version>` to `DEPENDENCIES` with `PACKAGING=gradle` (see
-  [Packaging with Gradle](../uikit/packaging.md#packaging-with-gradle)) and sets providers that call it.
-- **Different tokens.** A provider's tokens, attestations and assertions are whatever its service makes (Play
-  Integrity's verdict tokens, for example), not Apple's: the app's server has to verify them with that service.
+- **No device tokens.** `DCDevice` is unsupported unless the app sets a provider, for example one on Play
+  Integrity.
+- **Different attestations.** App Attest's attestations and assertions are WebAuthn `android-key` objects that chain
+  to Google's attestation root, not Apple's. A server checks them as such, with the package name in place of the
+  team and bundle ID.
+- **A key is made when it's attested.** Android puts the challenge into a key's certificate when it makes the key,
+  so `generateKey()` only reserves an ID. The ID isn't derived from the public key, as it is on iOS.
+- **Secure hardware only.** App Attest is supported only where the Keystore keeps keys in a TEE or StrongBox.
+  Elsewhere `isSupported` is false, as on devices without a Secure Enclave.
 - **Completion handlers** run on a task's thread, not a particular queue.
 
 </details>

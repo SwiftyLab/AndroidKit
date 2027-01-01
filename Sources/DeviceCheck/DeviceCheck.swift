@@ -1,10 +1,10 @@
 import Foundation
 
-/// What answers DCDevice and DCAppAttestService on Android: a device attestation service, such as Play Integrity.
-/// AndroidKit has none built in (Play Integrity needs Google Play services' library), so the default,
-/// `UnsupportedDeviceCheckProvider`, reports the features unsupported. Set `DCDevice.provider` and
-/// `DCAppAttestService.provider` to one backed by such a service before using them. Your server must then
-/// verify the tokens, attestations and assertions it makes, which differ from Apple's.
+/// What answers DCDevice on Android: a device attestation service, such as Play Integrity. AndroidKit has none
+/// built in (Play Integrity needs Google Play services' library), so the default, `UnsupportedDeviceCheckProvider`,
+/// reports the feature unsupported. App Attest is answered by `KeystoreAppAttestProvider`, on the Android
+/// Keystore's key attestation. Set `DCDevice.provider` or `DCAppAttestService.provider` to use another service.
+/// Your server must verify the tokens, attestations and assertions it makes, which differ from Apple's.
 public protocol DeviceCheckProvider: AnyObject, Sendable {
     var isSupported: Bool { get }
     /// A token identifying the device to your server.
@@ -19,7 +19,7 @@ public protocol AppAttestProvider: AnyObject, Sendable {
     func generateAssertion(_ keyId: String, clientDataHash: Data) async throws -> Data
 }
 
-/// The default: no device attestation. `isSupported` is false and every call throws
+/// DCDevice's default: no device check service. `isSupported` is false and every call throws
 /// `DCError.featureUnsupported`.
 public final class UnsupportedDeviceCheckProvider: DeviceCheckProvider, AppAttestProvider {
     public init() {}
@@ -77,12 +77,12 @@ open class DCDevice: NSObject, @unchecked Sendable {
 open class DCAppAttestService: NSObject, @unchecked Sendable {
     public static let shared = DCAppAttestService()
 
-    /// The attestation service. AndroidKit only: Android has no built-in one.
+    /// The attestation service. AndroidKit only: `KeystoreAppAttestProvider` by default.
     public static var provider: any AppAttestProvider {
         get { storage.wrapped }
         set { storage.wrapped = newValue }
     }
-    private static let storage = Locked<any AppAttestProvider>(UnsupportedDeviceCheckProvider())
+    private static let storage = Locked<any AppAttestProvider>(KeystoreAppAttestProvider())
 
     open var isSupported: Bool { Self.provider.isSupported }
 

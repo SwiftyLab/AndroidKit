@@ -80,7 +80,7 @@ private final class TrackingDemo: Small1DemoScreen {
 
 private final class DeviceCheckDemo: Small1DemoScreen {
     override func build() {
-        addLabel("Device tokens and App Attest keys, from the attestation service the app installs.", style: .subheadline,
+        addLabel("Device tokens from the attestation service the app installs, and App Attest keys from the Android Keystore.", style: .subheadline,
                  color: .secondaryLabel)
         addLabel("DCDevice supported: \(DCDevice.current.isSupported)")
         addLabel("App Attest supported: \(DCAppAttestService.shared.isSupported)")

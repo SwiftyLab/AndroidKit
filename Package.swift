@@ -398,7 +398,11 @@ let package = Package(
         // Security because iOS's Network brings it (OSStatus in `NWError.tls`).
         .target(name: "Network", dependencies: ["UIKitPlatform", "Security"]),
         .target(name: "CoreTelephony", dependencies: ["UIKitPlatform", "UIKitFoundationShims"]),
-        .target(name: "DeviceCheck", dependencies: ["UIKitFoundationShims"]),
+        // Security for the Android Keystore's key attestation, which App Attest is made on.
+        .target(
+            name: "DeviceCheck",
+            dependencies: ["UIKitFoundationShims", "Security", .product(name: "Crypto", package: "swift-crypto")]
+        ),
         .target(name: "AppTrackingTransparency", dependencies: ["UIKitFoundationShims", "UIKitPlatform"]),
         .target(name: "AdSupport", dependencies: ["UIKitFoundationShims", "UIKitPlatform"]),
         // `os` because iOS's MetricKit re-exports it.
@@ -499,6 +503,7 @@ let package = Package(
             dependencies: [
                 "Network", "CoreTelephony", "DeviceCheck", "AppTrackingTransparency", "AdSupport", "MetricKit",
                 "DeclaredAgeRange", "Accessibility", "UIKit", "UIKitPlatform", "SwiftUI", "Symbols",
+                .product(name: "Crypto", package: "swift-crypto"),
             ],
             swiftSettings: swift5
         ),

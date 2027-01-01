@@ -106,11 +106,24 @@ private func testDeviceServices() async throws {
     try check("Typed accessibility change", changes == 1)
     AccessibilityNotification.PageScrolled("Page 2 of 3").post()
 
-    // The stock APK has no Play services providers. Exercise the public failure paths.
+    // The stock APK has no Play Integrity provider: DCDevice's failure path.
     var unsupported = false
     do { _ = try await DCDevice.current.generateToken() }
     catch let failure as DCError { unsupported = failure.code == .featureUnsupported }
     try check("DeviceCheck", unsupported && !DCDevice.current.isSupported)
+
+    // App Attest is on the Keystore: an emulator whose Keystore is software reports it unsupported.
+    if DCAppAttestService.shared.isSupported {
+        let key = try await DCAppAttestService.shared.generateKey()
+        let attestation = try await DCAppAttestService.shared.attestKey(key, clientDataHash: Data(repeating: 7, count: 32))
+        let assertion = try await DCAppAttestService.shared.generateAssertion(key, clientDataHash: Data(repeating: 8, count: 32))
+        try check("App Attest", attestation.first == 0xa3 && assertion.first == 0xa2)
+    } else {
+        var attestUnsupported = false
+        do { _ = try await DCAppAttestService.shared.generateKey() }
+        catch let failure as DCError { attestUnsupported = failure.code == .featureUnsupported }
+        try check("App Attest", attestUnsupported)
+    }
 
     // Tracking follows Play services' ads choice: restricted on an image without Play services.
     let tracking = await ATTrackingManager.requestTrackingAuthorization()

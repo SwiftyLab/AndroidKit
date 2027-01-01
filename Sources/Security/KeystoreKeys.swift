@@ -163,7 +163,8 @@ enum KeystoreKeys {
     }
 
     fileprivate static func generatePair(_ jni: JavaCall, alias: String, purposes: Int32, strongBox: Bool = false,
-                                         authentication: KeystoreUserAuthentication? = nil) throws {
+                                         authentication: KeystoreUserAuthentication? = nil,
+                                         attestationChallenge: Data? = nil) throws {
         let builderClass = try jni.findClass("android/security/keystore/KeyGenParameterSpec$Builder")
         let builderType = "Landroid/security/keystore/KeyGenParameterSpec$Builder;"
         var builder = try jni.new(builderClass, "(Ljava/lang/String;I)V", [jvalue(object: jni.string(alias)), jvalue(int: purposes)])
@@ -183,6 +184,10 @@ enum KeystoreKeys {
                                          [jvalue(int: authentication.timeoutSeconds), jvalue(int: authentication.keystoreTypes)])
             builder = try jni.callObject(builder, builderClass, "setInvalidatedByBiometricEnrollment", "(Z)" + builderType,
                                          [jvalue(bool: authentication.invalidatedByEnrollment)])
+        }
+        if let attestationChallenge {
+            builder = try jni.callObject(builder, builderClass, "setAttestationChallenge", "([B)" + builderType,
+                                         [jvalue(object: jni.byteArray(attestationChallenge))])
         }
         let spec = try jni.callObject(builder, builderClass, "build", "()Landroid/security/keystore/KeyGenParameterSpec;")
         let generatorClass = try jni.findClass("java/security/KeyPairGenerator")
@@ -265,11 +270,14 @@ package enum SecureHardwareKeys {
 
     /// Makes a permanent key and returns its alias and its public key's X9.63 bytes. StrongBox is tried first; a
     /// device without it, or whose StrongBox can't make such a key, gets one in its TEE. With `authentication`, the
-    /// Keystore refuses to use the key until the user has authenticated recently enough.
+    /// Keystore refuses to use the key until the user has authenticated recently enough. With `attestationChallenge`,
+    /// the key's certificate chain (`certificateChain(alias:)`) is the Keystore's attestation of it, with the
+    /// challenge in its leaf.
     package static func generate(for use: Use, authentication: KeystoreUserAuthentication? = nil,
-                                 aliasPrefix prefix: String = aliasPrefix) throws(Failure) -> (alias: String, publicX963: Data) {
+                                 attestationChallenge: Data? = nil, aliasPrefix prefix: String = aliasPrefix,
+                                 alias chosen: String? = nil) throws(Failure) -> (alias: String, publicX963: Data) {
         #if os(Android)
-        let alias = prefix + UUID().uuidString
+        let alias = chosen ?? prefix + UUID().uuidString
         let purposes: Int32 = switch use {
         case .signing: 4 | 8
         case .keyAgreement: 64
@@ -277,13 +285,17 @@ package enum SecureHardwareKeys {
         }
         do {
             let publicX963 = try KeystoreKeys.call { jni -> Data in
+                let challenge = attestationChallenge
                 do {
-                    try KeystoreKeys.generatePair(jni, alias: alias, purposes: purposes, strongBox: true, authentication: authentication)
+                    try KeystoreKeys.generatePair(jni, alias: alias, purposes: purposes, strongBox: true, authentication: authentication,
+                                                  attestationChallenge: challenge)
                 } catch is JavaFailure {
                     do {
-                        try KeystoreKeys.generatePair(jni, alias: alias, purposes: purposes, authentication: authentication)
+                        try KeystoreKeys.generatePair(jni, alias: alias, purposes: purposes, authentication: authentication,
+                                                      attestationChallenge: challenge)
                     } catch is JavaFailure where use == .signingAndKeyAgreement {
-                        try KeystoreKeys.generatePair(jni, alias: alias, purposes: 4 | 8, authentication: authentication)
+                        try KeystoreKeys.generatePair(jni, alias: alias, purposes: 4 | 8, authentication: authentication,
+                                                      attestationChallenge: challenge)
                     }
                 }
                 return try KeystoreKeys.publicKey(jni, alias: alias)
@@ -305,6 +317,34 @@ package enum SecureHardwareKeys {
             return try KeystoreKeys.call { jni in try KeystoreKeys.publicKey(jni, alias: alias) }
         } catch {
             throw Failure(status: errSecItemNotFound, reason: "the Keystore has no key \(alias)")
+        }
+        #else
+        throw unsupported
+        #endif
+    }
+
+    /// The DER certificates of the key under `alias`, leaf first: for a key made with an attestation challenge, the
+    /// Keystore's attestation, which chains to Google's hardware attestation root on a device that passes it.
+    package static func certificateChain(alias: String) throws(Failure) -> [Data] {
+        #if os(Android)
+        do {
+            return try KeystoreKeys.call { jni in
+                let (store, storeClass) = try KeystoreKeys.keyStore(jni)
+                guard let chain = try jni.callObjectOrNull(store, storeClass, "getCertificateChain",
+                                                           "(Ljava/lang/String;)[Ljava/security/cert/Certificate;",
+                                                           [jvalue(object: jni.string(alias))]) else {
+                    throw JavaFailure(description: "the Keystore has no key \(alias)")
+                }
+                let certificateClass = try jni.findClass("java/security/cert/Certificate")
+                return try (0..<jni.arrayLength(chain)).map { index in
+                    guard let certificate = jni.element(chain, index) else {
+                        throw JavaFailure(description: "the Keystore's certificate chain can't be read")
+                    }
+                    return jni.data(try jni.callObject(certificate, certificateClass, "getEncoded", "()[B"))
+                }
+            }
+        } catch {
+            throw Failure(status: errSecItemNotFound, reason: "\(error)")
         }
         #else
         throw unsupported
