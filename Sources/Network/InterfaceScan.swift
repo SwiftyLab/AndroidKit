@@ -14,8 +14,13 @@ enum InterfaceScan {
     private static let running: UInt32 = 0x40
 
     static func snapshot() -> NetworkPathSnapshot {
+        ranked(interfaces())
+    }
+
+    /// The interfaces that are up and running, with an IPv4 or IPv6 address, in the system's order.
+    private static func interfaces() -> [(name: String, ipv4: Bool, ipv6: Bool)] {
         var list: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&list) == 0, let first = list else { return .none }
+        guard getifaddrs(&list) == 0, let first = list else { return [] }
         defer { freeifaddrs(list) }
         var found: [(name: String, ipv4: Bool, ipv6: Bool)] = []
         var cursor: UnsafeMutablePointer<ifaddrs>? = first
@@ -33,6 +38,15 @@ enum InterfaceScan {
                 found.append((name, family == AF_INET, family == AF_INET6))
             }
         }
+        return found
+    }
+
+    /// The name of the first interface of a kind that's up, when there is one.
+    static func name(of transport: NetworkTransport) -> String? {
+        interfaces().first { Self.transport(forInterfaceNamed: $0.name) == transport }?.name
+    }
+
+    private static func ranked(_ found: [(name: String, ipv4: Bool, ipv6: Bool)]) -> NetworkPathSnapshot {
         let external = found.filter { transport(forInterfaceNamed: $0.name) != .loopback }
         guard !external.isEmpty else { return .none }
         // Wi-Fi first, then wired, then cellular, as Android prefers them for the default network.

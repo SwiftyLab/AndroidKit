@@ -161,6 +161,16 @@ private let cellular = NetworkPathSnapshot(isSatisfied: true, transports: [.cell
         #expect(!saver.isSatisfied && saver.isConstrained && saver.transports.isEmpty)
     }
 
+    @Test func aVPNsTunnelIsItsOwnInterface() {
+        let snapshot = NetworkPathSnapshot(androidFlags: [.satisfied, .wifi, .other, .ipv4, .dns], interfaceName: "tun0")
+        let path = NWPath(snapshot, required: nil, prohibited: [], interfaceNamed: { $0 == .wifi ? "wlan0" : nil })
+        #expect(path.availableInterfaces.map(\.type) == [.wifi, .other])
+        #expect(path.availableInterfaces.map(\.name) == ["wlan0", "tun0"])
+
+        let plain = NWPath(wifi, required: nil, prohibited: [], interfaceNamed: { _ in "wlan1" })
+        #expect(plain.availableInterfaces.map(\.name) == ["wlan0"])
+    }
+
     @Test func interfaceNamesMapToTypes() {
         #expect(InterfaceScan.transport(forInterfaceNamed: "wlan0") == .wifi)
         #expect(InterfaceScan.transport(forInterfaceNamed: "rmnet_data0") == .cellular)

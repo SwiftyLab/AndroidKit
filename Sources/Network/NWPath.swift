@@ -125,10 +125,17 @@ public struct NWPath: Equatable, Sendable, CustomDebugStringConvertible {
 
 extension NWPath {
     /// The path for a snapshot from the platform, filtered by a monitor's interface rules.
-    init(_ snapshot: NetworkPathSnapshot, required: NWInterface.InterfaceType?, prohibited: [NWInterface.InterfaceType]) {
+    /// The snapshot's interface name is its network's: on a VPN (a physical transport and `.other`) that's the
+    /// tunnel's, so it goes to the interface of its kind, and the others are named after the device's interfaces
+    /// of theirs.
+    init(_ snapshot: NetworkPathSnapshot, required: NWInterface.InterfaceType?, prohibited: [NWInterface.InterfaceType],
+         interfaceNamed: (NetworkTransport) -> String? = InterfaceScan.name(of:)) {
         let name = snapshot.interfaceName ?? ""
+        let named = snapshot.interfaceName.map(InterfaceScan.transport(forInterfaceNamed:))
+        let owner = snapshot.transports.firstIndex { $0 == named } ?? 0
         var interfaces = snapshot.transports.enumerated().map { offset, transport in
-            NWInterface(type: NWInterface.InterfaceType(transport), name: offset == 0 ? name : "", index: 0)
+            NWInterface(type: NWInterface.InterfaceType(transport),
+                        name: offset == owner ? name : interfaceNamed(transport) ?? "", index: 0)
         }
         interfaces.removeAll { prohibited.contains($0.type) }
         var satisfied = snapshot.isSatisfied && !interfaces.isEmpty
