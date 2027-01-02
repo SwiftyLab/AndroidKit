@@ -66,8 +66,8 @@ final class LocationCheck: NSObject, CLLocationManagerDelegate {
 /// Asks to post notifications, then schedules one five seconds out with an action button.
 final class NotificationsCheck: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationsCheck()
-    static let category = "FrameworksDemo.smoke"
-    static let action = "FrameworksDemo.acknowledge"
+    static let category = "HelloUIKit.smoke"
+    static let action = "HelloUIKit.acknowledge"
 
     func run() {
         let center = UNUserNotificationCenter.current()

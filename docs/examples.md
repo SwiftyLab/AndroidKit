@@ -1,7 +1,7 @@
 # Example apps
 
-HelloUIKit has a UIKit demo per area. FrameworksDemo lets you try framework features on a device.
-[EmulatorTests](#emulator-tests) runs automated checks and compares screenshots in CI.
+HelloUIKit has a UIKit demo per area, a demo of each other framework, and checks that try the frameworks' round trips
+through Android on a device. [EmulatorTests](#emulator-tests) runs automated checks and compares screenshots in CI.
 
 ## What's here
 
@@ -11,12 +11,19 @@ other frameworks above) and an example app,
 launches on an emulator or device as `com.soumyamahunt.hellouikit`.
 
 <details>
-<summary>HelloUIKit's demos and FrameworksDemo's checks</summary>
+<summary>HelloUIKit's demos, search and checks</summary>
 
 HelloUIKit's home screen ([HomeViewController.swift](../Examples/HelloUIKit/Sources/HelloUIKit/HomeViewController.swift))
 is a scroll view laid out with Auto Layout. It shows a card you can drag and tap (with a "Move back" custom
 action for TalkBack), a "Show details" button that pushes a detail screen, and a "More demos" list that opens
-each demo, one view controller per file in [Sources/HelloUIKit](../Examples/HelloUIKit/Sources/HelloUIKit):
+each demo, one view controller per file in [Sources/HelloUIKit](../Examples/HelloUIKit/Sources/HelloUIKit).
+
+The search bar above it finds a demo by its name or description, a framework demo or its group, a check, or a
+section or row on a UIKit demo: a section heading, a label, a button's title, or a table's header or row. Choosing a
+result opens its page as the list would, then scrolls to the section or row, flashes a highlight over it and moves
+TalkBack's focus to it. The pages' sections and rows come from making each UIKit demo off screen the first time
+search is used, a page at a time, and reading its labels (those with the header trait start a section), buttons and
+table data sources ([Search](../Examples/HelloUIKit/Sources/HelloUIKit/Search)). The demos:
 
 | Demo | What it shows |
 | --- | --- |
@@ -43,30 +50,33 @@ each demo, one view controller per file in [Sources/HelloUIKit](../Examples/Hell
 | Drag and drop | Dragging letters between two grids and a table, a spring-loaded folder, dragging selected text, selecting dots with a mouse band, a grid pinched between two layouts, an auto-advancing page control, a slider with ticks and search suggestions ([DragDropDemoViewController.swift](../Examples/HelloUIKit/Sources/HelloUIKit/DragDropDemoViewController.swift)). |
 | Views | Snapshots, parallax, hover effects, corners and shapes, windows at two levels, shake to undo and tint dimming ([ViewsDemoViewController.swift](../Examples/HelloUIKit/Sources/HelloUIKit/ViewsDemoViewController.swift)). |
 | System | The device, screen and traits, dark mode, SF Symbols, orientation and opening URLs ([SystemDemoViewController.swift](../Examples/HelloUIKit/Sources/HelloUIKit/SystemDemoViewController.swift)). |
+| Frameworks | A demo of each framework other than UIKit, in groups: maps, location, SwiftUI, media, contacts, photos, web views, the keychain, Play libraries and the rest ([Frameworks](../Examples/HelloUIKit/Sources/HelloUIKit/Frameworks)). |
+| Checks | The frameworks' round trips through Android, each with its last result (below). |
 | Theme | Switches the whole app between iOS's look, Material (also in a few seed colors), the phone makers' presets and the one for this device, with or without the device's own colors, in light and dark, over sample text, colors, buttons and a switch. Android only ([ThemeDemoViewController.swift](../Examples/HelloUIKit/Sources/HelloUIKit/ThemeDemoViewController.swift)). |
 
 The code also compiles on iOS: Android-only bits (closure-based gesture recognizers instead of selectors)
 sit behind `#if os(Android)`.
 
-A second example, [Examples/FrameworksDemo](../Examples/FrameworksDemo) (`com.soumyamahunt.frameworksdemo`), is a smoke
-test of the other frameworks on a device, written as plain iOS code: a list of checks, each of which logs one line
-per step to logcat under the `FrameworksDemo` tag (`[smoke] <check> PASS|FAIL|INFO <detail>`) and shows its last
-result in its row. Its [manifest](../Examples/FrameworksDemo/Android/AndroidManifest.xml) declares what those frameworks
-need. `make run EXAMPLE=FrameworksDemo` (or `PACKAGING=gradle`) builds, installs and launches it, and
-`adb logcat -s FrameworksDemo` shows the results. At launch it runs the checks that ask for nothing: OSLog and
+The Checks screen ([Checks](../Examples/HelloUIKit/Sources/HelloUIKit/Checks)) is a smoke test of the other
+frameworks on a device, written as plain iOS code: a list of checks, each of which logs one line per step to logcat
+under the `HelloUIKit` tag (`[smoke] <check> PASS|FAIL|INFO <detail>`) and shows its last result in its row. The app's
+[manifest](../Examples/HelloUIKit/Android/AndroidManifest.xml) declares what those frameworks need. `make run` (or
+`PACKAGING=gradle`) builds, installs and launches the app, and `adb logcat -s HelloUIKit` shows the results. At
+launch the app logs `launch INFO launched` and checks that every framework links (`linked PASS`). The first time
+the Checks screen opens, it runs the checks that ask for nothing: OSLog and
 `os_log`, CryptoKit's and CommonCrypto's SHA-256 and AES-GCM, `Locale.current` (which fails when its region is the
 World, `001`), a keychain item written at each launch and read at the
 next (so a second launch shows that items survive a restart), `NWPathMonitor`, a `URLSession` request and `AVPlayer`
 playing a tone it writes as a WAV file. The others run when tapped, or from adb with
-`adb shell am start -a android.intent.action.VIEW -d frameworksdemo://run/<check>`:
+`adb shell am start -a android.intent.action.VIEW -d hellouikit://run/<check>`, which opens the Checks screen:
 
 | Check | What it does |
 | --- | --- |
 | `location` | Asks for when-in-use authorization, calls `requestLocation()` and reverse geocodes the result. On the emulator, set the location first with `adb emu geo fix <longitude> <latitude>`. |
 | `notifications` | Asks to post notifications, sets a category with an action and schedules a notification five seconds out; `willPresent` and `didReceive` (the action, a tap, or a tap that launches the app) are logged. |
-| `webkit` | A `WKWebView` loads HTML whose inline script posts to a script message handler, then `evaluateJavaScript` reads the page back. `frameworksdemo://run/webkit?url=<URL>` loads that page instead and logs whether it loads or fails (a device that doesn't trust the server's certificate fails it). |
+| `webkit` | A `WKWebView` loads HTML whose inline script posts to a script message handler, then `evaluateJavaScript` reads the page back. `hellouikit://run/webkit?url=<URL>` loads that page instead and logs whether it loads or fails (a device that doesn't trust the server's certificate fails it). |
 | `safari` | Presents `SFSafariViewController` and logs `safariViewControllerDidFinish`. |
-| `map` | An `MKMapView` with a pin, logging when its tiles load or fail. `frameworksdemo://run/map?tiles=<URL template>` uses another tile server, such as one on the development machine (`http://10.0.2.2:<port>/{z}/{x}/{y}.png` from the emulator). |
+| `map` | An `MKMapView` with a pin, logging when its tiles load or fail. `hellouikit://run/map?tiles=<URL template>` uses another tile server, such as one on the development machine (`http://10.0.2.2:<port>/{z}/{x}/{y}.png` from the emulator). |
 | `swiftui` | A `UIHostingController` whose `@State` counter changes by itself three times and then with each tap. |
 | `photos`, `imagepicker` | Asks for the photo library and opens `PHPickerViewController`, loading the picked image; opens `UIImagePickerController`. |
 | `avkit` | Presents `AVPlayerViewController` playing the tone. |

@@ -347,6 +347,7 @@ final class DocumentsDemoViewController: UIViewController, UIDocumentPickerDeleg
     private func section(_ title: String) -> UILabel {
         let label = UILabel()
         label.text = title
+        label.accessibilityTraits = .header
         label.font = .preferredFont(forTextStyle: .headline)
         return label
     }

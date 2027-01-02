@@ -2,7 +2,8 @@ import UIKit
 
 /// The start screen: a label, a drawn image, a rounded card with a shadow you can drag and tap, a button that
 /// pushes a second screen, and a list of the other demos. Everything sits in a vertical stack in a scroll
-/// view, laid out with Auto Layout, so it fits in landscape and at large text sizes.
+/// view, laid out with Auto Layout, so it fits in landscape and at large text sizes. The search bar finds any demo,
+/// and any section or row on one, and goes straight to it.
 final class HomeViewController: UIViewController {
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
@@ -20,10 +21,10 @@ final class HomeViewController: UIViewController {
 
     /// How a demo is shown: pushed onto the home screen's navigation stack, or presented full screen in a
     /// navigation controller of its own (for a demo that sets up its own bars: large titles, a toolbar).
-    private enum Show { case push, ownNavigation }
+    enum Show { case push, ownNavigation }
 
     /// The other screens, in the order the list shows them.
-    private static let demos: [(title: String, subtitle: String, color: UIColor, show: Show, make: @MainActor () -> UIViewController)] = [
+    static let demos: [(title: String, subtitle: String, color: UIColor, show: Show, make: @MainActor () -> UIViewController)] = [
         ("Auto Layout", "Constraints, stack views and animated changes", .systemIndigo, .push, { AutoLayoutDemoViewController() }),
         ("Scroll view", "Flinging, paging and bouncing", .systemTeal, .push, { ScrollViewDemoViewController() }),
         ("Text input", "Text fields, a text view and the keyboard", .systemGreen, .push, { TextInputDemoViewController() }),
@@ -48,21 +49,23 @@ final class HomeViewController: UIViewController {
         ("Views", "Snapshots, parallax, hover, corners and windows", .systemIndigo, .push, { ViewsDemoViewController() }),
         ("System", "Device, screen, dark mode, symbols and URLs", .systemGray, .push, { SystemDemoViewController() }),
         ("Frameworks", "Maps, SwiftUI, media, contacts and the other frameworks", .systemGreen, .push, { FrameworksViewController() }),
+        ("Checks", "Each framework's round trip through Android, with its result", .systemRed, .push, { ChecksViewController() }),
     ] + androidDemos
 
     #if os(Android)
-    private static let androidDemos: [(title: String, subtitle: String, color: UIColor, show: Show, make: @MainActor () -> UIViewController)] = [
+    static let androidDemos: [(title: String, subtitle: String, color: UIColor, show: Show, make: @MainActor () -> UIViewController)] = [
         ("App controllers", "Immersive mode, segues, the color picker and shortcuts", .systemOrange, .push, { AppControllersDemoViewController() }),
         ("Theme", "Text, colors and controls in each theme, live", .systemPurple, .push, { ThemeDemoViewController() }),
     ]
     #else
-    private static let androidDemos: [(title: String, subtitle: String, color: UIColor, show: Show, make: @MainActor () -> UIViewController)] = []
+    static let androidDemos: [(title: String, subtitle: String, color: UIColor, show: Show, make: @MainActor () -> UIViewController)] = []
     #endif
 
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Hello, UIKit"
         view.backgroundColor = .systemGroupedBackground
+        setUpSearch()
 
         scrollView.alwaysBounceVertical = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -121,6 +124,61 @@ final class HomeViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: readable.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: readable.trailingAnchor),
         ])
+    }
+
+    // MARK: Search
+
+    private lazy var searchIndex = DemoSearchIndex()
+    private var searchController: UISearchController?
+
+    private func setUpSearch() {
+        let results = DemoSearchResultsController(index: searchIndex)
+        results.onChoose = { [weak self] in self?.go(to: $0.destination) }
+        let search = UISearchController(searchResultsController: results)
+        search.searchResultsUpdater = results
+        search.searchBar.placeholder = "Search demos, sections and rows"
+        navigationItem.searchController = search
+        navigationItem.hidesSearchBarWhenScrolling = false
+        definesPresentationContext = true
+        searchController = search
+    }
+
+    /// Ends the search and opens `destination`: its page as the list would, then, for a section or a row, scrolls
+    /// to it and flashes it.
+    func go(to destination: DemoDestination) {
+        if let search = searchController, search.isActive {
+            search.searchBar.text = ""
+            search.isActive = false
+        }
+        DemoReveal.whenSettled(self) { [weak self] in self?.open(destination) }
+    }
+
+    private func open(_ destination: DemoDestination) {
+        guard let navigation = navigationController else { return }
+        navigation.popToViewController(self, animated: false)
+        switch destination {
+        case let .page(i):
+            let demo = Self.demos[i]
+            show(demo.make(), as: demo.show)
+        case let .element(page, locator):
+            let demo = Self.demos[page]
+            let controller = demo.make()
+            show(controller, as: demo.show)
+            DemoReveal.reveal(locator, in: controller)
+        case let .frameworkGroup(group):
+            let frameworks = FrameworksViewController()
+            navigation.pushViewController(frameworks, animated: true)
+            DemoReveal.reveal(.tableSection(table: 0, section: group), in: frameworks)
+        case let .frameworkDemo(group, row):
+            let frameworks = FrameworksViewController()
+            let controller = frameworks.demoController(at: IndexPath(row: row, section: group))
+            // Back from the demo goes to its place on the Frameworks screen, as if it had been opened from there.
+            navigation.setViewControllers(navigation.viewControllers + [frameworks, controller], animated: true)
+        case let .check(row):
+            let checks = ChecksViewController()
+            navigation.pushViewController(checks, animated: true)
+            DemoReveal.reveal(.tableRow(table: 0, IndexPath(row: row, section: 0)), in: checks)
+        }
     }
 
     // MARK: The card

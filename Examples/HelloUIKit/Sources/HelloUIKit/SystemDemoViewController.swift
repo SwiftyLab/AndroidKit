@@ -236,6 +236,9 @@ final class SystemDemoViewController: UIViewController {
     private func section(_ title: String) -> UILabel {
         let label = UILabel()
         label.text = title.uppercased()
+        // Read (and found by search) as written, not spelled out in capitals.
+        label.accessibilityLabel = title
+        label.accessibilityTraits = .header
         label.font = .preferredFont(forTextStyle: .caption1)
         label.textColor = .secondaryLabel
         return label

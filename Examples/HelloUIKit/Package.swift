@@ -27,6 +27,7 @@ let package = Package(
                 .product(name: "zlib", package: "AndroidKit"),
                 .product(name: "Compression", package: "AndroidKit"),
                 .product(name: "GLKit", package: "AndroidKit"),
+                .product(name: "OpenGLES", package: "AndroidKit"),
                 .product(name: "CoreLocation", package: "AndroidKit"),
                 .product(name: "MapKit", package: "AndroidKit"),
                 .product(name: "UserNotifications", package: "AndroidKit"),

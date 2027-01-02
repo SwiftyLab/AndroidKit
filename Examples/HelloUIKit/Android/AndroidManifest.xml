@@ -63,6 +63,10 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
         </intent>
+        <!-- SFSafariViewController opens https URLs in the browser's Custom Tab when one takes them. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.SENDTO" />
             <data android:scheme="mailto" />
@@ -98,7 +102,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- hellouikit:// URLs open the app (UIApplication's launch options and scene URL contexts). -->
+            <!-- hellouikit:// URLs open the app (UIApplication's launch options and scene URL contexts), and
+                 hellouikit://run/<check> runs one of the Checks screen's checks (see docs/examples.md). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

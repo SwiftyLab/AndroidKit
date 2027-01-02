@@ -11,12 +11,12 @@ import Security
 /// Logger and os_log both reach logcat, under the subsystem's tag and OSLog's.
 enum OSLogCheck {
     static func run() {
-        let logger = Logger(subsystem: "FrameworksDemo", category: "oslog")
+        let logger = Logger(subsystem: "HelloUIKit", category: "oslog")
         let secret = "hidden-value"
         logger.debug("debug line \(42)")
         logger.notice("private value is \(secret)")
         logger.warning("warning with a public value \(secret, privacy: .public)")
-        os_log("os_log %{public}@ %d", log: OSLog(subsystem: "FrameworksDemo", category: "oslog"), type: .info, "formatted", 7)
+        os_log("os_log %{public}@ %d", log: OSLog(subsystem: "HelloUIKit", category: "oslog"), type: .info, "formatted", 7)
         Smoke.log("oslog", .pass, "wrote debug, notice, warning and os_log lines (see the oslog category)")
     }
 }
@@ -58,7 +58,7 @@ enum LocaleCheck {
 
 /// Reads the item the last launch wrote, then replaces it with one naming this launch.
 enum KeychainCheck {
-    static let service = "FrameworksDemo.smoke"
+    static let service = "HelloUIKit.smoke"
     static let account = "launch"
 
     static func run() {
@@ -106,7 +106,7 @@ enum KeychainCheck {
 final class NetworkCheck: @unchecked Sendable {
     static let shared = NetworkCheck()
     private var monitor: NWPathMonitor?
-    private let queue = DispatchQueue(label: "FrameworksDemo.network")
+    private let queue = DispatchQueue(label: "HelloUIKit.network")
 
     func run() {
         monitor?.cancel()

@@ -29,7 +29,7 @@ The package builds for Linux and Android only, in a Docker container. Follow
 | [Emulator checks and UI snapshots](docs/examples.md#emulator-tests) | `make e2e` on an API 36 emulator |
 | [Combined device coverage](docs/examples.md#emulator-tests) | `make e2e-coverage` after both emulator runs |
 | [The emulator checks under a right-to-left language, dark mode and the largest text, and at API 30](docs/examples.md#emulator-tests), if you change traits, layout direction or Dynamic Type (the nightly workflow runs them) | `make e2e-environments` on an API 36 emulator; `make e2e-run NO_SNAPSHOTS=1` on an API 30 one |
-| [The all-frameworks release APK launches](docs/examples.md#whats-here), if you add a framework or change packaging | `make apk EXAMPLE=FrameworksDemo CONFIG=release`, then `make smoke-run` |
+| [The all-frameworks release APK launches](docs/examples.md#whats-here), if you add a framework or change packaging | `make apk CONFIG=release`, then `make smoke-run` |
 | [UIKit's values against the iOS simulator](docs/testing.md#comparing-with-ios), if you change layout, scrolling or view controller containment (macOS with Xcode) | `make ios-parity` (`RECORD=1` after adding a scenario) |
 | [Public API breaking changes](docs/testing.md#api-breaking-changes) against the base branch | `make api-breakage` |
 | [Sanitizers, benchmarks and fuzzers](docs/testing.md), if you change threading, a hot path or a parser (the nightly workflow runs them) | `make test SANITIZE=thread` (or `address`), `make bench`, `make fuzz` |
@@ -37,7 +37,7 @@ The package builds for Linux and Android only, in a Docker container. Follow
 | Bundle packer tests | `make test-tools` |
 | JNI lookups match the Java, if you change `Android/java` or a JNI call (needs a JDK and the Android SDK) | `make check-jni` |
 | The Play library bridges compile and the Swift calls to them match, if you change `Android/java-play`, `PlayLibraries` or a call to a bridge (needs a JDK, the Android SDK and network) | `make check-play-bridges` |
-| The other frameworks on an emulator or device, if you change one that goes through Java | `make run EXAMPLE=FrameworksDemo`, then `adb logcat -s FrameworksDemo` |
+| The other frameworks on an emulator or device, if you change one that goes through Java | `make run`, open Checks (or `adb shell am start -d hellouikit://run/<check>`), then `adb logcat -s HelloUIKit` |
 | Gradle packaging, if you change it, `Android/gradle` or `Bundle.main` | `make apk PACKAGING=gradle` (after `make gradle-builder`), then `make run PACKAGING=gradle` |
 | Stub generator tests (macOS) | `swift test --package-path Tools/UIKitStubGen` |
 | Interface Builder codegen tests (macOS or Linux; they also check that `make ib-fixtures` is up to date) | `swift test --package-path Tools/IBCodegen` |

@@ -58,6 +58,9 @@ final class PickersDemoViewController: UIViewController, UIPickerViewDataSource,
     private func header(_ text: String) -> UILabel {
         let label = UILabel()
         label.text = text.uppercased()
+        // Read (and found by search) as written, not spelled out in capitals.
+        label.accessibilityLabel = text
+        label.accessibilityTraits = .header
         label.font = .systemFont(ofSize: 13)
         label.textColor = .secondaryLabel
         return label

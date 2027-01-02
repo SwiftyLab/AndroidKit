@@ -90,6 +90,9 @@ final class DragDropDemoViewController: UIViewController {
     private func header(_ text: String) -> UILabel {
         let label = UILabel()
         label.text = text.uppercased()
+        // Read (and found by search) as written, not spelled out in capitals.
+        label.accessibilityLabel = text
+        label.accessibilityTraits = .header
         label.font = .preferredFont(forTextStyle: .caption1)
         label.textColor = .secondaryLabel
         return label

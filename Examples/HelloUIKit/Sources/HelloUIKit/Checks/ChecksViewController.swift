@@ -1,13 +1,13 @@
 import OSLog
 import UIKit
 
-/// Where each check reports: a logcat line under the `FrameworksDemo` tag that reads
+/// Where each check reports: a logcat line under the `HelloUIKit` tag that reads
 /// `[smoke] <check> PASS|FAIL|INFO <detail>`, and the check's row in the list.
 enum Smoke {
     enum Outcome: String { case pass = "PASS", fail = "FAIL", info = "INFO" }
 
-    static let logger = Logger(subsystem: "FrameworksDemo", category: "smoke")
-    static let changed = Notification.Name("FrameworksDemo.resultChanged")
+    static let logger = Logger(subsystem: "HelloUIKit", category: "smoke")
+    static let changed = Notification.Name("HelloUIKit.resultChanged")
     @MainActor static var results: [String: (Outcome, String)] = [:]
 
     static func log(_ check: String, _ outcome: Outcome, _ detail: String) {
@@ -27,7 +27,7 @@ final class ChecksViewController: UITableViewController {
     struct Check {
         let name: String
         let title: String
-        /// Runs at launch, as it asks for nothing and shows nothing.
+        /// Runs when the Checks screen first opens, as it asks for nothing and shows nothing.
         let automatic: Bool
         let run: @MainActor (ChecksViewController) -> Void
     }
@@ -35,7 +35,10 @@ final class ChecksViewController: UITableViewController {
     /// The query of the URL that ran the current check, if any.
     var parameters: [String: String] = [:]
 
-    let checks: [Check] = [
+    var checks: [Check] { Self.all }
+
+    /// Every check, in the list's order.
+    static let all: [Check] = [
         Check(name: "oslog", title: "OSLog and os_log to logcat", automatic: true) { _ in OSLogCheck.run() },
         Check(name: "crypto", title: "CryptoKit and CommonCrypto hashes", automatic: true) { _ in CryptoCheck.run() },
         Check(name: "locale", title: "Locale.current follows the device", automatic: true) { _ in LocaleCheck.run() },
@@ -58,12 +61,20 @@ final class ChecksViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Frameworks"
+        title = "Checks"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "check")
         observer = NotificationCenter.default.addObserver(forName: Smoke.changed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.tableView.reloadData() }
         }
+        if !Self.ranAutomatic {
+            Self.ranAutomatic = true
+            runAutomatic()
+        }
     }
+
+    /// The automatic checks run once a launch, the first time the screen opens, rather than at launch, so opening
+    /// the app for the other demos plays no sound and makes no request.
+    private static var ranAutomatic = false
 
     private var observer: NSObjectProtocol?
 

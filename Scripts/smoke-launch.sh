@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs an APK, launches it, and checks it comes up and keeps running: the app's "launched" and "linked" log lines
 # must appear and its process must still be alive 20 seconds later, with no crash in the log. For the all-frameworks
-# release build of FrameworksDemo (make smoke-run).
+# release build of HelloUIKit, which links every framework (make smoke-run).
 #
 # Usage: Scripts/smoke-launch.sh DEVICE APK PACKAGE
 set -euo pipefail

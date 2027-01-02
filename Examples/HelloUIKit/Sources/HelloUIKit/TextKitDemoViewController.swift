@@ -45,6 +45,9 @@ final class TextKitDemoViewController: UIViewController, UITextViewDelegate {
     private func addSection(_ title: String, _ content: UIView) {
         let label = UILabel()
         label.text = title.uppercased()
+        // Read (and found by search) as written, not spelled out in capitals.
+        label.accessibilityLabel = title
+        label.accessibilityTraits = .header
         label.font = .systemFont(ofSize: 13, weight: .semibold)
         label.textColor = .secondaryLabel
         stack.addArrangedSubview(label)
