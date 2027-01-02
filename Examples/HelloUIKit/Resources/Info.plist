@@ -18,5 +18,9 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>HelloUIKitGreetingStyle</key>
 	<string>friendly</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>The location demos and check show where you are and its address.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>The photo demos and check show and count the library's images.</string>
 </dict>
 </plist>

@@ -2,7 +2,7 @@
 # Run `make` or `make help` to list them. Builds run in the Android build container (`make builder`),
 # as the package only builds for Linux and Android; `stubs`, `apk` packaging and adb run on the Mac.
 
-# EXAMPLE=FrameworksDemo picks the other example app; its package name is com.soumyamahunt.<example in lowercase>.
+# EXAMPLE=EmulatorTests picks the emulator suite's app; an example's package name is com.soumyamahunt.<example in lowercase>.
 EXAMPLE      := HelloUIKit
 EXAMPLE_ID   := $(shell echo '$(EXAMPLE)' | tr '[:upper:]' '[:lower:]')
 APP_ID       := com.soumyamahunt.$(EXAMPLE_ID)
@@ -64,7 +64,7 @@ OBJC_MIGRATE    = swift run -c release --package-path Tools/ObjCMigrate objc-mig
 
 help: ## List available tasks
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
-	@printf '\n  Options: EXAMPLE=$(EXAMPLE) (HelloUIKit|FrameworksDemo|EmulatorTests)  CONFIG=$(CONFIG) (debug|release)  FILTER=<test filter>  DEVICE=$(DEVICE)  AVD=$(AVD)  VALIDATION=1\n'
+	@printf '\n  Options: EXAMPLE=$(EXAMPLE) (HelloUIKit|EmulatorTests)  CONFIG=$(CONFIG) (debug|release)  FILTER=<test filter>  DEVICE=$(DEVICE)  AVD=$(AVD)  VALIDATION=1\n'
 	@printf '           THEME=<theme name> or THEME_FILE=<theme.json>  (apk, install, run)\n'
 	@printf '           PACKAGING=gradle  DEPENDENCIES=<file>  RESOURCES=<paths>  INFO_PLIST=<file>  CA_BUNDLE=<pem>  SWIFT_JAVA=1  (apk, install, run)\n'
 	@printf '           ANDROID_HOME=$(ANDROID_HOME)  ANDROID_NDK=$(ANDROID_NDK)\n'
@@ -390,8 +390,8 @@ FUZZ_SECONDS ?= 60
 fuzz: container ## Run each libFuzzer target in Fuzz/ for FUZZ_SECONDS (default 60), keeping crashes in build/fuzz
 	$(DOCKER) bash Scripts/run-fuzzers.sh "$(FUZZ_SECONDS)"
 
-smoke-run: ## Install a release build of FrameworksDemo (build/FrameworksDemo.apk) on DEVICE, launch it and check it keeps running
-	ANDROID_HOME="$(ANDROID_HOME)" bash Scripts/smoke-launch.sh "$(DEVICE)" build/FrameworksDemo.apk com.soumyamahunt.frameworksdemo
+smoke-run: ## Install a release build of HelloUIKit (build/HelloUIKit.apk) on DEVICE, launch it and check it keeps running
+	ANDROID_HOME="$(ANDROID_HOME)" bash Scripts/smoke-launch.sh "$(DEVICE)" build/HelloUIKit.apk com.soumyamahunt.hellouikit
 
 # --- Cleanup ---------------------------------------------------------------------------------------
 

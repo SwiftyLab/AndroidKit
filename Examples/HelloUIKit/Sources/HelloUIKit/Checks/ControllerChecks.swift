@@ -12,7 +12,7 @@ import WebKit
 final class WebKitCheckViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
     private var webView: WKWebView!
     private var message: String?
-    /// A page from the network to load in place of the HTML (`frameworksdemo://run/webkit?url=<URL>`), logging
+    /// A page from the network to load in place of the HTML (`hellouikit://run/webkit?url=<URL>`), logging
     /// whether it loads or fails.
     private let url: URL?
 
@@ -118,7 +118,7 @@ final class SafariCheck: NSObject, SFSafariViewControllerDelegate {
 final class MapCheckViewController: UIViewController, MKMapViewDelegate {
     private let mapView = MKMapView()
     /// A tile server to use in place of the default one, such as one on the development machine
-    /// (`frameworksdemo://run/map?tiles=http://10.0.2.2:8000/{z}/{x}/{y}.png` from the emulator).
+    /// (`hellouikit://run/map?tiles=http://10.0.2.2:8000/{z}/{x}/{y}.png` from the emulator).
     private let tileTemplate: String?
     private let check: String
 

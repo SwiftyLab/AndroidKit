@@ -95,6 +95,6 @@ state restoration brings back what was chosen.
 
 ## The all-frameworks release build
 
-FrameworksDemo links every framework. `make apk EXAMPLE=FrameworksDemo CONFIG=release` then `make smoke-run`
+HelloUIKit links every framework. `make apk CONFIG=release` then `make smoke-run`
 installs the release APK, launches it, and checks that it reports every framework linked and keeps running. CI runs
 it for each change.

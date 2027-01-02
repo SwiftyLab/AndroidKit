@@ -52,28 +52,6 @@ jobs:
       - name: Build the example app for Android
         run: make example-android
 
-  # A job of its own: it builds the package again (with swift-crypto and swift-syntax), which with the Android
-  # build job's two would risk that job's time limit.
-  frameworks-demo:
-    name: Frameworks example for Android
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
-    env:
-      NDK_VERSION: r30
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-      - name: Download the Android NDK
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ndk.zip" "https://dl.google.com/android/repository/android-ndk-$NDK_VERSION-linux.zip"
-          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
-          rm "$RUNNER_TEMP/ndk.zip"
-          echo "ANDROID_NDK=$RUNNER_TEMP/android-ndk-$NDK_VERSION" >> "$GITHUB_ENV"
-      - name: Build the container image
-        run: make builder
-      - name: Build the frameworks example for Android
-        run: make example-android EXAMPLE=FrameworksDemo
-
   # Fast checks of the scripts, the workflow and the tests' changes, before the long emulator jobs.
   checks:
     name: Scripts, workflow and test changes
@@ -329,7 +307,7 @@ jobs:
           path: api-breakage.txt
           retention-days: 7
 
-  # Every framework linked into one release APK (FrameworksDemo), launched on the emulator, which must come up and
+  # Every framework linked into one release APK (HelloUIKit), launched on the emulator, which must come up and
   # keep running: a library missing from the APK, or one failing as it loads, shows here.
   release-smoke-build:
     name: Build the all-frameworks release APK
@@ -350,11 +328,11 @@ jobs:
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
       - run: make builder
-      - run: make apk EXAMPLE=FrameworksDemo CONFIG=release
+      - run: make apk CONFIG=release
       - uses: actions/upload-artifact@v4
         with:
           name: release-smoke
-          path: build/FrameworksDemo.apk
+          path: build/HelloUIKit.apk
           if-no-files-found: error
           retention-days: 1
 

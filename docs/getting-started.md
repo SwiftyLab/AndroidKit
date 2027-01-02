@@ -131,8 +131,8 @@ builds still compile the CPU drawing code (`Rasterizer`, `Compositor`, `TextEngi
 `unsafeFlags`. Without that variable the manifest has no `unsafeFlags`, so the package also works as a dependency
 by version, which SwiftPM refuses `unsafeFlags` in; such an app should build with `-c release` (or set
 the variable while the package is a local one). Use `CONFIG=release` for everything else to run at full speed. `THEME` or `THEME_FILE`, not both,
-applies to `apk`, `install` and `run`; leave both out for the default theme. `EXAMPLE=FrameworksDemo` makes
-`example-android`, `apk`, `install`, `run` and `stop` work on the other example (its package name is
+applies to `apk`, `install` and `run`; leave both out for the default theme. `EXAMPLE=EmulatorTests` makes
+`example-android`, `apk`, `install`, `run` and `stop` work on the emulator suite's app (its package name is
 `com.soumyamahunt.` and the example's name in lowercase). `DEVICE`, `AVD`, `ANDROID_HOME` and `ANDROID_NDK` can be set on the command line
 or in the environment.
 

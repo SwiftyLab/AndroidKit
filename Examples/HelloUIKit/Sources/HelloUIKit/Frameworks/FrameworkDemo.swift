@@ -77,9 +77,14 @@ final class FrameworksViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        navigationController?.pushViewController(demoController(at: indexPath), animated: true)
+    }
+
+    /// The screen of the demo at `indexPath`, titled with the demo's name if it has no title of its own.
+    func demoController(at indexPath: IndexPath) -> UIViewController {
         let demo = sections[indexPath.section].demos[indexPath.row]
         let controller = demo.make()
         if controller.title == nil { controller.title = demo.title }
-        navigationController?.pushViewController(controller, animated: true)
+        return controller
     }
 }
