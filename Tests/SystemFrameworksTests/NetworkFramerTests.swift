@@ -244,7 +244,8 @@ private func framedParameters() -> NWParameters {
         nw_listener_set_new_connection_handler(listener) { connection in
             nw_connection_set_queue(connection, queue)
             nw_connection_start(connection)
-            nw_connection_receive(connection, 1, 100) { content, context, _, _ in
+            // TCP may split the message: wait for all of it, so the echo is whole.
+            nw_connection_receive(connection, UInt32("hi there".utf8.count), 100) { content, context, _, _ in
                 nw_connection_send(connection, content, context ?? _nw_content_context_default_message, true, _nw_connection_send_idempotent_content)
             }
         }
