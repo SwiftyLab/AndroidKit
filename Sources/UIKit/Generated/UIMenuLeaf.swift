@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIMenuLeaf: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIMenuLeaf: NSObjectProtocol {
     var attributes: UIMenuElement.Attributes { get set }
     var discoverabilityTitle: String? { get set }
     var image: UIImage? { get set }

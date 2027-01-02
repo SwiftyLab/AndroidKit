@@ -19,7 +19,7 @@ import UIKitPlatform
 /// the field scrolls sideways to keep the caret in view. `.roundedRect` fields have the theme's border, height and
 /// padding (`UITheme.Controls.TextField`): iOS's are white with a hairline, Material's are its outlined text
 /// field. The other border styles are the same in every theme.
-@MainActor open class UITextField: UIControl, UITextInput, UIKeyInput, UITextInputTraits, UIContentSizeCategoryAdjusting, UILetterformAwareAdjusting, UITextDraggable, UITextDroppable, UITextPasteConfigurationSupporting, _FormattableText, _TextKeyCommands, _ContentSizeCategoryAdjustingView {
+@preconcurrency @MainActor open class UITextField: UIControl, UITextInput, UIKeyInput, UITextInputTraits, UIContentSizeCategoryAdjusting, UILetterformAwareAdjusting, UITextDraggable, UITextDroppable, UITextPasteConfigurationSupporting, _FormattableText, _TextKeyCommands, _ContentSizeCategoryAdjustingView {
     let _editor = _TextEditor()
     let _canvas = _TextCanvasView()
     private let _clearButton = _TextFieldClearButton()
@@ -487,18 +487,25 @@ import UIKitPlatform
         _editor.lineHeight = _font.lineHeight
         let y = ((size.height - lineHeight) / 2).rounded()
         let width = block.size.width
+        // The layout's width leaves out trailing spaces, but the caret goes past them, so while
+        // editing the text runs to wherever the caret at the end would sit.
+        var endX = width
+        if _isEditing, _editor.length > 0 {
+            _editor.origin = CGPoint(x: 0, y: y)
+            endX = max(width, _editor.caretRect(at: _editor.length).midX)
+        }
         var x: CGFloat
-        if width <= size.width - 2 {
+        if endX <= size.width - 2 {
             _scrollX = 0
             x = ((size.width - width) * _alignmentFraction()).rounded()
             if _alignmentFraction() == 1 { x -= 1 }
         } else if _isEditing {
             // The caret's x in the text, then scroll just enough to show it.
-            _editor.origin = CGPoint(x: 0, y: y)
             let caretX = _editor.caretRect(at: _editor.selection.location + _editor.selection.length).midX
             if caretX - _scrollX > size.width - 2 { _scrollX = caretX - size.width + 2 }
             if caretX - _scrollX < 0 { _scrollX = caretX }
-            _scrollX = max(0, min(_scrollX, width - size.width + 2))
+            // Never scroll past the end of the text (trailing spaces included).
+            _scrollX = max(0, min(_scrollX, endX - size.width + 2))
             x = -_scrollX
         } else {
             _scrollX = 0

@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// Material's capsule, with a magnifying glass and a "Search" placeholder), with tokens. Tokens sit before the text as tinted chips; they aren't characters in
 /// the text, so the text's positions start after them. Delete at the start of the text selects the last
 /// token, and Delete again removes it.
-@MainActor open class UISearchTextField: UITextField {
+@preconcurrency @MainActor open class UISearchTextField: UITextField {
     private var _tokens: [UISearchToken] = []
     private var _tokenViews: [_SearchTokenView] = []
     /// The token Delete selected, which the next Delete removes.
@@ -275,7 +275,7 @@ import DeveloperToolsSupport
 }
 
 /// A search token: an icon and text, plus whatever the app wants to keep with it.
-@MainActor open class UISearchToken: NSObject {
+@preconcurrency @MainActor open class UISearchToken: NSObject {
     let _icon: UIImage?
     let _text: String
     var text: String { _text }

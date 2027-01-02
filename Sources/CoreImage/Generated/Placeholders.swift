@@ -2,7 +2,3 @@
 
 import Foundation
 
-open class CIColor: NSObject, @unchecked Sendable {}
-
-open class CIImage: NSObject, @unchecked Sendable {}
-

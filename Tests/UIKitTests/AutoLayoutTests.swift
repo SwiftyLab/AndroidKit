@@ -58,6 +58,8 @@ extension SharedStateTests {
 
     @Test func leadingTrailingAndMargins() {
         let root = autoLayoutRoot()
+        // Views start without margins on iOS 27 (LayoutMarginsTests); these are the 8 points older versions gave.
+        root.layoutMargins = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
         let a = autoLayoutChild(of: root), b = autoLayoutChild(of: root)
         NSLayoutConstraint.activate([
             a.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),

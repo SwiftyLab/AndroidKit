@@ -1,0 +1,25 @@
+import Foundation
+
+// Test certificates made for these tests: an EC P-256 root ("AndroidKit Test Root"), an RSA-2048 intermediate it
+// signed, and an EC P-256 leaf for www.example.test the intermediate signed. They're valid from December 2026 for
+// ten years (the leaf) or more; the tests evaluate them at a fixed date inside that.
+enum TestCertificates {
+    static let root = Data(base64Encoded: "MIIBqDCCAU2gAwIBAgIBATAKBggqhkjOPQQDAjA6MR0wGwYDVQQDDBRBbmRyb2lkS2l0IFRlc3QgUm9vdDEZMBcGA1UECgwQQW5kcm9pZEtpdCBUZXN0czAgFw0yNjEyMjQxMDU5NDFaGA8yMTI2MTEzMDEwNTk0MVowOjEdMBsGA1UEAwwUQW5kcm9pZEtpdCBUZXN0IFJvb3QxGTAXBgNVBAoMEEFuZHJvaWRLaXQgVGVzdHMwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARAKNGrD4qJjyfLtMTfGRL4gV11rCA53RQVJzdYDjUel9PlHgJAGEwRUuoeW2Xaba66wx4PPQvwVtWsz+jOGlvXo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUx0KiEHl1teZO6181775tlFK4ITMwCgYIKoZIzj0EAwIDSQAwRgIhAIpajuTTOqT+GFn1tz/BS6lI4eR92J1wK+CtrDdgonmqAiEAxf26HWF7ew35rXx5rVw83aOifC5a2+VMbH/5AuSRyoQ=")!
+    static let intermediate = Data(base64Encoded: "MIICnjCCAkSgAwIBAgIBAjAKBggqhkjOPQQDAjA6MR0wGwYDVQQDDBRBbmRyb2lkS2l0IFRlc3QgUm9vdDEZMBcGA1UECgwQQW5kcm9pZEtpdCBUZXN0czAgFw0yNjEyMjQxMDU5NDFaGA8yMTI1MDcxODEwNTk0MVowQjElMCMGA1UEAwwcQW5kcm9pZEtpdCBUZXN0IEludGVybWVkaWF0ZTEZMBcGA1UECgwQQW5kcm9pZEtpdCBUZXN0czCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALs7Ue0lpP5OAg9zXM1VI+JpjcRnjRHiLAjTvDo6Guf4FgacSNWYLmcgrixR3Ce5fMIGtj3L0mJn91YRlldYdYUBOSRHE1kyRs8BDnv6PIw2v8mS1yHn7B5BKPYsO6orxfE0OASixWQoxb5B1p4anDqwjqUdq68KWufRLJR6RG8Yg31T2euXPh6kSGtTaRIkn/iJ+QAQ342qs8Kp7a8x8TnP8FRfOVnPf+pUC3FG0HpoYqP1lCZJpQHcd/7/XrkmBSMWPNbH9QD8k2Ys/z67S8L1Q4xR0CY5iltC9/NdJFCl9kufzsWrG3ky0XMx2CukSux9ssBG34Ke8D6FlOxr/D0CAwEAAaNmMGQwEgYDVR0TAQH/BAgwBgEB/wIBADAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFNn5JQScIji8JUZ+SaPdZ5Ps1/UgMB8GA1UdIwQYMBaAFMdCohB5dbXmTutfNe++bZRSuCEzMAoGCCqGSM49BAMCA0gAMEUCIC5HZyLZo5DuHUvIqCOqxcdtmdVhgeuzUDO684ImZ8QZAiEA6W45lfjHJ0TypC1cagAiC70rGgDNO9oag+on6ARnTYE=")!
+    static let leaf = Data(base64Encoded: "MIIC7TCCAdWgAwIBAgIFAQIDBAUwDQYJKoZIhvcNAQELBQAwQjElMCMGA1UEAwwcQW5kcm9pZEtpdCBUZXN0IEludGVybWVkaWF0ZTEZMBcGA1UECgwQQW5kcm9pZEtpdCBUZXN0czAeFw0yNjEyMjQxMDU5NDFaFw0zNjEyMjExMDU5NDFaMDYxGTAXBgNVBAMMEHd3dy5leGFtcGxlLnRlc3QxGTAXBgNVBAoMEEFuZHJvaWRLaXQgVGVzdHMwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATBhvPUiOcFzYQl+4XTEIZMVdUB9xnIac5LfSYvgSVKOFT7HX6nyZgwToSxsCNNnzrHX8aLRs/NbHLjZDcgPIFao4HAMIG9MAkGA1UdEwQCMAAwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMEsGA1UdEQREMEKCEHd3dy5leGFtcGxlLnRlc3SCEiouYXBpLmV4YW1wbGUudGVzdIcEfwAAAYEUc29tZW9uZUBleGFtcGxlLnRlc3QwHQYDVR0OBBYEFBQWilgG5eQ2jSf4ySDz6g7ynvgfMB8GA1UdIwQYMBaAFNn5JQScIji8JUZ+SaPdZ5Ps1/UgMA0GCSqGSIb3DQEBCwUAA4IBAQANpDs7NPJa1cJ4EGFC3ji4R4wzjY0OWLHpn6FJEwyMIAMcLGN4IHvROOmoPzS4winhT3Uv+BUzvZ6i76VVcROx7REEV6ZIXz4snj7xQ9TItqJKdhUDcSZeoCz3pIjgEiB7WNgy5PbJyrCK8R4wn/Yxe3nqMQAL5O59lYUihD0Gi/amisjYw1LHDe1hdvHjIitgt2HUKLn3qaQG5QhltuOEYQ0/eS8xEF8sHnI8hhYaEEy3SYEwnwZRXGnEiH318Do1gPcX68QdKhrwbfSWjdwkcxMRUbkd33D6DQbETaLMMh7vGcJLbiZ3qhEF2KniKn1iZphvUUHMiLPiJ/TTcbUe")!
+    /// The leaf's private key, X9.63 (`04 || X || Y || K`).
+    static let leafKey = Data(hex: "04c186f3d488e705cd8425fb85d310864c55d501f719c869ce4b7d262f81254a3854fb1d7ea7c998304e84b1b0234d9f3ac75fc68b46cfcd6c72e36437203c815a700242bc4ef8223b6b54929b5a545b4760fdb84a8e84d17515a67bb47baffb32")
+}
+
+extension Data {
+    init(hex: String) {
+        var bytes: [UInt8] = []
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            let next = hex.index(index, offsetBy: 2)
+            bytes.append(UInt8(hex[index..<next], radix: 16)!)
+            index = next
+        }
+        self.init(bytes)
+    }
+}

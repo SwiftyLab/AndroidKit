@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIDragDropSession: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIDragDropSession: NSObjectProtocol {
     var allowsMoveOperation: Bool { get }
     func canLoadObjects(ofClass aClass: any NSItemProviderReading.Type) -> Bool
     func hasItemsConforming(toTypeIdentifiers typeIdentifiers: [String]) -> Bool

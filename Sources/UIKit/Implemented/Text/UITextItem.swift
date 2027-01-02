@@ -15,7 +15,7 @@ import DeveloperToolsSupport
 
 /// A link, text attachment or tagged range in a text view, which the text view's delegate gives actions and
 /// menus for.
-@MainActor open class UITextItem: NSObject {
+@preconcurrency @MainActor open class UITextItem: NSObject {
     private let _content: UITextItem.Content
     private let _range: NSRange
 
@@ -47,7 +47,7 @@ import DeveloperToolsSupport
 
 extension UITextItem {
     /// The menu for an item, with the preview it shows above.
-    @MainActor open class MenuConfiguration: NSObject {
+    @preconcurrency @MainActor open class MenuConfiguration: NSObject {
         let preview: UITextItem.MenuConfiguration.Preview?
         let menu: UIMenu
 
@@ -57,7 +57,7 @@ extension UITextItem {
             super.init()
         }
 
-        @MainActor public convenience init(preview: UITextItem.MenuConfiguration.Preview? = .default, menu: UIMenu) {
+        @preconcurrency @MainActor public convenience init(preview: UITextItem.MenuConfiguration.Preview? = .default, menu: UIMenu) {
             self.init(_preview: preview, menu: menu)
         }
 

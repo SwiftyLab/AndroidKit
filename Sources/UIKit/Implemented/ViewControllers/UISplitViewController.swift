@@ -21,7 +21,7 @@ import DeveloperToolsSupport
 /// Column-style split view controllers (`init(style:)`) wrap each column in a navigation controller, as on
 /// iOS; classic ones (`init(nibName:bundle:)`, `viewControllers`) show their controllers as they are and
 /// collapse through the delegate and `collapseSecondaryViewController(_:for:)`.
-@MainActor open class UISplitViewController: UIViewController {
+@preconcurrency @MainActor open class UISplitViewController: UIViewController {
     private var _style: UISplitViewController.Style = .unspecified
 
     public init(style: UISplitViewController.Style) {

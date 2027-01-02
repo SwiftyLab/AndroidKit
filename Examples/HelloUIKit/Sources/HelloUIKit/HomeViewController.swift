@@ -47,6 +47,7 @@ final class HomeViewController: UIViewController {
         ("Drag and drop", "Items, lists, text and band selection", .systemTeal, .push, { DragDropDemoViewController() }),
         ("Views", "Snapshots, parallax, hover, corners and windows", .systemIndigo, .push, { ViewsDemoViewController() }),
         ("System", "Device, screen, dark mode, symbols and URLs", .systemGray, .push, { SystemDemoViewController() }),
+        ("Frameworks", "Maps, SwiftUI, media, contacts and the other frameworks", .systemGreen, .push, { FrameworksViewController() }),
     ] + androidDemos
 
     #if os(Android)

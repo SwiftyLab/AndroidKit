@@ -14,7 +14,7 @@ import Symbols
 import DeveloperToolsSupport
 
 /// An effect for a `UIVisualEffectView`.
-@MainActor open class UIVisualEffect: NSObject {
+@preconcurrency @MainActor open class UIVisualEffect: NSObject {
     public required init?(coder: NSCoder) { super.init() }
     public override init() { super.init() }
 
@@ -24,7 +24,7 @@ import DeveloperToolsSupport
 
 /// A blur of what's behind the view, with the saturation boost and tint of iOS's materials. The blur is
 /// real in both renderers: the compositor blurs the backdrop under the view's shape (`CALayer._backdropBlurRadius`).
-@MainActor open class UIBlurEffect: UIVisualEffect {
+@preconcurrency @MainActor open class UIBlurEffect: UIVisualEffect {
     var _style: UIBlurEffect.Style = .regular
 
     public init(style: UIBlurEffect.Style) {
@@ -82,7 +82,7 @@ import DeveloperToolsSupport
 
 /// Makes the content of a visual effect view (nested in a blur's content view) let the blur show through,
 /// by the style's opacity: Android has no blend modes for the vibrant look, so content is translucent.
-@MainActor open class UIVibrancyEffect: UIVisualEffect {
+@preconcurrency @MainActor open class UIVibrancyEffect: UIVisualEffect {
     var _blur: UIBlurEffect?
     var _style: UIVibrancyEffectStyle = .label
 
@@ -116,8 +116,9 @@ import DeveloperToolsSupport
 }
 
 /// iOS 26's Liquid Glass, approximated: a light blur with a strong saturation boost and a faint tint (the
-/// `tintColor`, if set), lighter still for `.clear`. The refraction and specular edge aren't drawn.
-@MainActor open class UIGlassEffect: UIVisualEffect {
+/// `tintColor`, if set), lighter still for `.clear`, a hairline light rim and a soft shadow. The refraction and
+/// the rim's changing highlight aren't drawn. Themes without glass (`.material`) draw a surface of theirs instead.
+@preconcurrency @MainActor open class UIGlassEffect: UIVisualEffect {
     var _style: UIGlassEffect.Style = .regular
     open var isInteractive = false
     open var tintColor: UIColor?
@@ -132,10 +133,59 @@ import DeveloperToolsSupport
     func _material(dark: Bool) -> (radius: CGFloat, saturation: CGFloat, tint: UIColor) {
         let clear = _style == .clear
         if let tintColor {
-            return (clear ? 4 : 8, 1.6, tintColor.withAlphaComponent(tintColor.cgColor.alpha * (clear ? 0.25 : 0.45)))
+            return (Self._blurRadius(clear: clear), Self._saturation,
+                    tintColor.withAlphaComponent(tintColor.cgColor.alpha * (clear ? 0.25 : 0.45)))
         }
-        let base = dark ? UIColor(white: 0.08, alpha: clear ? 0.08 : 0.22) : UIColor(white: 1, alpha: clear ? 0.08 : 0.24)
-        return (clear ? 4 : 8, 1.6, base)
+        return (Self._blurRadius(clear: clear), Self._saturation, Self._baseTint(clear: clear, dark: dark))
+    }
+
+    // Glass's look, which glass buttons (`UIButton.Configuration.glass()`) share.
+    nonisolated static let _saturation: CGFloat = 1.6
+    nonisolated static func _blurRadius(clear: Bool) -> CGFloat { clear ? 4 : 8 }
+    nonisolated static func _baseTint(clear: Bool, dark: Bool) -> UIColor {
+        dark ? UIColor(white: 0.08, alpha: clear ? 0.08 : 0.22) : UIColor(white: 1, alpha: clear ? 0.08 : 0.24)
+    }
+    /// The rim, a hairline edge so glass stays visible over a background of its own color: dark in the light
+    /// appearance (about 85% white over white, as iOS 26 draws it) and light in the dark one.
+    nonisolated static func _rimColor(clear: Bool, dark: Bool) -> UIColor {
+        dark ? UIColor(white: 1, alpha: clear ? 0.16 : 0.22) : UIColor(white: 0, alpha: clear ? 0.1 : 0.16)
+    }
+    /// Draws glass's rim (one pixel wide) and soft shadow, outside the shape only, on `layer`, or removes them.
+    static func _setEdge(on layer: CALayer, clear: Bool?, traits: UITraitCollection) {
+        guard let clear else {
+            if layer.borderWidth != 0 { layer.borderWidth = 0 }
+            if layer.shadowOpacity != 0 { layer.shadowOpacity = 0 }
+            if layer._shadowExcludesShape { layer._shadowExcludesShape = false }
+            return
+        }
+        let dark = traits.userInterfaceStyle == .dark
+        let width = 1 / max(1, traits.displayScale), rim = _rimColor(clear: clear, dark: dark).cgColor
+        let opacity: Float = dark ? 0.24 : 0.1
+        if layer.borderWidth != width { layer.borderWidth = width }
+        if layer.borderColor != rim { layer.borderColor = rim }
+        if layer.shadowOpacity != opacity { layer.shadowOpacity = opacity }
+        if layer.shadowColor != CGColor.black { layer.shadowColor = CGColor.black }
+        if layer.shadowRadius != 8 { layer.shadowRadius = 8 }
+        if layer.shadowOffset != CGSize(width: 0, height: 2) { layer.shadowOffset = CGSize(width: 0, height: 2) }
+        // On iOS the material never shows its own shadow through it: the shadow is only outside the shape.
+        if !layer._shadowExcludesShape { layer._shadowExcludesShape = true }
+    }
+
+    /// The surface a theme without glass draws (`UITheme.Controls.glass`): the tint, or the theme's color for the style.
+    func _surfaceColor(_ surface: UITheme.Controls.GlassSurface, traits: UITraitCollection) -> UIColor {
+        if let tintColor { return tintColor.resolvedColor(with: traits) }
+        return (_style == .clear ? surface.clearBackground : surface.background).resolved(with: traits)
+    }
+
+    /// Gives `layer` a surface's shadow, outside its shape only, and no rim.
+    static func _setSurfaceEdge(on layer: CALayer, shadow: UITheme.Shadow) {
+        if layer.borderWidth != 0 { layer.borderWidth = 0 }
+        let opacity = Float(shadow.opacity)
+        if layer.shadowOpacity != opacity { layer.shadowOpacity = opacity }
+        if layer.shadowColor != CGColor.black { layer.shadowColor = CGColor.black }
+        if layer.shadowRadius != shadow.radius { layer.shadowRadius = shadow.radius }
+        if layer.shadowOffset != CGSize(width: 0, height: shadow.offset) { layer.shadowOffset = CGSize(width: 0, height: shadow.offset) }
+        if !layer._shadowExcludesShape { layer._shadowExcludesShape = true }
     }
 
     // MARK: @generated stubs begin UIGlassEffect
@@ -143,7 +193,7 @@ import DeveloperToolsSupport
 }
 
 /// Groups glass effect views; on Android their shapes don't merge, so it only lays out its content.
-@MainActor open class UIGlassContainerEffect: UIVisualEffect {
+@preconcurrency @MainActor open class UIGlassContainerEffect: UIVisualEffect {
     /// How close glass views must be to merge on iOS (stored only).
     open var spacing: CGFloat = 0
 
@@ -152,7 +202,7 @@ import DeveloperToolsSupport
 }
 
 /// A flat color over what's behind the view, with no blur.
-@MainActor open class UIColorEffect: UIVisualEffect {
+@preconcurrency @MainActor open class UIColorEffect: UIVisualEffect {
     var _color: UIColor?
 
     public convenience init(color: UIColor?) {
@@ -165,10 +215,11 @@ import DeveloperToolsSupport
 }
 
 /// Shows its effect behind `contentView`, where subviews go. Changing `effect` in an animation block
-/// animates the blur and tint in or out.
-@MainActor open class UIVisualEffectView: UIView {
+/// animates the blur and tint in or out. The effect takes the view's corners (`layer.cornerRadius`,
+/// `maskedCorners`, `cornerConfiguration`) whether or not it masks to bounds, as on iOS.
+@preconcurrency @MainActor open class UIVisualEffectView: UIView {
     private let _contentView = UIView()
-    /// The material's tint, over the blurred backdrop.
+    /// The material's tint, over the blurred backdrop, in the view's corners; glass draws its rim and shadow here.
     private let _tintView = UIView()
     private var _effect: UIVisualEffect?
 
@@ -204,6 +255,7 @@ import DeveloperToolsSupport
                 super.addSubview(v)
             }
             _tintView.isUserInteractionEnabled = false
+            _tintView.layer._usesSuperlayerCorners = true
         }
     }
 
@@ -225,12 +277,25 @@ import DeveloperToolsSupport
 
     private func _applyEffect() {
         let dark = traitCollection.userInterfaceStyle == .dark
+        // A theme without glass draws a surface of its own instead.
+        let surface = traitCollection.theme._control(\.glass)
+        // Glass's rim and soft shadow, or the surface's shadow, on the tint; other effects have neither.
+        if let surface, _effect is UIGlassEffect {
+            UIGlassEffect._setSurfaceEdge(on: _tintView.layer, shadow: surface.shadow)
+        } else {
+            UIGlassEffect._setEdge(on: _tintView.layer, clear: (_effect as? UIGlassEffect).map { $0._style == .clear }, traits: traitCollection)
+        }
         switch _effect {
         case let blur as UIBlurEffect:
             let m = blur._material(dark: dark)
             layer._backdropBlurRadius = m.radius
             layer._backdropSaturation = m.saturation
             _tintView.backgroundColor = m.tint
+            _contentView.alpha = 1
+        case let glass as UIGlassEffect where surface != nil:
+            layer._backdropBlurRadius = 0
+            layer._backdropSaturation = 1
+            _tintView.backgroundColor = glass._surfaceColor(surface!, traits: traitCollection)
             _contentView.alpha = 1
         case let glass as UIGlassEffect:
             let m = glass._material(dark: dark)

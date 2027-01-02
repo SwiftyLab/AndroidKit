@@ -21,7 +21,7 @@ import DeveloperToolsSupport
 /// A keyboard language. Android's input method has subtypes, one per language the user enabled; each is an
 /// input mode here, the current one first (read through `TextServicesService.inputLanguages()`). Without the
 /// service there's one mode, in the app's preferred language.
-@MainActor open class UITextInputMode: NSObject {
+@preconcurrency @MainActor open class UITextInputMode: NSObject {
     private var _primaryLanguage: String?
 
     init(primaryLanguage: String?) {
@@ -126,7 +126,7 @@ import DeveloperToolsSupport
 
 /// The bar button groups iPad shows in the shortcuts bar above the keyboard. Android's keyboards have no such
 /// bar, so the groups are kept and not shown, as on iPhone.
-@MainActor open class UITextInputAssistantItem: NSObject {
+@preconcurrency @MainActor open class UITextInputAssistantItem: NSObject {
     open var allowsHidingShortcuts = true
     open var leadingBarButtonGroups: [UIBarButtonItemGroup] = []
     open var trailingBarButtonGroups: [UIBarButtonItemGroup] = []
@@ -158,7 +158,7 @@ open class UITextInputContext: NSObject {
 
 /// Password rules for the system's strong password suggestions. Android's autofill doesn't take Apple's rules
 /// format, so the descriptor is only kept.
-@MainActor open class UITextInputPasswordRules: NSObject {
+@preconcurrency @MainActor open class UITextInputPasswordRules: NSObject {
     private var _descriptor = ""
 
     public convenience init(descriptor passwordRulesDescriptor: String) {
@@ -180,7 +180,7 @@ open class UITextInputContext: NSObject {
 
 /// A dictated phrase and the other ways it could have been heard. Dictation reaches UIKit as the input
 /// method's committed text, so UIKit never makes one.
-@MainActor open class UIDictationPhrase: NSObject {
+@preconcurrency @MainActor open class UIDictationPhrase: NSObject {
     private let _text: String
     private let _alternatives: [String]?
 
@@ -198,7 +198,7 @@ open class UITextInputContext: NSObject {
 }
 
 /// Word pairs (the user's text replacements, contact names) a custom keyboard can autocorrect with.
-@MainActor open class UILexicon: NSObject {
+@preconcurrency @MainActor open class UILexicon: NSObject {
     private let _entries: [UILexiconEntry]
 
     init(entries: [UILexiconEntry]) {
@@ -212,7 +212,7 @@ open class UITextInputContext: NSObject {
     // MARK: @generated stubs end
 }
 
-@MainActor open class UILexiconEntry: NSObject {
+@preconcurrency @MainActor open class UILexiconEntry: NSObject {
     private let _documentText: String
     private let _userInput: String
 
@@ -281,7 +281,7 @@ public var UIPasteboardNameFind: String { "com.apple.UIKit.pboard.find" }
 /// The system dictionary's definition of a term. Android has no dictionary apps can show, so as on iOS without
 /// a dictionary installed, `dictionaryHasDefinition(forTerm:)` is false and the controller says that no
 /// definition was found, with a Done button that dismisses it.
-@MainActor open class UIReferenceLibraryViewController: UIViewController {
+@preconcurrency @MainActor open class UIReferenceLibraryViewController: UIViewController {
     private var _term = ""
 
     @discardableResult

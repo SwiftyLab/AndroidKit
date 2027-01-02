@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// and release hands off to frame-driven physics (iOS's exponential deceleration, rubber-banding past
 /// the edges and a spring back), run from a `CADisplayLink` with the frames' real durations, so the
 /// motion doesn't depend on the frame rate.
-@MainActor open class UIScrollView: UIView, UIFocusItemScrollableContainer {
+@preconcurrency @MainActor open class UIScrollView: UIView, UIFocusItemScrollableContainer {
 
     // MARK: Init
 
@@ -57,6 +57,7 @@ import DeveloperToolsSupport
             // The content guide's size follows a content size the app sets.
             if _alStorage?.scrollContentGuide?._solvedFrame.map({ $0.size != contentSize }) == true { _alSetNeedsSolve() }
             _ContainerHooks.scrollViewDidChange(self)
+            KeyValueObservers.didChange(self, key: "contentSize", from: oldValue, to: contentSize)
         }
     }
 
@@ -75,7 +76,12 @@ import DeveloperToolsSupport
         set {
             let old = super.bounds
             super.bounds = newValue
-            if old.origin != newValue.origin { _didScroll() } else if old.size != newValue.size { _layoutIndicators(); _ScrollEdgeEffects.update(self) }
+            if old.origin != newValue.origin {
+                _didScroll()
+                KeyValueObservers.didChange(self, key: "contentOffset", from: old.origin, to: super.bounds.origin)
+            } else if old.size != newValue.size {
+                _layoutIndicators(); _ScrollEdgeEffects.update(self)
+            }
         }
     }
 
@@ -118,10 +124,11 @@ import DeveloperToolsSupport
         case .always:
             return safe
         case .automatic, .scrollableAxes:
-            // Scrollable means the content (with its insets) doesn't fit, or it bounces anyway.
-            let vertical = contentSize.height + contentInset.top + contentInset.bottom > bounds.height || alwaysBounceVertical
+            // Scrollable means the content itself (not counting contentInset) is larger, or it bounces anyway, as
+            // on iOS.
+            let vertical = contentSize.height > bounds.height || alwaysBounceVertical
                 || (contentInsetAdjustmentBehavior == .automatic && _isContentOfBarController)
-            let horizontal = contentSize.width + contentInset.left + contentInset.right > bounds.width || alwaysBounceHorizontal
+            let horizontal = contentSize.width > bounds.width || alwaysBounceHorizontal
             return UIEdgeInsets(top: vertical ? safe.top : 0, left: horizontal ? safe.left : 0,
                                 bottom: vertical ? safe.bottom : 0, right: horizontal ? safe.right : 0)
         }
@@ -354,18 +361,16 @@ import DeveloperToolsSupport
             }
             delegate?.scrollViewWillBeginDragging(self)
             _showIndicators()
+            // The move that began the drag may have gone well past the few points (events piled up).
+            _followFinger()
         case .changed:
             guard _isDragging else { return }
             if _isZooming { _rebaseDrag(); return }
-            let now = _panRecognizer.translation(in: self)
-            var t = CGPoint(x: now.x - _dragBaseline.x, y: now.y - _dragBaseline.y)
-            if _lock == .horizontal { t.y = 0 } else if _lock == .vertical { t.x = 0 }
-            let raw = CGPoint(x: _dragStartRaw.x - t.x, y: _dragStartRaw.y - t.y)
-            let o = _rubberBanded(raw)
-            if o != contentOffset { contentOffset = o }
-            _pullStretch(raw)
+            _followFinger()
         case .ended:
             guard _isDragging else { return }
+            // Where the finger lifted, if the last move wasn't seen as a change (the drag began on it).
+            if !_isZooming { _followFinger() }
             let v = _panRecognizer.velocity(in: self)
             _endDrag(velocity: CGPoint(x: -v.x, y: -v.y))
         case .cancelled:
@@ -495,6 +500,17 @@ import DeveloperToolsSupport
     }
 
     /// `1000 · ln(rate)`: the deceleration's exponent per second.
+    /// Moves the content with the finger: the pan's translation less what it took to begin the drag.
+    private func _followFinger() {
+        let now = _panRecognizer.translation(in: self)
+        var t = CGPoint(x: now.x - _dragBaseline.x, y: now.y - _dragBaseline.y)
+        if _lock == .horizontal { t.y = 0 } else if _lock == .vertical { t.x = 0 }
+        let raw = CGPoint(x: _dragStartRaw.x - t.x, y: _dragStartRaw.y - t.y)
+        let o = _rubberBanded(raw)
+        if o != contentOffset { contentOffset = o }
+        _pullStretch(raw)
+    }
+
     private var _decelerationExponent: CGFloat {
         let r = min(max(decelerationRate.rawValue, 0.5), 0.99999)
         return 1000 * log(r)
@@ -623,22 +639,23 @@ import DeveloperToolsSupport
         contentOffset = CGPoint(x: contentOffset.x + delta.x, y: contentOffset.y + delta.y)
     }
 
-    /// Scrolls the least distance that shows `rect` (in content coordinates), within the scrollable range.
+    /// Scrolls the least distance that shows `rect` (in content coordinates), within the scrollable range. A rect
+    /// larger than the visible area on an axis shows its far edge there, as on iOS.
     open func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
         let inset = _adjustedContentInset
         let o = contentOffset, lo = _minOffset, hi = _maxOffset
         let visible = CGRect(x: o.x + inset.left, y: o.y + inset.top,
                              width: bounds.width - inset.left - inset.right, height: bounds.height - inset.top - inset.bottom)
         var target = o
-        if rect.minX < visible.minX || rect.width > visible.width {
-            target.x = rect.minX - inset.left
-        } else if rect.maxX > visible.maxX {
+        if rect.width > visible.width || rect.maxX > visible.maxX {
             target.x = o.x + rect.maxX - visible.maxX
+        } else if rect.minX < visible.minX {
+            target.x = rect.minX - inset.left
         }
-        if rect.minY < visible.minY || rect.height > visible.height {
-            target.y = rect.minY - inset.top
-        } else if rect.maxY > visible.maxY {
+        if rect.height > visible.height || rect.maxY > visible.maxY {
             target.y = o.y + rect.maxY - visible.maxY
+        } else if rect.minY < visible.minY {
+            target.y = rect.minY - inset.top
         }
         target.x = min(max(target.x, lo.x), hi.x)
         target.y = min(max(target.y, lo.y), hi.y)

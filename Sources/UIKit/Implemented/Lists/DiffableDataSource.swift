@@ -98,6 +98,7 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     // MARK: Sections
 
     public mutating func appendSections(_ identifiers: [SectionIdentifierType]) {
+        Self._requireUnique(identifiers, kind: "section")
         for id in identifiers {
             precondition(!_sections.contains(id), "UIKit: section identifier \(id) is already in the snapshot")
             _sections.append(id)
@@ -106,6 +107,7 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     }
 
     private mutating func _insertSections(_ identifiers: [SectionIdentifierType], at index: Int) {
+        Self._requireUnique(identifiers, kind: "section")
         for id in identifiers { precondition(!_sections.contains(id), "UIKit: section identifier \(id) is already in the snapshot") }
         _sections.insert(contentsOf: identifiers, at: index)
         _items.insert(contentsOf: identifiers.map { _ in [] }, at: index)
@@ -130,7 +132,8 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     }
 
     private mutating func _moveSection(_ identifier: SectionIdentifierType, to target: SectionIdentifierType, after: Bool) {
-        guard identifier != target, let from = _sections.firstIndex(of: identifier) else { return }
+        guard let from = _sections.firstIndex(of: identifier) else { preconditionFailure("UIKit: invalid section identifier \(identifier)") }
+        guard identifier != target else { return }
         let section = _sections.remove(at: from), items = _items.remove(at: from)
         guard let t = _sections.firstIndex(of: target) else { preconditionFailure("UIKit: invalid section identifier \(target)") }
         _sections.insert(section, at: after ? t + 1 : t)
@@ -145,7 +148,27 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         _moveSection(identifier, to: toIdentifier, after: true)
     }
 
-    public mutating func reloadSections(_ identifiers: [SectionIdentifierType]) { _reloadedSections += identifiers }
+    public mutating func reloadSections(_ identifiers: [SectionIdentifierType]) {
+        for id in identifiers where !_sections.contains(id) {
+            preconditionFailure("UIKit: can't reload section identifier \(id), which isn't in the snapshot")
+        }
+        _reloadedSections += identifiers
+    }
+
+    /// Identifiers given together must differ: a snapshot holds each once.
+    private static func _requireUnique<T: Hashable>(_ identifiers: [T], kind: String) {
+        guard identifiers.count > 1 else { return }
+        var seen = Set<T>()
+        for id in identifiers where !seen.insert(id).inserted {
+            preconditionFailure("UIKit: the \(kind) identifiers given aren't unique: \(id) is there more than once")
+        }
+    }
+
+    /// Takes out items the snapshot already has, so adding them again moves them.
+    private mutating func _removeExisting(_ identifiers: [ItemIdentifierType]) {
+        let moving = Set(identifiers)
+        for s in _items.indices where _items[s].contains(where: moving.contains) { _items[s].removeAll { moving.contains($0) } }
+    }
 
     // MARK: Items
 
@@ -158,10 +181,15 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
             precondition(!_sections.isEmpty, "UIKit: there are no sections in the snapshot to append items to")
             s = _sections.count - 1
         }
+        Self._requireUnique(identifiers, kind: "item")
+        _removeExisting(identifiers)
         _items[s].append(contentsOf: identifiers)
     }
 
     private mutating func _insertItems(_ identifiers: [ItemIdentifierType], at target: ItemIdentifierType, after: Bool) {
+        guard _location(of: target) != nil else { preconditionFailure("UIKit: invalid item identifier \(target)") }
+        Self._requireUnique(identifiers, kind: "item")
+        _removeExisting(identifiers.filter { $0 != target })
         guard let (s, i) = _location(of: target) else { preconditionFailure("UIKit: invalid item identifier \(target)") }
         _items[s].insert(contentsOf: identifiers, at: after ? i + 1 : i)
     }
@@ -185,7 +213,9 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     }
 
     private mutating func _moveItem(_ identifier: ItemIdentifierType, to target: ItemIdentifierType, after: Bool) {
-        guard identifier != target, let (s, i) = _location(of: identifier) else { return }
+        guard let (s, i) = _location(of: identifier) else { preconditionFailure("UIKit: invalid item identifier \(identifier)") }
+        guard identifier != target else { return }
+        guard _location(of: target) != nil else { preconditionFailure("UIKit: invalid item identifier \(target)") }
         _items[s].remove(at: i)
         _insertItems([identifier], at: target, after: after)
     }
@@ -198,8 +228,23 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         _moveItem(identifier, to: toIdentifier, after: true)
     }
 
-    public mutating func reloadItems(_ identifiers: [ItemIdentifierType]) { _reloadedItems += identifiers }
-    public mutating func reconfigureItems(_ identifiers: [ItemIdentifierType]) { _reconfiguredItems += identifiers }
+    public mutating func reloadItems(_ identifiers: [ItemIdentifierType]) {
+        _requireItems(identifiers, to: "reload")
+        _reloadedItems += identifiers
+    }
+
+    public mutating func reconfigureItems(_ identifiers: [ItemIdentifierType]) {
+        _requireItems(identifiers, to: "reconfigure")
+        _reconfiguredItems += identifiers
+    }
+
+    private func _requireItems(_ identifiers: [ItemIdentifierType], to change: String) {
+        guard !identifiers.isEmpty else { return }
+        let present = _locations()
+        for id in identifiers where present[id] == nil {
+            preconditionFailure("UIKit: can't \(change) item identifier \(id), which isn't in the snapshot")
+        }
+    }
 
     /// The section and item changes from `old` to this snapshot, in update order: deletions (and
     /// reloads) in old index paths, insertions in new ones. Moves become a deletion and an insertion.
@@ -245,7 +290,7 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
 
 /// A table data source driven by snapshots: `apply(_:animatingDifferences:)` works out the inserted,
 /// deleted and moved rows and sections and updates the table (inserted rows fade in when animating).
-@MainActor open class UITableViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>: NSObject, UITableViewDataSource
+@preconcurrency @MainActor open class UITableViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>: NSObject, UITableViewDataSource
     where SectionIdentifierType: Hashable, SectionIdentifierType: Sendable, ItemIdentifierType: Hashable, ItemIdentifierType: Sendable {
 
     public typealias CellProvider = (UITableView, IndexPath, ItemIdentifierType) -> UITableViewCell?
@@ -254,7 +299,7 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     private let _cellProvider: CellProvider
     private var _snapshot = NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>()
 
-    @MainActor public init(tableView: UITableView, cellProvider: @escaping UITableViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>.CellProvider) {
+    @preconcurrency @MainActor public init(tableView: UITableView, cellProvider: @escaping UITableViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>.CellProvider) {
         _tableView = tableView
         _cellProvider = cellProvider
         super.init()
@@ -268,18 +313,19 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         super.init()
     }
 
-    @MainActor public var defaultRowAnimation: UITableView.RowAnimation = .automatic
+    @preconcurrency @MainActor public var defaultRowAnimation: UITableView.RowAnimation = .automatic
 
-    @MainActor open func snapshot() -> NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType> { _snapshot._clearingChanges() }
+    @preconcurrency @MainActor open func snapshot() -> NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType> { _snapshot._clearingChanges() }
 
-    @MainActor open func apply(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>, animatingDifferences: Bool = true,
+    @preconcurrency @MainActor open func apply(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>, animatingDifferences: Bool = true,
                                completion: (() -> Void)? = nil) {
         let old = _snapshot
         _snapshot = snapshot
         guard let tableView = _tableView else { completion?(); return }
         let changes = snapshot._changes(from: old)
         let animation: UITableView.RowAnimation = animatingDifferences ? defaultRowAnimation : .none
-        if old.numberOfSections == 0 && old.numberOfItems == 0 {
+        // As for a collection view: a table that hasn't read its counts yet reloads.
+        if old.numberOfSections == 0 && old.numberOfItems == 0 || !tableView._hasModel {
             tableView.reloadData()
         } else {
             tableView.performBatchUpdates {
@@ -294,61 +340,61 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         if let completion { DispatchQueue.main.async { completion() } }
     }
 
-    @MainActor open func apply(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>, animatingDifferences: Bool = true) async {
+    @preconcurrency @MainActor open func apply(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>, animatingDifferences: Bool = true) async {
         apply(snapshot, animatingDifferences: animatingDifferences, completion: nil)
     }
 
-    @MainActor open func applySnapshotUsingReloadData(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>,
+    @preconcurrency @MainActor open func applySnapshotUsingReloadData(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>,
                                                       completion: (() -> Void)? = nil) {
         _snapshot = snapshot
         _tableView?.reloadData()
         if let completion { DispatchQueue.main.async { completion() } }
     }
 
-    @MainActor open func applySnapshotUsingReloadData(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>) async {
+    @preconcurrency @MainActor open func applySnapshotUsingReloadData(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>) async {
         applySnapshotUsingReloadData(snapshot, completion: nil)
     }
 
-    @MainActor open func itemIdentifier(for indexPath: IndexPath) -> ItemIdentifierType? { _snapshot._item(at: indexPath) }
+    @preconcurrency @MainActor open func itemIdentifier(for indexPath: IndexPath) -> ItemIdentifierType? { _snapshot._item(at: indexPath) }
 
-    @MainActor open func indexPath(for itemIdentifier: ItemIdentifierType) -> IndexPath? {
+    @preconcurrency @MainActor open func indexPath(for itemIdentifier: ItemIdentifierType) -> IndexPath? {
         _snapshot._location(of: itemIdentifier).map { IndexPath(row: $0.item, section: $0.section) }
     }
 
-    @MainActor open func sectionIdentifier(for index: Int) -> SectionIdentifierType? {
+    @preconcurrency @MainActor open func sectionIdentifier(for index: Int) -> SectionIdentifierType? {
         index >= 0 && index < _snapshot.numberOfSections ? _snapshot.sectionIdentifiers[index] : nil
     }
 
-    @MainActor open func index(for sectionIdentifier: SectionIdentifierType) -> Int? { _snapshot.indexOfSection(sectionIdentifier) }
+    @preconcurrency @MainActor open func index(for sectionIdentifier: SectionIdentifierType) -> Int? { _snapshot.indexOfSection(sectionIdentifier) }
 
-    @MainActor public func description() -> String { "<UITableViewDiffableDataSource: \(_snapshot.numberOfSections) sections, \(_snapshot.numberOfItems) items>" }
+    @preconcurrency @MainActor public func description() -> String { "<UITableViewDiffableDataSource: \(_snapshot.numberOfSections) sections, \(_snapshot.numberOfItems) items>" }
 
     // MARK: UITableViewDataSource
 
-    @MainActor open func numberOfSections(in tableView: UITableView) -> Int { _snapshot.numberOfSections }
+    @preconcurrency @MainActor open func numberOfSections(in tableView: UITableView) -> Int { _snapshot.numberOfSections }
 
-    @MainActor open func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    @preconcurrency @MainActor open func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         section < _snapshot.numberOfSections ? _snapshot.numberOfItems(inSection: _snapshot.sectionIdentifiers[section]) : 0
     }
 
-    @MainActor open func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    @preconcurrency @MainActor open func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         guard let item = _snapshot._item(at: indexPath), let cell = _cellProvider(tableView, indexPath, item) else {
             preconditionFailure("UIKit: UITableViewDiffableDataSource's cell provider returned no cell for \(indexPath)")
         }
         return cell
     }
 
-    @MainActor open func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { nil }
-    @MainActor open func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { nil }
-    @MainActor open func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { false }
-    @MainActor open func tableView(_ tableView: UITableView, canMoveRowAt indexPath: IndexPath) -> Bool { false }
-    @MainActor open func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {}
+    @preconcurrency @MainActor open func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { nil }
+    @preconcurrency @MainActor open func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { nil }
+    @preconcurrency @MainActor open func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { false }
+    @preconcurrency @MainActor open func tableView(_ tableView: UITableView, canMoveRowAt indexPath: IndexPath) -> Bool { false }
+    @preconcurrency @MainActor open func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {}
     /// A row the user dragged to a new place moves in the snapshot too.
-    @MainActor open func tableView(_ tableView: UITableView, moveRowAt sourceIndexPath: IndexPath, to destinationIndexPath: IndexPath) {
+    @preconcurrency @MainActor open func tableView(_ tableView: UITableView, moveRowAt sourceIndexPath: IndexPath, to destinationIndexPath: IndexPath) {
         _snapshot._moveItem(from: sourceIndexPath, to: destinationIndexPath)
     }
-    @MainActor open func sectionIndexTitles(for tableView: UITableView) -> [String]? { nil }
-    @MainActor open func tableView(_ tableView: UITableView, sectionForSectionIndexTitle title: String, at index: Int) -> Int { index }
+    @preconcurrency @MainActor open func sectionIndexTitles(for tableView: UITableView) -> [String]? { nil }
+    @preconcurrency @MainActor open func tableView(_ tableView: UITableView, sectionForSectionIndexTitle title: String, at index: Int) -> Int { index }
 
     // MARK: @generated stubs begin UITableViewDiffableDataSource
     // MARK: @generated stubs end
@@ -357,7 +403,7 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
 // MARK: - UICollectionViewDiffableDataSource
 
 /// A collection view data source driven by snapshots, like `UITableViewDiffableDataSource`.
-@MainActor open class UICollectionViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>: NSObject, UICollectionViewDataSource
+@preconcurrency @MainActor open class UICollectionViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>: NSObject, UICollectionViewDataSource
     where SectionIdentifierType: Hashable, SectionIdentifierType: Sendable, ItemIdentifierType: Hashable, ItemIdentifierType: Sendable {
 
     public typealias CellProvider = (UICollectionView, IndexPath, ItemIdentifierType) -> UICollectionViewCell?
@@ -369,9 +415,9 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     /// Each section's outline, for the sections given one with `apply(_:to:)`.
     private var _sectionSnapshots: [SectionIdentifierType: NSDiffableDataSourceSectionSnapshot<ItemIdentifierType>] = [:]
 
-    @MainActor public var supplementaryViewProvider: UICollectionViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>.SupplementaryViewProvider?
+    @preconcurrency @MainActor public var supplementaryViewProvider: UICollectionViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>.SupplementaryViewProvider?
 
-    @MainActor public init(collectionView: UICollectionView, cellProvider: @escaping UICollectionViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>.CellProvider) {
+    @preconcurrency @MainActor public init(collectionView: UICollectionView, cellProvider: @escaping UICollectionViewDiffableDataSource<SectionIdentifierType, ItemIdentifierType>.CellProvider) {
         _collectionView = collectionView
         _cellProvider = cellProvider
         super.init()
@@ -387,9 +433,9 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         super.init()
     }
 
-    @MainActor open func snapshot() -> NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType> { _snapshot._clearingChanges() }
+    @preconcurrency @MainActor open func snapshot() -> NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType> { _snapshot._clearingChanges() }
 
-    @MainActor open func apply(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>, animatingDifferences: Bool = true,
+    @preconcurrency @MainActor open func apply(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>, animatingDifferences: Bool = true,
                                completion: (() -> Void)? = nil) {
         // Sections whose items changed lose their outline (they become flat), as on iOS.
         var outlines: [SectionIdentifierType: NSDiffableDataSourceSectionSnapshot<ItemIdentifierType>] = [:]
@@ -406,7 +452,9 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         _snapshot = snapshot
         guard let collectionView = _collectionView else { completion?(); return }
         let changes = snapshot._changes(from: old)
-        if old.numberOfSections == 0 && old.numberOfItems == 0 {
+        // A collection view that hasn't read its counts yet would read the new snapshot's and then apply the
+        // changes on top: it reloads instead, as on iOS.
+        if old.numberOfSections == 0 && old.numberOfItems == 0 || !collectionView._countsValid {
             collectionView.reloadData()
         } else {
             collectionView._suppressUpdateAnimation = !animatingDifferences
@@ -425,11 +473,11 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         if let completion { DispatchQueue.main.async { completion() } }
     }
 
-    @MainActor open func apply(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>, animatingDifferences: Bool = true) async {
+    @preconcurrency @MainActor open func apply(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>, animatingDifferences: Bool = true) async {
         apply(snapshot, animatingDifferences: animatingDifferences, completion: nil)
     }
 
-    @MainActor open func applySnapshotUsingReloadData(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>,
+    @preconcurrency @MainActor open func applySnapshotUsingReloadData(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>,
                                                       completion: (() -> Void)? = nil) {
         _snapshot = snapshot
         _sectionSnapshots = _sectionSnapshots.filter { snapshot.indexOfSection($0.key) != nil && $0.value.visibleItems == snapshot.itemIdentifiers(inSection: $0.key) }
@@ -437,33 +485,33 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         if let completion { DispatchQueue.main.async { completion() } }
     }
 
-    @MainActor open func applySnapshotUsingReloadData(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>) async {
+    @preconcurrency @MainActor open func applySnapshotUsingReloadData(_ snapshot: NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifierType>) async {
         applySnapshotUsingReloadData(snapshot, completion: nil)
     }
 
-    @MainActor open func itemIdentifier(for indexPath: IndexPath) -> ItemIdentifierType? { _snapshot._item(at: indexPath) }
+    @preconcurrency @MainActor open func itemIdentifier(for indexPath: IndexPath) -> ItemIdentifierType? { _snapshot._item(at: indexPath) }
 
-    @MainActor open func indexPath(for itemIdentifier: ItemIdentifierType) -> IndexPath? {
+    @preconcurrency @MainActor open func indexPath(for itemIdentifier: ItemIdentifierType) -> IndexPath? {
         _snapshot._location(of: itemIdentifier).map { IndexPath(item: $0.item, section: $0.section) }
     }
 
-    @MainActor open func sectionIdentifier(for index: Int) -> SectionIdentifierType? {
+    @preconcurrency @MainActor open func sectionIdentifier(for index: Int) -> SectionIdentifierType? {
         index >= 0 && index < _snapshot.numberOfSections ? _snapshot.sectionIdentifiers[index] : nil
     }
 
-    @MainActor open func index(for sectionIdentifier: SectionIdentifierType) -> Int? { _snapshot.indexOfSection(sectionIdentifier) }
+    @preconcurrency @MainActor open func index(for sectionIdentifier: SectionIdentifierType) -> Int? { _snapshot.indexOfSection(sectionIdentifier) }
 
-    @MainActor public func description() -> String { "<UICollectionViewDiffableDataSource: \(_snapshot.numberOfSections) sections, \(_snapshot.numberOfItems) items>" }
+    @preconcurrency @MainActor public func description() -> String { "<UICollectionViewDiffableDataSource: \(_snapshot.numberOfSections) sections, \(_snapshot.numberOfItems) items>" }
 
     // MARK: UICollectionViewDataSource
 
-    @MainActor open func numberOfSections(in collectionView: UICollectionView) -> Int { _snapshot.numberOfSections }
+    @preconcurrency @MainActor open func numberOfSections(in collectionView: UICollectionView) -> Int { _snapshot.numberOfSections }
 
-    @MainActor open func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+    @preconcurrency @MainActor open func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         section < _snapshot.numberOfSections ? _snapshot.numberOfItems(inSection: _snapshot.sectionIdentifiers[section]) : 0
     }
 
-    @MainActor open func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+    @preconcurrency @MainActor open func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         guard let item = _snapshot._item(at: indexPath), let cell = _cellProvider(collectionView, indexPath, item) else {
             preconditionFailure("UIKit: UICollectionViewDiffableDataSource's cell provider returned no cell for \(indexPath)")
         }
@@ -512,10 +560,10 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         return true
     }
 
-    @MainActor public var sectionSnapshotHandlers = SectionSnapshotHandlers<ItemIdentifierType>()
+    @preconcurrency @MainActor public var sectionSnapshotHandlers = SectionSnapshotHandlers<ItemIdentifierType>()
 
     /// Shows the section snapshot's visible items in `section` (adding the section at the end if it's new).
-    @MainActor public func apply(_ snapshot: NSDiffableDataSourceSectionSnapshot<ItemIdentifierType>, to section: SectionIdentifierType,
+    @preconcurrency @MainActor public func apply(_ snapshot: NSDiffableDataSourceSectionSnapshot<ItemIdentifierType>, to section: SectionIdentifierType,
                                  animatingDifferences: Bool = true, completion: (() -> Void)? = nil) {
         var full = _snapshot._clearingChanges()
         full._setItems(snapshot.visibleItems, inSection: section)
@@ -523,13 +571,13 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         _apply(full, animatingDifferences: animatingDifferences, completion: completion)
     }
 
-    @MainActor public func apply(_ snapshot: NSDiffableDataSourceSectionSnapshot<ItemIdentifierType>, to section: SectionIdentifierType,
+    @preconcurrency @MainActor public func apply(_ snapshot: NSDiffableDataSourceSectionSnapshot<ItemIdentifierType>, to section: SectionIdentifierType,
                                  animatingDifferences: Bool = true) async {
         apply(snapshot, to: section, animatingDifferences: animatingDifferences, completion: nil)
     }
 
     /// The section's outline, or its items as a flat snapshot.
-    @MainActor public func snapshot(for section: SectionIdentifierType) -> NSDiffableDataSourceSectionSnapshot<ItemIdentifierType> {
+    @preconcurrency @MainActor public func snapshot(for section: SectionIdentifierType) -> NSDiffableDataSourceSectionSnapshot<ItemIdentifierType> {
         if let outline = _sectionSnapshots[section] { return outline }
         guard _snapshot.indexOfSection(section) != nil else { return NSDiffableDataSourceSectionSnapshot() }
         return NSDiffableDataSourceSectionSnapshot(_flat: _snapshot.itemIdentifiers(inSection: section))
@@ -537,9 +585,9 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
 
     // MARK: Reordering
 
-    @MainActor public var reorderingHandlers = ReorderingHandlers()
+    @preconcurrency @MainActor public var reorderingHandlers = ReorderingHandlers()
 
-    @MainActor open func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String,
+    @preconcurrency @MainActor open func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String,
                                         at indexPath: IndexPath) -> UICollectionReusableView {
         // Without a provider (or a view from it), the collection view shows nothing there.
         if let view = supplementaryViewProvider?(collectionView, kind, indexPath) { return view }
@@ -547,13 +595,13 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
     }
 
     /// Items can move when `reorderingHandlers.canReorderItem` allows it.
-    @MainActor open func collectionView(_ collectionView: UICollectionView, canMoveItemAt indexPath: IndexPath) -> Bool {
+    @preconcurrency @MainActor open func collectionView(_ collectionView: UICollectionView, canMoveItemAt indexPath: IndexPath) -> Bool {
         guard let can = reorderingHandlers.canReorderItem, let item = itemIdentifier(for: indexPath) else { return false }
         return can(item)
     }
 
     /// A finished reorder: the snapshot takes the move, and the handlers hear about it.
-    @MainActor open func collectionView(_ collectionView: UICollectionView, moveItemAt sourceIndexPath: IndexPath, to destinationIndexPath: IndexPath) {
+    @preconcurrency @MainActor open func collectionView(_ collectionView: UICollectionView, moveItemAt sourceIndexPath: IndexPath, to destinationIndexPath: IndexPath) {
         let initial = _snapshot._clearingChanges()
         var final = initial
         final._moveItem(from: sourceIndexPath, to: destinationIndexPath)
@@ -570,8 +618,8 @@ public struct NSDiffableDataSourceSnapshot<SectionIdentifierType, ItemIdentifier
         for t in sections { _sectionSnapshots[t.sectionIdentifier] = nil }
         reorderingHandlers.didReorder?(transaction)
     }
-    @MainActor open func indexTitles(for collectionView: UICollectionView) -> [String]? { nil }
-    @MainActor open func collectionView(_ collectionView: UICollectionView, indexPathForIndexTitle title: String, at index: Int) -> IndexPath {
+    @preconcurrency @MainActor open func indexTitles(for collectionView: UICollectionView) -> [String]? { nil }
+    @preconcurrency @MainActor open func collectionView(_ collectionView: UICollectionView, indexPathForIndexTitle title: String, at index: Int) -> IndexPath {
         IndexPath(item: 0, section: index)
     }
 

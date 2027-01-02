@@ -9,7 +9,7 @@ import UIKitFoundationShims
 // `makeNotification(_:)`. The open-source Foundation on Android has the typed API but not that bridge, so
 // UIKit adds the half it needs: `_MessageBridge` observes each classic name and posts the typed message
 // built from it, so UIKit's own posts (and an app's classic posts) reach typed observers. A message an app
-// posts in the typed form reaches typed observers only (see README's Limits).
+// posts in the typed form reaches typed observers only (see docs/uikit/limits.md).
 //
 // The bridge starts the first time an app names a message through its identifier (`.keyboardWillShow`), not
 // at launch: Android's Foundation hands typed messages to catch-all classic observers
@@ -180,11 +180,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.assistiveTouchStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -193,11 +193,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.boldTextStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -206,11 +206,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.buttonShapesEnabledStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -219,11 +219,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.closedCaptioningStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -232,11 +232,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.darkerSystemColorsStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -245,11 +245,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.grayscaleStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -258,11 +258,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.guidedAccessStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -271,11 +271,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.hearingDevicePairedEarDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -284,11 +284,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.invertColorsStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -297,11 +297,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.monoAudioStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -310,11 +310,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.reduceMotionStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -323,11 +323,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.reduceTransparencyStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -336,11 +336,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.shakeToUndoDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -349,11 +349,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.speakScreenStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -362,11 +362,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.speakSelectionStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -375,11 +375,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.switchControlStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -388,11 +388,11 @@ extension UIAccessibility {
         public typealias Subject = UIAccessibility
         public init() {}
         public static var name: Foundation.Notification.Name { UIAccessibility.voiceOverStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -406,13 +406,13 @@ extension UIAccessibility {
             self.wasSuccessful = wasSuccessful
         }
         public static var name: Foundation.Notification.Name { UIAccessibility.announcementDidFinishNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (info(notification)[UIAccessibility.announcementStringValueUserInfoKey] as? String).map {
                 Self(announcement: $0, wasSuccessful: _MessageBridge.bool(info(notification)[UIAccessibility.announcementWasSuccessfulUserInfoKey]))
             }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil, userInfo: [UIAccessibility.announcementStringValueUserInfoKey: message.announcement,
                                                          UIAccessibility.announcementWasSuccessfulUserInfoKey: NSNumber(value: message.wasSuccessful)])
         }
@@ -425,11 +425,11 @@ extension UIAccessibility {
             self.element = element
         }
         public static var name: Foundation.Notification.Name { UIAccessibility.elementFocusedNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self(element: info(notification)[UIAccessibility.focusedElementUserInfoKey].map { $0 as AnyObject })
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil, userInfo: message.element.map { [UIAccessibility.focusedElementUserInfoKey: $0] })
         }
     }
@@ -441,11 +441,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.backgroundRefreshStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -454,11 +454,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.didBecomeActiveNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -467,11 +467,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.didEnterBackgroundNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -480,11 +480,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.didFinishLaunchingNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -493,11 +493,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.didReceiveMemoryWarningNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -506,11 +506,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.protectedDataDidBecomeAvailableNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -519,11 +519,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.protectedDataWillBecomeUnavailableNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -532,11 +532,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.significantTimeChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -545,11 +545,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.systemPrefersReducedResourceUsageDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -558,11 +558,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.userDidTakeScreenshotNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -571,11 +571,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.willEnterForegroundNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -584,11 +584,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.willResignActiveNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -597,11 +597,11 @@ extension UIApplication {
         public typealias Subject = UIApplication
         public init() {}
         public static var name: Foundation.Notification.Name { UIApplication.willTerminateNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIApplication._shared)
         }
     }
@@ -618,13 +618,13 @@ extension UIContentSizeCategory {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIContentSizeCategory.didChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (info(notification)[UIContentSizeCategory.newValueUserInfoKey] as? String).map {
                 Self(contentSize: $0, screen: notification.object as? UIScreen ?? UIScreen.main)
             }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen, userInfo: [UIContentSizeCategory.newValueUserInfoKey: message.contentSize])
         }
     }
@@ -636,11 +636,11 @@ extension UIDevice {
         public typealias Subject = UIDevice
         public init() {}
         public static var name: Foundation.Notification.Name { UIDevice.batteryLevelDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIDevice._current)
         }
     }
@@ -649,11 +649,11 @@ extension UIDevice {
         public typealias Subject = UIDevice
         public init() {}
         public static var name: Foundation.Notification.Name { UIDevice.batteryStateDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIDevice._current)
         }
     }
@@ -662,11 +662,11 @@ extension UIDevice {
         public typealias Subject = UIDevice
         public init() {}
         public static var name: Foundation.Notification.Name { UIDevice.orientationDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIDevice._current)
         }
     }
@@ -675,11 +675,11 @@ extension UIDevice {
         public typealias Subject = UIDevice
         public init() {}
         public static var name: Foundation.Notification.Name { UIDevice.proximityStateDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIDevice._current)
         }
     }
@@ -694,11 +694,11 @@ extension UIDocument {
             self.document = document
         }
         public static var name: Foundation.Notification.Name { UIDocument.stateChangedNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIDocument).map { Self(document: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.document)
         }
     }
@@ -737,14 +737,14 @@ extension UIFocusSystem {
             self.focusSystem = focusSystem
         }
         public static var name: Foundation.Notification.Name { UIFocusSystem.didUpdateNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIFocusSystem).map {
                 Self(updateContext: info(notification)[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext,
                      animationCoordinator: info(notification)[UIFocusSystem.animationCoordinatorUserInfoKey] as? UIFocusAnimationCoordinator, focusSystem: $0)
             }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.focusSystem, userInfo: _MessageBridge.compact([
             UIFocusSystem.focusUpdateContextUserInfoKey: message.updateContext, UIFocusSystem.animationCoordinatorUserInfoKey: message.animationCoordinator]))
         }
@@ -759,13 +759,13 @@ extension UIFocusSystem {
             self.focusSystem = focusSystem
         }
         public static var name: Foundation.Notification.Name { UIFocusSystem.movementDidFailNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIFocusSystem).map {
                 Self(updateContext: info(notification)[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext, focusSystem: $0)
             }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.focusSystem, userInfo: _MessageBridge.compact([
             UIFocusSystem.focusUpdateContextUserInfoKey: message.updateContext]))
         }
@@ -783,12 +783,12 @@ extension UIPasteboard {
             self.typesRemoved = typesRemoved
         }
         public static var name: Foundation.Notification.Name { UIPasteboard.changedNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self(typesAdded: info(notification)[UIPasteboard.changedTypesAddedUserInfoKey] as? [String] ?? [],
                  typesRemoved: info(notification)[UIPasteboard.changedTypesRemovedUserInfoKey] as? [String] ?? [])
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIPasteboard.general, userInfo: [UIPasteboard.changedTypesAddedUserInfoKey: message.typesAdded,
                                                                          UIPasteboard.changedTypesRemovedUserInfoKey: message.typesRemoved])
         }
@@ -798,11 +798,11 @@ extension UIPasteboard {
         public typealias Subject = UIPasteboard
         public init() {}
         public static var name: Foundation.Notification.Name { UIPasteboard.removedNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: UIPasteboard.general)
         }
     }
@@ -819,13 +819,13 @@ extension UIPointerLockState {
             self.pointerLockState = pointerLockState
         }
         public static var name: Foundation.Notification.Name { UIPointerLockState.didChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIPointerLockState).flatMap { state in
                 (info(notification)[UIPointerLockState.sceneUserInfoKey] as? UIScene).map { Self(scene: $0, pointerLockState: state) }
             }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.pointerLockState, userInfo: [UIPointerLockState.sceneUserInfoKey: message.scene])
         }
     }
@@ -850,11 +850,11 @@ extension UIResponder {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIResponder.keyboardDidChangeFrameNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return _MessageBridge.keyboard(notification).map { Self(beginFrame: $0.begin, endFrame: $0.end, animationDuration: $0.duration, animationCurve: $0.curve, isLocal: $0.isLocal, screen: $0.screen) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen, userInfo: _MessageBridge.keyboardInfo(begin: message.beginFrame, end: message.endFrame,
             duration: message.animationDuration, curve: message.animationCurve, isLocal: message.isLocal))
         }
@@ -877,11 +877,11 @@ extension UIResponder {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIResponder.keyboardDidHideNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return _MessageBridge.keyboard(notification).map { Self(beginFrame: $0.begin, endFrame: $0.end, animationDuration: $0.duration, animationCurve: $0.curve, isLocal: $0.isLocal, screen: $0.screen) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen, userInfo: _MessageBridge.keyboardInfo(begin: message.beginFrame, end: message.endFrame,
             duration: message.animationDuration, curve: message.animationCurve, isLocal: message.isLocal))
         }
@@ -904,11 +904,11 @@ extension UIResponder {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIResponder.keyboardDidShowNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return _MessageBridge.keyboard(notification).map { Self(beginFrame: $0.begin, endFrame: $0.end, animationDuration: $0.duration, animationCurve: $0.curve, isLocal: $0.isLocal, screen: $0.screen) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen, userInfo: _MessageBridge.keyboardInfo(begin: message.beginFrame, end: message.endFrame,
             duration: message.animationDuration, curve: message.animationCurve, isLocal: message.isLocal))
         }
@@ -931,11 +931,11 @@ extension UIResponder {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIResponder.keyboardWillChangeFrameNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return _MessageBridge.keyboard(notification).map { Self(beginFrame: $0.begin, endFrame: $0.end, animationDuration: $0.duration, animationCurve: $0.curve, isLocal: $0.isLocal, screen: $0.screen) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen, userInfo: _MessageBridge.keyboardInfo(begin: message.beginFrame, end: message.endFrame,
             duration: message.animationDuration, curve: message.animationCurve, isLocal: message.isLocal))
         }
@@ -958,11 +958,11 @@ extension UIResponder {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIResponder.keyboardWillHideNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return _MessageBridge.keyboard(notification).map { Self(beginFrame: $0.begin, endFrame: $0.end, animationDuration: $0.duration, animationCurve: $0.curve, isLocal: $0.isLocal, screen: $0.screen) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen, userInfo: _MessageBridge.keyboardInfo(begin: message.beginFrame, end: message.endFrame,
             duration: message.animationDuration, curve: message.animationCurve, isLocal: message.isLocal))
         }
@@ -985,11 +985,11 @@ extension UIResponder {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIResponder.keyboardWillShowNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return _MessageBridge.keyboard(notification).map { Self(beginFrame: $0.begin, endFrame: $0.end, animationDuration: $0.duration, animationCurve: $0.curve, isLocal: $0.isLocal, screen: $0.screen) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen, userInfo: _MessageBridge.keyboardInfo(begin: message.beginFrame, end: message.endFrame,
             duration: message.animationDuration, curve: message.animationCurve, isLocal: message.isLocal))
         }
@@ -1005,11 +1005,11 @@ extension UIScene {
             self.scene = scene
         }
         public static var name: Foundation.Notification.Name { UIScene.didActivateNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScene).map { Self(scene: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.scene)
         }
     }
@@ -1021,11 +1021,11 @@ extension UIScene {
             self.scene = scene
         }
         public static var name: Foundation.Notification.Name { UIScene.didEnterBackgroundNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScene).map { Self(scene: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.scene)
         }
     }
@@ -1037,11 +1037,11 @@ extension UIScene {
             self.scene = scene
         }
         public static var name: Foundation.Notification.Name { UIScene.systemProtectionDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScene).map { Self(scene: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.scene)
         }
     }
@@ -1053,11 +1053,11 @@ extension UIScene {
             self.scene = scene
         }
         public static var name: Foundation.Notification.Name { UIScene.willConnectNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScene).map { Self(scene: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.scene)
         }
     }
@@ -1069,11 +1069,11 @@ extension UIScene {
             self.scene = scene
         }
         public static var name: Foundation.Notification.Name { UIScene.willDeactivateNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScene).map { Self(scene: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.scene)
         }
     }
@@ -1085,11 +1085,11 @@ extension UIScene {
             self.scene = scene
         }
         public static var name: Foundation.Notification.Name { UIScene.willEnterForegroundNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScene).map { Self(scene: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.scene)
         }
     }
@@ -1104,11 +1104,11 @@ extension UIScreen {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIScreen.brightnessDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScreen).map { Self(screen: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen)
         }
     }
@@ -1120,11 +1120,11 @@ extension UIScreen {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIScreen.capturedDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScreen).map { Self(screen: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen)
         }
     }
@@ -1136,11 +1136,11 @@ extension UIScreen {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIScreen.modeDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScreen).map { Self(screen: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen)
         }
     }
@@ -1152,11 +1152,11 @@ extension UIScreen {
             self.screen = screen
         }
         public static var name: Foundation.Notification.Name { UIScreen.referenceDisplayModeStatusDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIScreen).map { Self(screen: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.screen)
         }
     }
@@ -1171,11 +1171,11 @@ extension UITableView {
             self.tableView = tableView
         }
         public static var name: Foundation.Notification.Name { UITableView.selectionDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UITableView).map { Self(tableView: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.tableView)
         }
     }
@@ -1190,11 +1190,11 @@ extension UITextField {
             self.textField = textField
         }
         public static var name: Foundation.Notification.Name { UITextField.textDidBeginEditingNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UITextField).map { Self(textField: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.textField)
         }
     }
@@ -1206,11 +1206,11 @@ extension UITextField {
             self.textField = textField
         }
         public static var name: Foundation.Notification.Name { UITextField.textDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UITextField).map { Self(textField: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.textField)
         }
     }
@@ -1224,7 +1224,7 @@ extension UITextField {
             self.textField = textField
         }
         public static var name: Foundation.Notification.Name { UITextField.textDidEndEditingNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UITextField).map {
                 Self(reason: (info(notification)[UITextField.didEndEditingReasonUserInfoKey] as? Int).flatMap(UITextField.DidEndEditingReason.init(rawValue:))
@@ -1232,7 +1232,7 @@ extension UITextField {
                      textField: $0)
             }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.textField,
                      userInfo: message.reason.map { [UITextField.didEndEditingReasonUserInfoKey: NSNumber(value: $0.rawValue)] })
         }
@@ -1245,11 +1245,11 @@ extension UITextInputMode {
         public typealias Subject = UITextInputMode
         public init() {}
         public static var name: Foundation.Notification.Name { UITextInputMode.currentInputModeDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return Self()
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: nil)
         }
     }
@@ -1264,11 +1264,11 @@ extension UITextView {
             self.textView = textView
         }
         public static var name: Foundation.Notification.Name { UITextView.textDidBeginEditingNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UITextView).map { Self(textView: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.textView)
         }
     }
@@ -1280,11 +1280,11 @@ extension UITextView {
             self.textView = textView
         }
         public static var name: Foundation.Notification.Name { UITextView.textDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UITextView).map { Self(textView: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.textView)
         }
     }
@@ -1296,11 +1296,11 @@ extension UITextView {
             self.textView = textView
         }
         public static var name: Foundation.Notification.Name { UITextView.textDidEndEditingNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UITextView).map { Self(textView: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.textView)
         }
     }
@@ -1315,11 +1315,11 @@ extension UIViewController {
             self.viewController = viewController
         }
         public static var name: Foundation.Notification.Name { UIViewController.showDetailTargetDidChangeNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIViewController).map { Self(viewController: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.viewController)
         }
     }
@@ -1334,11 +1334,11 @@ extension UIWindow {
             self.window = window
         }
         public static var name: Foundation.Notification.Name { UIWindow.didBecomeHiddenNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIWindow).map { Self(window: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.window)
         }
     }
@@ -1350,11 +1350,11 @@ extension UIWindow {
             self.window = window
         }
         public static var name: Foundation.Notification.Name { UIWindow.didBecomeKeyNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIWindow).map { Self(window: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.window)
         }
     }
@@ -1366,11 +1366,11 @@ extension UIWindow {
             self.window = window
         }
         public static var name: Foundation.Notification.Name { UIWindow.didBecomeVisibleNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIWindow).map { Self(window: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.window)
         }
     }
@@ -1382,11 +1382,11 @@ extension UIWindow {
             self.window = window
         }
         public static var name: Foundation.Notification.Name { UIWindow.didResignKeyNotification }
-        @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
+        @preconcurrency @MainActor public static func makeMessage(_ notification: Foundation.Notification) -> Self? {
             guard notification.name == name else { return nil }
             return (notification.object as? UIWindow).map { Self(window: $0) }
         }
-        @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
+        @preconcurrency @MainActor public static func makeNotification(_ message: Self) -> Foundation.Notification {
             Foundation.Notification(name: name, object: message.window)
         }
     }

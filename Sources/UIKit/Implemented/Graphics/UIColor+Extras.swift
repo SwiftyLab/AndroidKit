@@ -5,7 +5,7 @@ import UIKitFoundationShims
 import UIKitPlatform
 
 // Asset catalog colors, pattern colors, color names for VoiceOver, and the links between UIKit's colors and
-// images and Core Image's (which Android lacks: a CIColor or CIImage here only carries what it was made from).
+// images and Core Image's.
 
 /// Color sets in the app's asset catalogs (`<Catalog>.xcassets/<name>.colorset/Contents.json`).
 enum _ColorAssets {
@@ -169,59 +169,34 @@ enum _ColorNames {
     }
 }
 
-/// What a CIColor or CIImage was made from, since Core Image's types are empty here.
-enum _CoreImageLinks {
-    final class Entry<Key: AnyObject, Value> {
-        weak var key: Key?
-        let value: Value
-        init(_ key: Key, _ value: Value) {
-            self.key = key
-            self.value = value
-        }
-    }
-
-    nonisolated(unsafe) static var colors: [ObjectIdentifier: Entry<CIColor, UIColor>] = [:]
-    nonisolated(unsafe) static var images: [ObjectIdentifier: Entry<CIImage, CGImage>] = [:]
-    private static let lock = NSLock()
-
-    static func link(_ ci: CIColor, _ color: UIColor) {
-        lock.lock(); defer { lock.unlock() }
-        colors = colors.filter { $0.value.key != nil }
-        colors[ObjectIdentifier(ci)] = Entry(ci, color)
-    }
-
-    static func color(for ci: CIColor) -> UIColor? {
-        lock.lock(); defer { lock.unlock() }
-        guard let entry = colors[ObjectIdentifier(ci)], entry.key === ci else { return nil }
-        return entry.value
-    }
-
-    static func link(_ ci: CIImage, _ image: CGImage) {
-        lock.lock(); defer { lock.unlock() }
-        images = images.filter { $0.value.key != nil }
-        images[ObjectIdentifier(ci)] = Entry(ci, image)
-    }
-
-    static func image(for ci: CIImage) -> CGImage? {
-        lock.lock(); defer { lock.unlock() }
-        guard let entry = images[ObjectIdentifier(ci)], entry.key === ci else { return nil }
-        return entry.value
-    }
-}
-
 extension CIColor {
-    /// Keeps the color, which `UIColor(ciColor:)` gives back.
+    /// The color's components now (a dynamic color resolved for the current traits), in sRGB.
     public convenience init(color: UIColor) {
-        self.init()
-        _CoreImageLinks.link(self, color)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        _ = color.resolvedColor(with: UITraitCollection.current).getRed(&r, green: &g, blue: &b, alpha: &a)
+        self.init(red: r, green: g, blue: b, alpha: a)
     }
 }
 
 extension CIImage {
-    /// Keeps the image's pixels, which `UIImage(ciImage:)` draws; nil for an image without a bitmap.
+    /// The image's bitmap, as it's stored (its orientation isn't applied, as on iOS); nil for an image without one.
     public convenience init?(image: UIImage) {
         guard let cg = image.cgImage else { return nil }
-        self.init()
-        _CoreImageLinks.link(self, cg)
+        self.init(cgImage: cg)
+    }
+
+    public convenience init?(image: UIImage, options: [CIImageOption: Any]? = nil) {
+        guard let cg = image.cgImage else { return nil }
+        self.init(cgImage: cg, options: options)
+    }
+}
+
+/// The context `UIImage(ciImage:)` renders with.
+enum _CoreImageRendering {
+    static let context = CIContext()
+
+    static func render(_ image: CIImage) -> CGImage? {
+        if let cg = image.cgImage, image.extent == CGRect(x: 0, y: 0, width: cg.width, height: cg.height) { return cg }
+        return context.createCGImage(image, from: image.extent)
     }
 }

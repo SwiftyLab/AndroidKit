@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextInputDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UITextInputDelegate: NSObjectProtocol {
     func conversationContext(_ context: UIConversationContext?, didChange textInput: (any UITextInput)?)
     func selectionDidChange(_ textInput: (any UITextInput)?)
     func selectionWillChange(_ textInput: (any UITextInput)?)

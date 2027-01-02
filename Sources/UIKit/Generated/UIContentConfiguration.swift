@@ -17,7 +17,7 @@ import Symbols
 import DeveloperToolsSupport
 
 public protocol UIContentConfiguration {
-    @MainActor func makeContentView() -> any UIView & UIContentView
+    @preconcurrency @MainActor func makeContentView() -> any UIView & UIContentView
     func updated(for state: any UIConfigurationState) -> Self
 }
 

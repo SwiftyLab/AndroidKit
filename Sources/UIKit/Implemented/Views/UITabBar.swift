@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 
 /// A tab's title, image, selected image and badge. Images are templates (tinted by the bar) unless they're
 /// `.alwaysOriginal`, as on iOS.
-@MainActor open class UITabBarItem: UIBarItem, UISpringLoadedInteractionSupporting, UIPopoverPresentationControllerSourceItem {
+@preconcurrency @MainActor open class UITabBarItem: UIBarItem, UISpringLoadedInteractionSupporting, UIPopoverPresentationControllerSourceItem {
     public override init() { super.init() }
     public required init?(coder: NSCoder) { super.init(coder: coder) }
 
@@ -150,7 +150,7 @@ import DeveloperToolsSupport
 /// navigation bar: items with an image above a title (stacked), or beside it on wide or short screens
 /// (inline), badges, and the standard and scroll edge appearances. A tab bar controller lays it out over
 /// the bottom of the screen; on its own it draws its items at its top.
-@MainActor open class UITabBar: UIView, UISpringLoadedInteractionSupporting {
+@preconcurrency @MainActor open class UITabBar: UIView, UISpringLoadedInteractionSupporting {
     public override init(frame: CGRect) {
         super.init(frame: frame)
         _barSetup()
@@ -165,12 +165,18 @@ import DeveloperToolsSupport
     private let _backgroundImageView = UIImageView()
     private let _shadowView = UIImageView()
     private let _selectionIndicatorView = UIImageView()
+    /// The floating capsule and the lens behind the selected item, in themes whose bar floats (iOS 26's).
+    private let _platterView = _GlassCapsuleView()
+    private let _lensView = UIView()
     private var _buttons: [_TabBarButton] = []
 
     private func _barSetup() {
         accessibilityTraits = .tabBar
         _backgroundImageView.isHidden = true
-        for v in [_backgroundView, _backgroundImageView, _shadowView, _selectionIndicatorView] as [UIView] {
+        _platterView.isHidden = true
+        _lensView.isHidden = true
+        _lensView.layer.cornerCurve = .continuous
+        for v in [_backgroundView, _backgroundImageView, _shadowView, _platterView, _lensView, _selectionIndicatorView] as [UIView] {
             v.isUserInteractionEnabled = false
             addSubview(v)
         }
@@ -403,6 +409,21 @@ import DeveloperToolsSupport
     private func _applyBackground() {
         let appearance = _effectiveAppearance
         let traits = _resolvingTraits(appearance)
+        if let floating = _floating {
+            // The capsule is the background: glass, or a color the app gives the appearance. The bar around it is clear.
+            _platterView.isHidden = false
+            _platterView.apply(fill: floating.background, outline: floating.outline, shadow: floating.shadow)
+            _platterView._fill = appearance.backgroundColor?.resolvedColor(with: traits)
+            _lensView.backgroundColor = floating.selection.dynamic
+            _backgroundView.backgroundColor = nil
+            _backgroundImageView.isHidden = true
+            _shadowView.isHidden = true
+            _updateSelectionIndicator()
+            setNeedsLayout()
+            return
+        }
+        _platterView.isHidden = true
+        _lensView.isHidden = true
         var colors: [UIColor] = []
         if appearance._hasMaterial { colors.append(appearance._materialColor) }
         if let color = appearance.backgroundColor { colors.append(color) }
@@ -430,6 +451,7 @@ import DeveloperToolsSupport
         _selectionIndicatorView.image = appearance.selectionIndicatorImage
         _selectionIndicatorView.tintColor = appearance.selectionIndicatorTintColor
         _selectionIndicatorView.isHidden = appearance.selectionIndicatorImage == nil || _selectedItem == nil
+        _lensView.isHidden = _floating == nil || _selectedItem == nil || appearance.selectionIndicatorImage != nil
     }
 
     // MARK: Layout
@@ -445,6 +467,9 @@ import DeveloperToolsSupport
 
     var _style: UITheme.Controls.TabBar { traitCollection.theme._control(\.tabBar) }
 
+    /// The theme's floating capsule, where the items are stacked.
+    var _floating: UITheme.Controls.FloatingTabBar? { _layoutStyle == .stacked ? _style.floating : nil }
+
     /// The height of the bar's items, without the safe area below them.
     var _contentHeight: CGFloat {
         switch _layoutStyle {
@@ -454,16 +479,67 @@ import DeveloperToolsSupport
         }
     }
 
+    /// The height above a safe area of `safeBottom`: a floating capsule's, with its margin below it, where that's more.
+    func _contentHeight(safeBottom: CGFloat) -> CGFloat {
+        guard let floating = _floating else { return _contentHeight }
+        return max(_contentHeight, floating.height + floating.margin - safeBottom)
+    }
+
     open override func sizeThatFits(_ size: CGSize) -> CGSize {
-        CGSize(width: size.width, height: _contentHeight + safeAreaInsets.bottom)
+        CGSize(width: size.width, height: _contentHeight(safeBottom: safeAreaInsets.bottom) + safeAreaInsets.bottom)
     }
 
     open override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: _contentHeight + safeAreaInsets.bottom)
+        CGSize(width: UIView.noIntrinsicMetric, height: _contentHeight(safeBottom: safeAreaInsets.bottom) + safeAreaInsets.bottom)
+    }
+
+    /// The floating capsule's frame: centered, a margin from the sides, as wide as its items want.
+    var _platterFrame: CGRect? {
+        guard let floating = _floating else { return nil }
+        let safe = safeAreaInsets
+        let available = max(0, bounds.width - safe.left - safe.right - 2 * floating.margin)
+        let wanted = CGFloat(max(1, _buttons.count)) * floating.itemWidth + 2 * floating.padding
+        let width = min(available, wanted)
+        return CGRect(x: safe.left + (bounds.width - safe.left - safe.right - width) / 2, y: 0, width: width, height: floating.height)
+    }
+
+    private func _layoutFloating(_ floating: UITheme.Controls.FloatingTabBar, in platter: CGRect) {
+        _platterView.frame = platter
+        let inner = platter.insetBy(dx: floating.padding, dy: floating.padding)
+        let count = CGFloat(_buttons.count)
+        guard count > 0 else { return }
+        // Each item reaches past its share of the capsule; the first and last end at its padding.
+        let width = min(inner.width, inner.width / count + floating.itemOverlap)
+        let step = count > 1 ? (inner.width - width) / (count - 1) : 0
+        for (i, b) in _buttons.enumerated() {
+            b.frame = CGRect(x: count > 1 ? inner.minX + CGFloat(i) * step : inner.midX - width / 2, y: inner.minY, width: width, height: inner.height)
+        }
+        if effectiveUserInterfaceLayoutDirection == .rightToLeft {
+            for b in _buttons { b.frame.origin.x = bounds.width - b.frame.maxX }
+        }
+        if let selected = _buttons.first(where: { $0.isSelected }) {
+            let move = { [self] in
+                _lensView.frame = selected.frame
+                _lensView.layer.cornerRadius = selected.frame.height / 2
+            }
+            if window != nil, !_lensView.frame.isEmpty, _lensView.frame != selected.frame, !UIAccessibility.isReduceMotionEnabled {
+                _animate(\.tabIndicator, options: [.allowUserInteraction, .beginFromCurrentState], animations: move)
+            } else {
+                move()
+            }
+        }
+        if !_selectionIndicatorView.isHidden, let selected = _buttons.first(where: { $0.isSelected }) {
+            _selectionIndicatorView.frame = selected.frame
+        }
     }
 
     open override func layoutSubviews() {
         super.layoutSubviews()
+        if let floating = _floating, let platter = _platterFrame {
+            _backgroundView.frame = bounds
+            _layoutFloating(floating, in: platter)
+            return
+        }
         _backgroundView.frame = bounds
         _backgroundImageView.frame = bounds
         let hairline = 1 / max(1, traitCollection.displayScale)
@@ -711,13 +787,16 @@ extension UITabBarAppearance {
         if style == .stacked {
             let titleHeight = ceil(title.height)
             let capsule = theme.indicatorSize
-            // With a capsule, it and the title are in the middle together. Without, the title is at the bottom.
-            let titleY = theme.indicator == nil ? bounds.height - 5 - titleHeight
-                : (bounds.height + capsule.height + theme.titleSpacing - titleHeight) / 2
+            // In a floating bar, the theme places the title. With a capsule, it and the title are in the middle
+            // together. Without, the title is at the bottom.
+            let floating = theme.floating
+            let titleY = floating?.titleTop ?? (theme.indicator == nil ? bounds.height - 5 - titleHeight
+                : (bounds.height + capsule.height + theme.titleSpacing - titleHeight) / 2)
             titleLabel.frame = CGRect(x: 2 + adjust.horizontal + stateAdjust.horizontal, y: titleY + adjust.vertical + stateAdjust.vertical,
                                       width: bounds.width - 4, height: titleHeight)
             // The icon sits above the title, or in the middle without one.
-            let centerY = hasTitle ? titleY - theme.titleSpacing - max(image.height, theme.indicator == nil ? 25 : capsule.height) / 2 : bounds.height / 2
+            let centerY = !hasTitle ? bounds.height / 2 : floating?.iconCenter
+                ?? titleY - theme.titleSpacing - max(image.height, theme.indicator == nil ? 25 : capsule.height) / 2
             _layoutIndicator(CGRect(x: (bounds.width - capsule.width) / 2, y: centerY - capsule.height / 2, width: capsule.width, height: capsule.height))
             imageView.frame = CGRect(x: (bounds.width - image.width) / 2, y: centerY - image.height / 2, width: image.width, height: image.height)
         } else {

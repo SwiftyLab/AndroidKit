@@ -1,0 +1,4 @@
+# MessageUI API Android has no counterpart for: <iOS path>\t<reason>
+MFComposeAssistantViewController	there is no system writing assistant for mail
+MFComposeAssistantViewControllerDelegate	there is no system writing assistant for mail
+WritingAssistant	there is no system writing assistant

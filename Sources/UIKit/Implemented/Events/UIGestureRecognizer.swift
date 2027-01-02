@@ -17,8 +17,11 @@ extension UIGestureRecognizer.State {
     public static var recognized: UIGestureRecognizer.State { .ended }
 }
 
-@MainActor open class UIGestureRecognizer: NSObject {
-    private var targets: [(target: AnyObject?, action: Selector)] = []
+@preconcurrency @MainActor open class UIGestureRecognizer: NSObject {
+    /// Targets are held weakly, as on iOS: a recognizer never keeps its target alive.
+    private var targets: [(target: _WeakTarget, action: Selector)] = []
+    /// Objects the recognizer keeps for a target it made itself (Interface Builder's call forwarding).
+    final var _retainedActionTargets: [AnyObject] = []
     private var handlers: [(UIGestureRecognizer) -> Void] = []
 
     public init(target: Any?, action: Selector?) {
@@ -39,11 +42,11 @@ extension UIGestureRecognizer.State {
     public func addTarget(handler: @escaping (UIGestureRecognizer) -> Void) { handlers.append(handler) }
 
     /// The target must adopt `SelectorPerforming` to be called on Android.
-    open func addTarget(_ target: Any, action: Selector) { targets.append((target as AnyObject, action)) }
+    open func addTarget(_ target: Any, action: Selector) { targets.append((_WeakTarget(target as AnyObject), action)) }
 
     open func removeTarget(_ target: Any?, action: Selector?) {
         targets.removeAll { entry in
-            (target == nil || entry.target === (target as AnyObject)) && (action == nil || entry.action == action!)
+            (target == nil || entry.target.object === (target as AnyObject)) && (action == nil || entry.action == action!)
         }
     }
 
@@ -58,6 +61,14 @@ extension UIGestureRecognizer.State {
     open var delaysTouchesEnded = true
     open var name: String?
 
+    // The informal accessibility protocol, which iOS gives every NSObject: a recognizer isn't a UIResponder here,
+    // so it gets the properties apps set on it. As on iOS, nothing reads them: a recognizer's view is what the
+    // screen reader reads.
+    open var isAccessibilityElement = false
+    open var accessibilityLabel: String?
+    open var accessibilityHint: String?
+    open var accessibilityValue: String?
+
     /// Touches this recognizer is tracking.
     var _touches: [UITouch] = []
     open var numberOfTouches: Int { _touches.count }
@@ -71,6 +82,8 @@ extension UIGestureRecognizer.State {
     }
 
     var _hasRecognized: Bool { [.began, .changed, .ended].contains(_state) }
+    /// Following a touch: touches it's tracking, or recognized and going.
+    package var _isTracking: Bool { !_touches.isEmpty || _state == .began || _state == .changed }
 
     private func _transition(to newValue: UIGestureRecognizer.State) {
         var next = newValue
@@ -120,6 +133,7 @@ extension UIGestureRecognizer.State {
         for t in _touches {
             var v = t.view
             while let current = v, current !== view {
+                if _isSingleTap, Self._editsOnTap(current) { return false }
                 if !ask(current) { return false }
                 v = current.superview
             }
@@ -128,10 +142,25 @@ extension UIGestureRecognizer.State {
         return true
     }
 
+    private var _isSingleTap: Bool {
+        guard let tap = self as? UITapGestureRecognizer else { return false }
+        return tap.numberOfTapsRequired == 1 && tap.numberOfTouchesRequired == 1
+    }
+
+    /// As on iOS, an enabled text field or an editable text view takes a one-finger single tap from a tap
+    /// recognizer on one of its ancestors: its own text interaction recognizes the tap first, so it begins
+    /// editing and the ancestor's action doesn't run. (Measured in the simulator: the ancestor's recognizer
+    /// fails, though the field's `gestureRecognizerShouldBegin(_:)` returns true, so that stays as it is.)
+    private static func _editsOnTap(_ view: UIView) -> Bool {
+        if let field = view as? UITextField { return field.isEnabled }
+        if let text = view as? UITextView { return text.isEditable }
+        return false
+    }
+
     private func _sendActions() {
         for h in handlers { h(self) }
         for t in targets {
-            if let performer = t.target as? SelectorPerforming { performer.perform(t.action, with: self) }
+            if let performer = t.target.object as? SelectorPerforming { performer.perform(t.action, with: self) }
         }
     }
 
@@ -287,6 +316,9 @@ extension UIGestureRecognizer.State {
         touch._gestureRecognizers.removeAll { $0 === self }
     }
 
+    /// Android delivers key presses to responders, not recognizers: there's nothing to stop tracking.
+    open func ignore(_ button: UIPress, for event: UIPressesEvent) {}
+
     open func reset() {}
 
     func _deliver(_ touches: [UITouch], event: UIEvent) {
@@ -345,7 +377,7 @@ extension UIGestureRecognizer.State {
 
 // MARK: - Tap
 
-@MainActor open class UITapGestureRecognizer: UIGestureRecognizer {
+@preconcurrency @MainActor open class UITapGestureRecognizer: UIGestureRecognizer {
     open var numberOfTapsRequired = 1
     open var numberOfTouchesRequired = 1
     /// Mouse buttons a pointer's click must use; taps from fingers and pens ignore it.
@@ -416,7 +448,7 @@ extension UIGestureRecognizer.State {
 
 // MARK: - Pan
 
-@MainActor open class UIPanGestureRecognizer: UIGestureRecognizer {
+@preconcurrency @MainActor open class UIPanGestureRecognizer: UIGestureRecognizer {
     open var minimumNumberOfTouches = 1
     open var maximumNumberOfTouches = Int.max
     /// Scroll-wheel and trackpad scrolls Android doesn't send as touches; stored only.
@@ -429,8 +461,9 @@ extension UIGestureRecognizer.State {
     private var current = CGPoint.zero
     /// Recent translations in window coordinates, for `velocity(in:)`.
     private var samples: [(time: TimeInterval, point: CGPoint)] = []
-    /// How far the touches must move before the pan begins, in points.
-    var _hysteresis: CGFloat { 10 }
+    /// How far the touches must move before the pan begins, in points: 10, or what a SwiftUI drag gesture asks for.
+    var _hysteresis: CGFloat { _minimumDistance ?? 10 }
+    package var _minimumDistance: CGFloat?
     /// Whether a pan that has moved past the hysteresis may begin (a screen edge pan checks its direction).
     func _canBegin(translation: CGPoint) -> Bool { true }
     /// How much history `velocity(in:)` looks at.
@@ -560,7 +593,7 @@ extension UIGestureRecognizer.State {
 /// Press and hold: begins once `numberOfTouchesRequired` fingers have stayed within `allowableMovement`
 /// for `minimumPressDuration` (after `numberOfTapsRequired` quick taps, for a tap-and-hold), then reports
 /// `.changed` as they move and `.ended` when they lift, as on iOS.
-@MainActor open class UILongPressGestureRecognizer: UIGestureRecognizer {
+@preconcurrency @MainActor open class UILongPressGestureRecognizer: UIGestureRecognizer {
     open var minimumPressDuration: TimeInterval = 0.5
     open var allowableMovement: CGFloat = 10
     open var numberOfTapsRequired = 0
@@ -662,4 +695,10 @@ extension UIGestureRecognizer.State {
 
     // MARK: @generated stubs begin UILongPressGestureRecognizer
     // MARK: @generated stubs end
+}
+
+/// A weak reference to a recognizer's target.
+struct _WeakTarget {
+    weak var object: AnyObject?
+    init(_ object: AnyObject) { self.object = object }
 }

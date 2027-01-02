@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 // itself when it's a string (or `description` for "description"), else its `description`. The key path and
 // closure forms (`section(for:by:)`, `sortedArray(from:by:)`) name the string directly.
 
-@MainActor open class UILocalizedIndexedCollation: NSObject {
+@preconcurrency @MainActor open class UILocalizedIndexedCollation: NSObject {
     /// The section titles, the alphabet's letters then "#".
     private var titles: [String]
     private var locale: Locale

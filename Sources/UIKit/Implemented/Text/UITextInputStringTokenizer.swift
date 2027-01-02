@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 /// digits (with inner apostrophes and hyphens); sentences end at `.`, `!`, `?` or `…` (with closing quotes and
 /// brackets) followed by a space or the end of a paragraph; paragraphs end at line breaks; lines come from the
 /// text input's caret rects, so they follow its wrapping.
-@MainActor open class UITextInputStringTokenizer: NSObject, UITextInputTokenizer {
+@preconcurrency @MainActor open class UITextInputStringTokenizer: NSObject, UITextInputTokenizer {
     private weak var _textInput: (any UIResponder & UITextInput)?
 
     public init(textInput: any UIResponder & UITextInput) {

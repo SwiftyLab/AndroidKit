@@ -61,9 +61,8 @@ extension SharedStateTests {
         #expect(picker.numberOfComponents == 2)
         #expect(picker.numberOfRows(inComponent: 0) == 10)
         #expect(picker.numberOfRows(inComponent: 1) == 3)
-        #expect(picker.numberOfRows(inComponent: 5) == 0)
+        // lint-allow: removed: asking about a component the picker doesn't have ends the app, as on iOS (MisuseMatchesIOSTests)
         #expect(picker.selectedRow(inComponent: 0) == 0)
-        #expect(picker.selectedRow(inComponent: 9) == -1)
         let size = picker.rowSize(forComponent: 0)
         #expect(size.height == 32)
         // The width is shared between the components.
@@ -82,8 +81,10 @@ extension SharedStateTests {
         let wheel = picker._wheels[0]
         #expect(wheel.centeredRow == 4)
         #expect(rows.selections.isEmpty)
-        // Out of range rows are clamped.
+        // lint-allow: removed: as on iOS, a row past the end leaves the selection as it was, where it used to clamp
         picker.selectRow(50, inComponent: 0, animated: false)
+        #expect(picker.selectedRow(inComponent: 0) == 4)
+        picker.selectRow(9, inComponent: 0, animated: false)
         #expect(picker.selectedRow(inComponent: 0) == 9)
         // The centred row's view sits in the middle of the wheel, unscaled; neighbours shrink and fade.
         let center = picker.view(forRow: 9, forComponent: 0)!

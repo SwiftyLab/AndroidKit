@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 
 /// One thing being dragged: its data (the item provider), an optional in-app object, and how its preview
 /// looks once it has left the view it was lifted from.
-@MainActor open class UIDragItem: NSObject {
+@preconcurrency @MainActor open class UIDragItem: NSObject {
     private let _itemProvider: NSItemProvider
 
     public init(itemProvider: NSItemProvider) {
@@ -54,7 +54,7 @@ import DeveloperToolsSupport
 // MARK: - Previews
 
 /// What an item looks like while it's dragged, away from where it was lifted.
-@MainActor open class UIDragPreview: NSObject {
+@preconcurrency @MainActor open class UIDragPreview: NSObject {
     private let _view: UIView
     private let _parameters: UIDragPreviewParameters
 
@@ -83,7 +83,7 @@ import DeveloperToolsSupport
 }
 
 /// A drag preview placed in a container: where an item lifts from, or where it lands or returns to.
-@MainActor open class UITargetedDragPreview: UITargetedPreview {
+@preconcurrency @MainActor open class UITargetedDragPreview: UITargetedPreview {
     public convenience init(for url: URL, target: UIDragPreviewTarget) {
         self.init(for: url, title: nil, target: target)
     }
@@ -138,7 +138,7 @@ final class _UIDragLinkPreviewView: UIView {
 // MARK: - Drop proposals
 
 /// What a drop destination would do with the session where it is now.
-@MainActor open class UIDropProposal: NSObject {
+@preconcurrency @MainActor open class UIDropProposal: NSObject {
     private let _operation: UIDropOperation
 
     public init(operation: UIDropOperation) {

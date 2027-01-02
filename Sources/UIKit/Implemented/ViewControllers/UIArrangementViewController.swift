@@ -8,7 +8,7 @@ import UIKitFoundationShims
 /// (horizontal first) and takes the first where every view's minimum fits; when none fits, as on a phone
 /// in portrait, it hides views from the lowest `layoutPriority` up until the rest fit, like iOS. Arrangements
 /// other than these two are laid out as the default split.
-@MainActor open class UIArrangementViewController: UIViewController {
+@preconcurrency @MainActor open class UIArrangementViewController: UIViewController {
     public convenience init() { self.init(nibName: nil, bundle: nil) }
     public override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) { super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil) }
     public required init?(coder: NSCoder) { super.init(coder: coder) }

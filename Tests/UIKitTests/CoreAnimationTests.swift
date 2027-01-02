@@ -149,6 +149,22 @@ extension SharedStateTests {
         #expect(abs(x(l, t0 + 0.5) - 60) < 1e-6)
     }
 
+    @Test func additiveBoundsShrinkFromANegativeSizeDelta() {
+        // What UIView.animate adds when a view grows from 100 to 300 wide: the old size minus the new.
+        let l = layer()
+        l.bounds = CGRect(x: 0, y: 0, width: 300, height: 40)
+        let a = CABasicAnimation(keyPath: "bounds")
+        a.fromValue = CGRect(origin: .zero, size: CGSize(width: -200, height: 0))
+        a.toValue = CGRect.zero
+        a.isAdditive = true
+        a.duration = 1
+        a.beginTime = t0
+        a.timingFunction = CAMediaTimingFunction(name: .linear)
+        l.add(a, forKey: "grow")
+        let halfway = l._presented("bounds", t0 + 0.5) as? CGRect
+        #expect(halfway?.origin.x == 0 && halfway?.size.width == 200)
+    }
+
     @Test func transformsInterpolateByRotation() {
         let l = layer()
         let a = CABasicAnimation(keyPath: "transform")
@@ -278,6 +294,57 @@ extension SharedStateTests {
         }
     }
 
+    /// A shape layer that masks clips to its path, though its own bounds are empty, as on iOS: a zero-size layer
+    /// whose sublayers draw a bar, masked by a rounded rect path, shows the bar inside the path.
+    @Test func aShapeMaskClipsToItsPathOutsideItsBounds() throws {
+        let holder = CALayer()
+        let bar = CAShapeLayer()
+        bar.path = CGPath(rect: CGRect(x: 10, y: 10, width: 50, height: 8), transform: nil)
+        bar.fillColor = UIColor.red.cgColor
+        holder.addSublayer(bar)
+        let mask = CAShapeLayer()
+        mask.path = UIBezierPath(roundedRect: CGRect(x: 10, y: 10, width: 80, height: 8), cornerRadius: 4).cgPath
+        holder.mask = mask
+        let node = try #require(holder._renderNode(at: CACurrentMediaTime()))
+        #expect(!node.masksToBounds)
+        let clipper = try #require(node.children.first)
+        #expect(clipper.masksToBounds && clipper.bounds == SIMD4(10, 10, 80, 8) && clipper.cornerRadius == 4)
+        // The bar is inside the clip.
+        #expect(clipper.children.count == 2)
+        // A larger square keeps its corner radius, not half its side.
+        mask.path = UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: 50, height: 50), cornerRadius: 6).cgPath
+        let square = try #require(holder._renderNode(at: CACurrentMediaTime())?.children.first)
+        #expect(square.cornerRadius == 6)
+    }
+
+    @Test func aShapeMaskCutsTheGradientToItsOutline() throws {
+        let g = CAGradientLayer()
+        g.bounds = CGRect(x: 0, y: 0, width: 40, height: 40)
+        g.contentsScale = 1
+        g.colors = [UIColor.red.cgColor, UIColor.blue.cgColor]
+        let ring = CAShapeLayer()
+        ring.frame = g.bounds
+        ring.path = CGPath(ellipseIn: CGRect(x: 5, y: 5, width: 30, height: 30), transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = UIColor.black.cgColor
+        ring.lineWidth = 4
+        g.mask = ring
+        let bitmap = try #require(g._renderNode(at: CACurrentMediaTime())?.contents?.texture.bitmap)
+        func alpha(_ x: Int, _ y: Int) -> UInt8 { bitmap.pixels[(y * bitmap.width + x) * 4 + 3] }
+        // On the ring the gradient shows; in its middle and in the corners it doesn't.
+        #expect(alpha(20, 5) > 200)
+        #expect(alpha(20, 20) == 0)
+        #expect(alpha(1, 1) == 0)
+        // A stroke trimmed to its first half leaves the other half out (points a quarter turn from its ends).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.strokeEnd = 0.5
+        CATransaction.commit()
+        let trimmed = try #require(g._renderNode(at: CACurrentMediaTime())?.contents?.texture.bitmap)
+        let onRing = [(30, 30), (9, 30), (9, 9), (30, 9)].map { trimmed.pixels[($0.1 * trimmed.width + $0.0) * 4 + 3] }
+        #expect(onRing.filter { $0 > 200 }.count == 2)
+    }
+
     @Test func replicatorMakesInstances() throws {
         let r = CAReplicatorLayer()
         r.bounds = CGRect(x: 0, y: 0, width: 100, height: 100)
@@ -365,6 +432,31 @@ extension SharedStateTests {
         #expect(abs((mid?.boundingBox.width ?? 0) - 25) < 0.5)
         shape.removeAllAnimations()
         CALayer._advanceAnimations(to: CACurrentMediaTime())
+    }
+
+    @Test func aLayerAskedToDisplayWhileItDrawsIsNotLeftNeedingDisplay() {
+        // A layer whose drawing asks for another display (as a view that changes its own text or colors while
+        // drawing does): as on iOS the request is ignored, so the display pass ends instead of starting over.
+        final class SelfInvalidating: CALayer, @unchecked Sendable {
+            var draws = 0
+            override func draw(in ctx: CGContext) {
+                draws += 1
+                setNeedsDisplay()
+            }
+        }
+        let l = SelfInvalidating()
+        l.bounds = CGRect(x: 0, y: 0, width: 10, height: 10)
+        l.setNeedsDisplay()
+        l.displayIfNeeded()
+        #expect(l.draws == 1)
+        #expect(!l.needsDisplay())
+        l.displayIfNeeded()
+        #expect(l.draws == 1)
+        // Asked after the drawing, it displays again.
+        l.setNeedsDisplay()
+        #expect(l.needsDisplay())
+        l.displayIfNeeded()
+        #expect(l.draws == 2)
     }
 }
 }

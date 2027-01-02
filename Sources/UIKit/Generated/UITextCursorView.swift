@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextCursorView: UICoordinateSpace {
+@preconcurrency @MainActor public protocol UITextCursorView: UICoordinateSpace {
     var isBlinking: Bool { get set }
     func resetBlinkAnimation()
 }

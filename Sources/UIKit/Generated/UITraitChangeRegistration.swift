@@ -16,6 +16,6 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITraitChangeRegistration: NSCopying, NSObjectProtocol {
+@preconcurrency @MainActor public protocol UITraitChangeRegistration: NSCopying, NSObjectProtocol {
 }
 

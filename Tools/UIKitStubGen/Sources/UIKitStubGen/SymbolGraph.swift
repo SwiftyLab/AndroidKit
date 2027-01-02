@@ -40,6 +40,7 @@ struct Symbol: Decodable {
     struct Generics: Decodable {
         struct Parameter: Decodable { var name: String }
         var parameters: [Parameter]?
+        var constraints: [Extension.Constraint]?
     }
 
     var kind: Kind
@@ -102,5 +103,12 @@ enum SymbolGraphLoader {
             .filter { $0 == "\(module).symbols.json" || $0.hasPrefix("\(module)@") && $0.hasSuffix(".symbols.json") }
             .sorted()
         return try files.map { try load(directory.appendingPathComponent($0)) }
+    }
+}
+
+extension SymbolGraphLoader {
+    /// `Foundation` for `Foundation.symbols.json` and `Foundation@Swift.symbols.json`.
+    static func moduleName(of fileName: String) -> String {
+        String(fileName.prefix { $0 != "@" && $0 != "." })
     }
 }

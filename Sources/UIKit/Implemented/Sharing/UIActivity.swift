@@ -79,12 +79,18 @@ open class UIActivityItemProvider: Operation, UIActivityItemSource, @unchecked S
         return made is NSNull ? nil : made
     }
 
+    /// The subject for activities that have one (mail's subject line); empty by default. Subclasses override it.
+    open func activityViewController(_ activityViewController: UIActivityViewController, subjectForActivityType activityType: UIActivity.ActivityType?) -> String { "" }
+
+    /// The share sheet's link preview for the item; nil by default. Subclasses override it.
+    open func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata? { nil }
+
     // MARK: @generated stubs begin UIActivityItemProvider
     // MARK: @generated stubs end
 }
 
 /// Items to share, as item providers, with metadata, previews and application activities from closures.
-@MainActor open class UIActivityItemsConfiguration: NSObject, UIActivityItemsConfigurationReading {
+@preconcurrency @MainActor open class UIActivityItemsConfiguration: NSObject, UIActivityItemsConfigurationReading {
     private let _providers: [NSItemProvider]
 
     public init(itemProviders: [NSItemProvider]) {

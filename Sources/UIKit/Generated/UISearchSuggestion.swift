@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UISearchSuggestion: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UISearchSuggestion: NSObjectProtocol {
     var iconImage: UIImage? { get }
     var localizedAttributedSuggestion: NSAttributedString? { get }
     var localizedDescription: String? { get }

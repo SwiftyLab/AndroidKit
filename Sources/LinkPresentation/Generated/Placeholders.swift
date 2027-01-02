@@ -2,5 +2,3 @@
 
 import Foundation
 
-open class LPLinkMetadata: NSObject, @unchecked Sendable {}
-

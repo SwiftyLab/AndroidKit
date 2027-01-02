@@ -21,7 +21,7 @@ import DeveloperToolsSupport
 
 /// One axis of an item's size: a number of points, a fraction of the container's width or height, or an
 /// estimate that the item's view refines by measuring itself.
-@MainActor open class NSCollectionLayoutDimension: NSObject {
+@preconcurrency @MainActor open class NSCollectionLayoutDimension: NSObject {
     /// 0 absolute, 1 estimated, 2 fractional width, 3 fractional height, 4 uniform across siblings.
     let _kind: Int
     let _value: CGFloat
@@ -68,7 +68,7 @@ import DeveloperToolsSupport
 
 // MARK: - NSCollectionLayoutSize
 
-@MainActor open class NSCollectionLayoutSize: NSObject {
+@preconcurrency @MainActor open class NSCollectionLayoutSize: NSObject {
     let _width: NSCollectionLayoutDimension
     let _height: NSCollectionLayoutDimension
 
@@ -94,7 +94,7 @@ import DeveloperToolsSupport
 // MARK: - NSCollectionLayoutSpacing
 
 /// Space between items in a group: exactly `fixed`, or at least `flexible` and more to fill the group.
-@MainActor open class NSCollectionLayoutSpacing: NSObject {
+@preconcurrency @MainActor open class NSCollectionLayoutSpacing: NSObject {
     let _flexible: Bool
     let _spacing: CGFloat
 
@@ -116,7 +116,7 @@ import DeveloperToolsSupport
 
 // MARK: - NSCollectionLayoutEdgeSpacing
 
-@MainActor open class NSCollectionLayoutEdgeSpacing: NSObject {
+@preconcurrency @MainActor open class NSCollectionLayoutEdgeSpacing: NSObject {
     let _leading: NSCollectionLayoutSpacing?
     let _top: NSCollectionLayoutSpacing?
     let _trailing: NSCollectionLayoutSpacing?
@@ -148,7 +148,7 @@ import DeveloperToolsSupport
 
 /// Where a supplementary item attaches to its container: the edges it lines up with, moved by an offset in
 /// points or in fractions of the supplementary item's own size.
-@MainActor open class NSCollectionLayoutAnchor: NSObject {
+@preconcurrency @MainActor open class NSCollectionLayoutAnchor: NSObject {
     let _edges: NSDirectionalRectEdge
     let _offset: CGPoint
     let _fractional: Bool
@@ -187,7 +187,7 @@ import DeveloperToolsSupport
 // MARK: - NSCollectionLayoutItem
 
 /// A cell's place in a group: its size (relative to the group), insets and supplementary items (badges).
-@MainActor open class NSCollectionLayoutItem: NSObject {
+@preconcurrency @MainActor open class NSCollectionLayoutItem: NSObject {
     let _layoutSize: NSCollectionLayoutSize
     var _supplementaryItems: [NSCollectionLayoutSupplementaryItem]
 
@@ -218,7 +218,7 @@ import DeveloperToolsSupport
 
 /// Items laid out side by side (`horizontal`), stacked (`vertical`), or at frames a closure gives
 /// (`custom`). A section repeats its group until it runs out of items.
-@MainActor open class NSCollectionLayoutGroup: NSCollectionLayoutItem {
+@preconcurrency @MainActor open class NSCollectionLayoutGroup: NSCollectionLayoutItem {
     /// 0 horizontal, 1 vertical, 2 custom.
     let _axis: Int
     let _subitems: [NSCollectionLayoutItem]
@@ -248,7 +248,7 @@ import DeveloperToolsSupport
         Self(_layoutSize: layoutSize, axis: 0, subitems: [subitem], count: max(1, count), itemProvider: nil)
     }
 
-    @MainActor public class func horizontalGroup(with size: NSCollectionLayoutSize, repeatingSubitem subitem: NSCollectionLayoutItem, count: Int) -> NSCollectionLayoutGroup {
+    @preconcurrency @MainActor public class func horizontalGroup(with size: NSCollectionLayoutSize, repeatingSubitem subitem: NSCollectionLayoutItem, count: Int) -> NSCollectionLayoutGroup {
         NSCollectionLayoutGroup(_layoutSize: size, axis: 0, subitems: [subitem], count: max(1, count), itemProvider: nil)
     }
 
@@ -264,7 +264,7 @@ import DeveloperToolsSupport
         Self(_layoutSize: layoutSize, axis: 1, subitems: [subitem], count: max(1, count), itemProvider: nil)
     }
 
-    @MainActor public class func verticalGroup(with size: NSCollectionLayoutSize, repeatingSubitem subitem: NSCollectionLayoutItem, count: Int) -> NSCollectionLayoutGroup {
+    @preconcurrency @MainActor public class func verticalGroup(with size: NSCollectionLayoutSize, repeatingSubitem subitem: NSCollectionLayoutItem, count: Int) -> NSCollectionLayoutGroup {
         NSCollectionLayoutGroup(_layoutSize: size, axis: 1, subitems: [subitem], count: max(1, count), itemProvider: nil)
     }
 
@@ -299,7 +299,7 @@ import DeveloperToolsSupport
 
 // MARK: - NSCollectionLayoutGroupCustomItem
 
-@MainActor open class NSCollectionLayoutGroupCustomItem: NSObject {
+@preconcurrency @MainActor open class NSCollectionLayoutGroupCustomItem: NSObject {
     let _frame: CGRect
     let _zIndex: Int
 
@@ -321,7 +321,7 @@ import DeveloperToolsSupport
 // MARK: - Supplementary items
 
 /// A view attached to an item or group (a badge), placed by anchors on the container's frame.
-@MainActor open class NSCollectionLayoutSupplementaryItem: NSCollectionLayoutItem {
+@preconcurrency @MainActor open class NSCollectionLayoutSupplementaryItem: NSCollectionLayoutItem {
     let _elementKind: String
     let _containerAnchor: NSCollectionLayoutAnchor
     let _itemAnchor: NSCollectionLayoutAnchor?
@@ -364,7 +364,7 @@ import DeveloperToolsSupport
 }
 
 /// A header or footer of a section or of the whole layout, at one of its edges.
-@MainActor open class NSCollectionLayoutBoundarySupplementaryItem: NSCollectionLayoutSupplementaryItem {
+@preconcurrency @MainActor open class NSCollectionLayoutBoundarySupplementaryItem: NSCollectionLayoutSupplementaryItem {
     let _alignment: NSRectAlignment
     let _boundaryOffset: CGPoint
 
@@ -394,7 +394,7 @@ import DeveloperToolsSupport
 }
 
 /// A view behind a section (`background(elementKind:)`), of a kind registered with the layout.
-@MainActor open class NSCollectionLayoutDecorationItem: NSCollectionLayoutItem {
+@preconcurrency @MainActor open class NSCollectionLayoutDecorationItem: NSCollectionLayoutItem {
     let _elementKind: String
 
     public required init(_decorationKind kind: String) {
@@ -413,7 +413,7 @@ import DeveloperToolsSupport
 
 // MARK: - Orthogonal scrolling properties
 
-@MainActor open class UICollectionLayoutSectionOrthogonalScrollingProperties: NSObject {
+@preconcurrency @MainActor open class UICollectionLayoutSectionOrthogonalScrollingProperties: NSObject {
     open var bounce: UICollectionLayoutSectionOrthogonalScrollingProperties.Bounce = .automatic
     open var decelerationRate: UICollectionLayoutSectionOrthogonalScrollingProperties.DecelerationRate = .automatic
 
@@ -425,7 +425,7 @@ import DeveloperToolsSupport
 
 /// A section: its group, repeated for the section's items, with spacing, insets, headers and footers,
 /// backgrounds and, optionally, scrolling along the other axis.
-@MainActor open class NSCollectionLayoutSection: NSObject {
+@preconcurrency @MainActor open class NSCollectionLayoutSection: NSObject {
     let _group: NSCollectionLayoutGroup
 
     init(_group group: NSCollectionLayoutGroup) {
@@ -460,7 +460,7 @@ import DeveloperToolsSupport
 
 // MARK: - Configuration
 
-@MainActor open class UICollectionViewCompositionalLayoutConfiguration: NSObject {
+@preconcurrency @MainActor open class UICollectionViewCompositionalLayoutConfiguration: NSObject {
     open var boundarySupplementaryItems: [NSCollectionLayoutBoundarySupplementaryItem] = []
     open var contentInsetsReference: UIContentInsetsReference = .automatic
     open var interSectionSpacing: CGFloat = 0

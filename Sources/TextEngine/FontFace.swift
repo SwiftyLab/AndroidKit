@@ -40,7 +40,7 @@ public final class FontFace: @unchecked Sendable {
     let ftFace: FT_Face
     let hbFont: OpaquePointer
     /// Bytes of an in-memory font, kept alive for FreeType and HarfBuzz, which read from them in place.
-    private let bytes: UnsafeMutableBufferPointer<UInt8>?
+    let bytes: UnsafeMutableBufferPointer<UInt8>?
 
     public let unitsPerEm: Float
     /// Above the baseline, in font units (positive).
@@ -164,11 +164,20 @@ public final class FontFace: @unchecked Sendable {
         }
         familyName = face.pointee.family_name.map { String(cString: $0) } ?? ""
         styleName = face.pointee.style_name.map { String(cString: $0) } ?? ""
-        var cap = ascender * 0.7, x = ascender * 0.5
+        // Older OS/2 tables have no cap or x height: measure the tops of "H" and "x", then guess from the ascender.
+        func top(of scalar: FT_ULong) -> Float? {
+            let index = FT_Get_Char_Index(face, scalar)  // 1 << 0 below is FT_LOAD_NO_SCALE: font units.
+            guard index != 0, FT_Load_Glyph(face, index, FT_Int32(1 << 0)) == 0 else { return nil }
+            let top = Float(face.pointee.glyph.pointee.metrics.horiBearingY)
+            return top > 0 ? top : nil
+        }
+        var cap: Float = 0, x: Float = 0
         if let os2 = FT_Get_Sfnt_Table(face, FT_SFNT_OS2)?.assumingMemoryBound(to: TT_OS2.self), os2.pointee.version >= 2 {
             if os2.pointee.sCapHeight > 0 { cap = Float(os2.pointee.sCapHeight) }
             if os2.pointee.sxHeight > 0 { x = Float(os2.pointee.sxHeight) }
         }
+        if cap <= 0 { cap = top(of: 0x48) ?? ascender * 0.7 }
+        if x <= 0 { x = top(of: 0x78) ?? ascender * 0.5 }
         capHeight = cap
         xHeight = x
         hb_font_set_scale(hbFont, Int32(upem), Int32(upem))

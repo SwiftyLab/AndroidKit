@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIResponderStandardEditActions: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIResponderStandardEditActions: NSObjectProtocol {
     func alignCenter(_ sender: Any?)
     func alignJustified(_ sender: Any?)
     func alignLeft(_ sender: Any?)

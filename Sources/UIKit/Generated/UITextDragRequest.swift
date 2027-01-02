@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextDragRequest: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UITextDragRequest: NSObjectProtocol {
     var dragRange: UITextRange { get }
     var dragSession: any UIDragSession { get }
     var existingItems: [UIDragItem] { get }

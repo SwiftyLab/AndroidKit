@@ -217,6 +217,13 @@ extension UITheme.Controls {
         picker: materialPicker,
         calendar: materialCalendar,
         compactDatePicker: materialCompactDatePicker,
-        searchToken: materialSearchToken
+        searchToken: materialSearchToken,
+        // Material has no glass. Floating parts are surfaces with a shadow, as a search bar or an elevated chip over a map:
+        // SearchBarTokens' ContainerColor, and ElevationTokens.Level1 as one shadow.
+        glass: GlassSurface(
+            background: .init(\.surfaceContainerHigh),
+            clearBackground: .init(\.surfaceContainerHigh, opacity: 0.85),
+            shadow: .init(opacity: 0.2, offset: 1, radius: 2)
+        )
     )
 }

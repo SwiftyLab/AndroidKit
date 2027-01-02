@@ -1,9 +1,11 @@
 import UIKit
 
-/// The system and its environment: what the device, screen and battery report, opening URLs and the app's
-/// settings, screen brightness, keeping the screen on, live dark mode (try `adb shell cmd uimode night yes`),
-/// a grid of system symbols, a PNG and JPEG round trip, and a landscape-only screen (presented full screen,
-/// which is what decides the orientations: a view controller inside a navigation controller isn't asked).
+/// The system and its environment: what the device, screen and battery report, the app's bundle (its Info.plist,
+/// a localized string in the device's language, a file and an asset catalog image, which `make apk PACKAGING=gradle`
+/// packages from `Examples/HelloUIKit/Resources`), opening URLs and the app's settings, screen brightness, keeping
+/// the screen on, live dark mode (try `adb shell cmd uimode night yes`), a grid of system symbols, a PNG and JPEG
+/// round trip, and a landscape-only screen (presented full screen, which is what decides the orientations: a view
+/// controller inside a navigation controller isn't asked).
 final class SystemDemoViewController: UIViewController {
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
@@ -20,7 +22,8 @@ final class SystemDemoViewController: UIViewController {
         "folder", "envelope", "camera", "photo", "play.fill", "pause.fill", "arrow.clockwise", "lock",
         "sun.max", "moon.fill", "globe", "calendar", "clock", "doc.text", "bookmark", "cart", "location.fill",
         "wifi", "battery.75", "bolt.fill", "eye", "paperplane", "square.and.arrow.up", "chevron.right",
-        "list.bullet", "slider.horizontal.3", "speaker.wave.2",
+        "list.bullet", "slider.horizontal.3", "speaker.wave.2", "hammer.fill", "giftcard", "gift.fill", "creditcard",
+        "hourglass", "pin.fill", "doc.on.doc", "delete.left", "arrow.uturn.backward",
     ]
 
     override func viewDidLoad() {
@@ -52,6 +55,9 @@ final class SystemDemoViewController: UIViewController {
         stack.addArrangedSubview(section("Device and screen"))
         stack.addArrangedSubview(infoLabel)
         stack.addArrangedSubview(appearanceLabel)
+
+        stack.addArrangedSubview(section("Bundle"))
+        stack.addArrangedSubview(bundleInfo())
 
         stack.addArrangedSubview(section("Open"))
         stack.addArrangedSubview(row([
@@ -190,6 +196,41 @@ final class SystemDemoViewController: UIViewController {
             grid.addArrangedSubview(line)
         }
         return grid
+    }
+
+    /// What `Bundle.main` finds: on Android, only in an APK packaged with the app's resources (`PACKAGING=gradle`).
+    private func bundleInfo() -> UIView {
+        let bundle = Bundle.main
+        var lines = [
+            NSLocalizedString("bundle.greeting", value: "No localized strings in this build", comment: "A greeting from the app's bundle"),
+            "Identifier: \(bundle.bundleIdentifier ?? "none"), version \(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "none")",
+            "Localization: \(bundle.preferredLocalizations.first ?? "none") of \(bundle.localizations.joined(separator: ", "))",
+            "Bundle(for:) this class is Bundle.main: \(Bundle(for: SystemDemoViewController.self).bundleURL == bundle.bundleURL)",
+        ]
+        // A .stringsdict plural: each count picks its own form.
+        let photos = NSLocalizedString("bundle.photos", value: "%d photos", comment: "How many photos there are")
+        lines.append([0, 1, 2, 5].map { String.localizedStringWithFormat(photos, $0) }.joined(separator: ", "))
+        if let url = bundle.url(forResource: "sample", withExtension: "json"), let data = try? Data(contentsOf: url),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: String], let message = json["message"] {
+            lines.append(message)
+        } else {
+            lines.append("No sample.json in the bundle")
+        }
+        #if canImport(SwiftJava)
+        lines.append(SwiftJavaDemo.describeDevice())
+        #endif
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.font = .preferredFont(forTextStyle: .footnote)
+        label.text = lines.joined(separator: "\n")
+        let badge = UIImageView(image: UIImage(named: "Badge"))
+        badge.contentMode = .scaleAspectFit
+        badge.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        badge.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        let row = UIStackView(arrangedSubviews: [badge, label])
+        row.spacing = 12
+        row.alignment = .center
+        return row
     }
 
     private func section(_ title: String) -> UILabel {

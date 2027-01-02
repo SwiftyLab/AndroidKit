@@ -391,7 +391,7 @@ final class _TextDropTarget: NSObject, UIDropInteractionDelegate {
 // MARK: - UITextDropProposal
 
 /// A text drop's proposal: the operation, and how the text goes in.
-@MainActor open class UITextDropProposal: UIDropProposal {
+@preconcurrency @MainActor open class UITextDropProposal: UIDropProposal {
     open var dropAction: UITextDropProposal.Action = .insert
     open var dropPerformer: UITextDropProposal.Performer = .view
     open var dropProgressMode: UITextDropProposal.ProgressMode = .system
@@ -404,7 +404,7 @@ final class _TextDropTarget: NSObject, UIDropInteractionDelegate {
 // MARK: - UITextCursorDropPositionAnimator
 
 /// Moves a custom text cursor view to drop positions, animating as iOS does.
-@MainActor open class UITextCursorDropPositionAnimator: NSObject {
+@preconcurrency @MainActor open class UITextCursorDropPositionAnimator: NSObject {
     private weak var _cursorView: (any UIView & UITextCursorView)?
     private weak var _textInput: (any UIView & UITextInput)?
 
@@ -450,7 +450,7 @@ final class _TextDropTarget: NSObject, UIDropInteractionDelegate {
 
 /// Draws a text range of a TextKit 1 layout manager as a drag preview image, with the rects of its first,
 /// middle and last lines.
-@MainActor open class UITextDragPreviewRenderer: NSObject {
+@preconcurrency @MainActor open class UITextDragPreviewRenderer: NSObject {
     private let _layoutManager: NSLayoutManager
     private let _range: NSRange
     private let _unify: Bool

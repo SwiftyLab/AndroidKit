@@ -1,0 +1,83 @@
+Locale.current from the device's language on Android, for swift-foundation's swift-6.4.3-RELEASE tag (Scripts/build-foundation.sh).
+Swift 6.4's LocaleCache always gives en_001 there; swift-foundation 6.5 reads the same system properties. Drop this patch with the SDK that has that.
+
+diff --git a/Sources/FoundationEssentials/Locale/Locale_Cache.swift b/Sources/FoundationEssentials/Locale/Locale_Cache.swift
+index 2c82972..d94b7f6 100644
+--- a/Sources/FoundationEssentials/Locale/Locale_Cache.swift
++++ b/Sources/FoundationEssentials/Locale/Locale_Cache.swift
+@@ -19,6 +19,9 @@ internal import os
+ 
+ internal import _FoundationCShims
+ internal import Synchronization
++#if os(Android)
++@preconcurrency import Android
++#endif
+ 
+ #if FOUNDATION_FRAMEWORK && canImport(_FoundationICU)
+ // Here, we always have access to _LocaleICU
+@@ -289,6 +292,57 @@ struct LocaleCache : Sendable, ~Copyable {
+         }
+         return preferredLocaleID
+     }
++#else
++#if os(Android)
++    // AndroidKit: Android has no locale environment; the device's language is in system properties. Read them in the
++    // order Android picks its default locale from: the user's choice, the same choice kept from Android 5 and older,
++    // then the factory default.
++    static func androidDeviceLanguageTag(property: (String) -> String?) -> String {
++        if let tag = property("persist.sys.locale") {
++            return tag
++        }
++        if let language = property("persist.sys.language") {
++            return [language, property("persist.sys.country"), property("persist.sys.localevar")].compactMap { $0 }.joined(separator: "-")
++        }
++        if let tag = property("ro.product.locale") {
++            return tag
++        }
++        return (property("ro.product.locale.language") ?? "en") + "-" + (property("ro.product.locale.region") ?? "US")
++    }
++
++    // AndroidKit: a system property's value, or nil when it's unset or empty. libc has __system_property_get at every
++    // API level; it's looked up at run time as the Swift Android module doesn't declare it.
++    static func androidSystemProperty(_ name: String) -> String? {
++        typealias Getter = @convention(c) (UnsafePointer<CChar>, UnsafeMutablePointer<CChar>) -> Int32
++        guard let libc = dlopen("libc.so", RTLD_NOW), let symbol = dlsym(libc, "__system_property_get") else {
++            return nil
++        }
++        let get = unsafeBitCast(symbol, to: Getter.self)
++        // PROP_VALUE_MAX
++        return withUnsafeTemporaryAllocation(of: CChar.self, capacity: 92) { buffer -> String? in
++            guard let base = buffer.baseAddress, get(name, base) > 0 else {
++                return nil
++            }
++            return String(cString: base)
++        }
++    }
++
++    func preferences() -> (LocalePreferences, Bool) {
++        // AndroidKit: the forms Darwin's AppleLocale and AppleLanguages take, such as en_US and en-US.
++        let locale = Locale(identifier: Self.androidDeviceLanguageTag(property: Self.androidSystemProperty))
++        var prefs = LocalePreferences()
++        prefs.locale = locale.identifier(.icu)
++        prefs.languages = [locale.identifier(.bcp47)]
++        return (prefs, true)
++    }
++
++    func preferredLanguages(forCurrentUser: Bool) -> [String] {
++        preferences().0.languages ?? []
++    }
++
++    func preferredLocale() -> String? {
++        preferences().0.locale
++    }
+ #else
+     func preferences() -> (LocalePreferences, Bool) {
+         var prefs = LocalePreferences()
+@@ -305,6 +359,7 @@ struct LocaleCache : Sendable, ~Copyable {
+         "en_001"
+     }
+ #endif
++#endif
+ 
+ #if FOUNDATION_FRAMEWORK && !NO_CFPREFERENCES
+     /// This returns an instance of `Locale` that's set up exactly like it would be if the user changed the current locale to that identifier, set the preferences keys in the overrides dictionary, then called `current`.

@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 // values it's given but stays `.inactive` with `behavior` `.none`, never calls its delegate, and its animation
 // and grammar requests do nothing (`startTextAnimation` returns nil).
 
-@MainActor open class UIWritingToolsCoordinator: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIWritingToolsCoordinator: NSObject, UIInteraction {
     private weak var _delegate: (any UIWritingToolsCoordinator.Delegate)?
     private weak var _view: UIView?
 
@@ -134,7 +134,7 @@ public func UIWritingToolsCoordinatorTextAnimationDebugDescription(_ animationTy
 /// Handwriting into text fields with Apple Pencil. Android has no Pencil, so as on an iPhone the interaction
 /// never begins: it keeps its delegate and view, `isHandlingWriting` stays false, and the delegate is never
 /// called.
-@MainActor open class UIScribbleInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIScribbleInteraction: NSObject, UIInteraction {
     private weak var _delegate: (any UIScribbleInteractionDelegate)?
     private weak var _view: UIView?
 
@@ -159,22 +159,22 @@ public func UIWritingToolsCoordinatorTextAnimationDebugDescription(_ animationTy
 
 /// Scribble into views that only become text fields when written into. As with `UIScribbleInteraction`, it
 /// never begins on Android.
-@MainActor open class UIIndirectScribbleInteraction<Delegate>: NSObject, UIInteraction where Delegate: UIIndirectScribbleInteractionDelegate {
+@preconcurrency @MainActor open class UIIndirectScribbleInteraction<Delegate>: NSObject, UIInteraction where Delegate: UIIndirectScribbleInteractionDelegate {
     private weak var _delegate: Delegate?
     private weak var _view: UIView?
 
-    @MainActor public init(delegate: Delegate) {
+    @preconcurrency @MainActor public init(delegate: Delegate) {
         _delegate = delegate
         super.init()
     }
 
     public override init() { super.init() }
 
-    @MainActor public var delegate: Delegate? { _delegate }
-    @MainActor public var view: UIView? { _view }
-    @MainActor public func willMove(to view: UIView?) {}
-    @MainActor public func didMove(to view: UIView?) { _view = view }
-    @MainActor public var isHandlingWriting: Bool { false }
+    @preconcurrency @MainActor public var delegate: Delegate? { _delegate }
+    @preconcurrency @MainActor public var view: UIView? { _view }
+    @preconcurrency @MainActor public func willMove(to view: UIView?) {}
+    @preconcurrency @MainActor public func didMove(to view: UIView?) { _view = view }
+    @preconcurrency @MainActor public var isHandlingWriting: Bool { false }
 
     // MARK: @generated stubs begin UIIndirectScribbleInteraction
     // MARK: @generated stubs end

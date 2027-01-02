@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 // The paste button and paste configurations, and the pasteboard's notification messages.
 
 /// The types a responder accepts from the pasteboard.
-@MainActor open class UIPasteConfiguration: NSObject {
+@preconcurrency @MainActor open class UIPasteConfiguration: NSObject {
     open var acceptableTypeIdentifiers: [String] = []
 
     public override init() { super.init() }
@@ -57,7 +57,7 @@ import DeveloperToolsSupport
 /// has something of a type the target's `pasteConfiguration` accepts (text, for text fields and views), and a
 /// tap pastes (see `_paste()`). Android has no paste permission
 /// prompt to skip, so this is a button over the pasteboard.
-@MainActor open class UIPasteControl: UIControl {
+@preconcurrency @MainActor open class UIPasteControl: UIControl {
     private let _configuration: Configuration
     private let _button = UIButton(type: .system)
     static let _clipboardMayBeReadable = Notification.Name("_UIPasteControlClipboardMayBeReadable")
@@ -190,10 +190,10 @@ import DeveloperToolsSupport
 
 extension UIPasteControl {
     /// How a paste control looks.
-    @MainActor open class Configuration: NSObject {
+    @preconcurrency @MainActor open class Configuration: NSObject {
         open var displayMode: DisplayMode = .iconAndLabel
         open var cornerRadius: CGFloat = 0
-        @MainActor public var cornerStyle: UIButton.Configuration.CornerStyle = .dynamic
+        @preconcurrency @MainActor public var cornerStyle: UIButton.Configuration.CornerStyle = .dynamic
         open var imagePlacement: NSDirectionalRectEdge = .leading
         open var baseForegroundColor: UIColor?
         open var baseBackgroundColor: UIColor?

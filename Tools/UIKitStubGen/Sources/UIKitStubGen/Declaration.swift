@@ -15,11 +15,17 @@ struct Declaration {
         "@GKInspectable", "@_hasMissingDesignatedInitializers", "@usableFromInline", "@inlinable",
         "@_alwaysEmitIntoClient", "@backDeployed", "@frozen",
     ]
+    /// Attributes spelled with their arguments in one fragment: `@export(implementation)`, `@backDeployed(before: …)`.
+    static let droppedAttributePrefixes = ["@export(", "@backDeployed(", "@_originallyDefinedIn(", "@_spi("]
     static let droppedKeywords: Set<String> = ["optional", "dynamic"]
 
     /// Type names a UIKit nested type shadows (e.g. `UIAccessibility.Notification` hides Foundation's
     /// `Notification`); references to the outer type get its module prefix.
     nonisolated(unsafe) static var shadowedNames: Set<String> = []
+    /// Top-level type names an AndroidKit module declares that Android's SDK declares too (Security's
+    /// `tls_ciphersuite_t` and Linux FoundationNetworking's), mapped to that module: references get its prefix,
+    /// since an unqualified one is ambiguous wherever both are imported.
+    nonisolated(unsafe) static var moduleQualifiedNames: [String: String] = [:]
 
     init(_ symbol: Symbol) {
         var parts: [String] = []
@@ -27,13 +33,15 @@ struct Declaration {
         var internalNames = Set<String>()
         var fragments = symbol.declarationFragments[...]
         while let f = fragments.popFirst() {
+            // Some attributes come as a text fragment of their own, arguments and line break included.
+            if f.kind == "text", Self.droppedAttributePrefixes.contains(where: { f.spelling.hasPrefix($0) }) { continue }
             if f.kind == "attribute" {
                 var spelling = f.spelling.trimmingCharacters(in: .whitespaces)
                 if spelling == "@", let next = fragments.first, next.kind == "attribute" || next.kind == "typeIdentifier" {
                     spelling += next.spelling
                     fragments.removeFirst()
                 }
-                if Self.droppedAttributes.contains(spelling) {
+                if Self.droppedAttributes.contains(spelling) || Self.droppedAttributePrefixes.contains(where: { spelling.hasPrefix($0) }) {
                     // Skip an argument list such as @objc(name) and the following space.
                     if let next = fragments.first, next.kind == "text", next.spelling.hasPrefix("(") {
                         fragments.removeFirst()
@@ -46,9 +54,16 @@ struct Declaration {
                 parts.append(f.spelling == "@" ? spelling : f.spelling)
                 continue
             }
-            if f.kind == "typeIdentifier", Self.shadowedNames.contains(f.spelling), let usr = f.preciseIdentifier {
+            if f.kind == "typeIdentifier", Self.shadowedNames.contains(f.spelling), let usr = f.preciseIdentifier,
+               !(parts.last?.hasSuffix(".") ?? false) {
                 if usr.hasPrefix("s:10Foundation") || usr.hasPrefix("c:objc(cs)NS") { parts.append("Foundation." + f.spelling); continue }
                 if usr.hasPrefix("s:s") || usr.hasPrefix("s:S") { parts.append("Swift." + f.spelling); continue }
+            }
+            if f.kind == "typeIdentifier", let owner = Self.moduleQualifiedNames[f.spelling],
+               !(parts.last?.hasSuffix(".") ?? false) {
+                parts.append(owner + "." + f.spelling)
+                external.append(owner + "." + f.spelling)
+                continue
             }
             if f.kind == "internalParam" {
                 // ObjC allows `left state:` and `right state:`; Swift needs distinct names.
@@ -75,8 +90,9 @@ struct Declaration {
         var text = parts.joined()
         text = text.replacingOccurrences(of: "@MainActor", with: "@MainActor ")
             .replacingOccurrences(of: "@MainActor  ", with: "@MainActor ")
+        text = Self.markingPreconcurrency(text)
         var accessors: String?
-        let isAccessorKind = ["swift.property", "swift.type.property", "swift.subscript", "swift.var"].contains(symbol.kindID)
+        let isAccessorKind = ["swift.property", "swift.type.property", "swift.subscript", "swift.type.subscript", "swift.var"].contains(symbol.kindID)
         if isAccessorKind, text.hasSuffix("}"), let open = text.lastIndex(of: "{") {
             accessors = String(text[open...])
             text = String(text[..<open])
@@ -84,6 +100,30 @@ struct Declaration {
         while text.contains("  ") { text = text.replacingOccurrences(of: "  ", with: " ") }
         self.text = text.trimmingCharacters(in: .whitespaces)
         self.accessors = accessors
+    }
+
+    /// Writes `@preconcurrency` before a leading `@MainActor`. UIKit's Objective-C declarations reach iOS
+    /// apps as pre-concurrency API: Swift 5 code may use them from nonisolated code with no diagnostic, and
+    /// Swift 6 code is warned rather than stopped. A Swift module only gets that leniency from the attribute.
+    /// Only the declaration's own attributes count, not a `@MainActor` inside a closure type it names.
+    static func markingPreconcurrency(_ text: String) -> String {
+        var rest = text[...]
+        while rest.hasPrefix("@") {
+            if rest.hasPrefix("@MainActor ") || rest == "@MainActor" {
+                let at = rest.startIndex
+                return String(text[..<at]) + "@preconcurrency " + String(text[at...])
+            }
+            // Skip this attribute, with any argument list, and the space after it.
+            var i = rest.index(after: rest.startIndex)
+            var depth = 0
+            while i < rest.endIndex {
+                let c = rest[i]
+                if c == "(" { depth += 1 } else if c == ")" { depth -= 1 } else if c == " " && depth == 0 { break }
+                i = rest.index(after: i)
+            }
+            rest = rest[i...].drop(while: { $0 == " " })
+        }
+        return text
     }
 
     var isSettable: Bool { accessors?.contains("set") ?? !text.contains("let ") }

@@ -23,6 +23,10 @@ import DeveloperToolsSupport
     var storyboardIdentifier: String?
     var nibName: String?
     var nibBundle: Bundle?
+    /// Builds the view of a scene from a generated storyboard (see InterfaceBuilder.swift).
+    var interfaceBuilderView: ((UIViewController) -> Void)?
+    /// The scene's other top-level objects, which the controller keeps alive (see `IBRuntime.keepTopLevelObjects`).
+    var topLevelObjects: [AnyObject] = []
     var segues: [String: UIStoryboardSegue._Template] = [:]
     var automaticallyAdjustsScrollViewInsets = true
     var interactionActivityTrackingBaseName: String?
@@ -227,7 +231,7 @@ extension UIViewController {
         public init() {}
         public init(wrappedValue: Value) { _value = wrappedValue }
 
-        @MainActor public static subscript<EnclosingSelf: UIViewController>(
+        @preconcurrency @MainActor public static subscript<EnclosingSelf: UIViewController>(
             _enclosingInstance instance: EnclosingSelf,
             wrapped wrappedKeyPath: ReferenceWritableKeyPath<EnclosingSelf, Value>,
             storage storageKeyPath: ReferenceWritableKeyPath<EnclosingSelf, ViewLoading<Value>>

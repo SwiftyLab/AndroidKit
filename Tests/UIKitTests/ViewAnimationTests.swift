@@ -399,6 +399,128 @@ extension SharedStateTests {
         animator.removeAllBehaviors()
     }
 
+    /// A plain dynamic item, as apps make to drive a value with dynamics.
+    private final class Item: NSObject, UIDynamicItem {
+        var center = CGPoint.zero
+        var transform = CGAffineTransform.identity
+        let bounds: CGRect
+        init(size: CGFloat, at center: CGPoint) {
+            bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            self.center = center
+        }
+    }
+
+    @Test func aDampedSpringFieldSettlesOnItsPositionAsOnIOS() {
+        let item = Item(size: 50, at: .zero)
+        let animator = UIDynamicAnimator()
+        let props = UIDynamicItemBehavior(items: [item])
+        props.density = 0.1
+        props.resistance = 12.8
+        props.allowsRotation = false
+        let field = UIFieldBehavior.springField()
+        field.position = CGPoint(x: 100, y: 100)
+        field.strength = 2.56
+        field.addItem(item)
+        var frames: [(x: CGFloat, vx: CGFloat)] = []
+        props.action = { frames.append((item.center.x, props.linearVelocity(for: item).x)) }
+        animator.addBehavior(props)
+        animator.addBehavior(field)
+        advance(2)
+        // The iOS simulator's frames: positions and velocities after each of the first five.
+        let ios: [(CGFloat, CGFloat)] = [(0.6426, 77.1084), (3.5938, 207.8620), (8.3581, 309.5482), (14.4864, 385.0169), (21.5787, 437.2354)]
+        #expect(frames.count >= 119)
+        for (i, expected) in ios.enumerated() where i < frames.count {
+            #expect(abs(frames[i].x - expected.0) < 0.01, "frame \(i + 1): x \(frames[i].x)")
+            #expect(abs(frames[i].vx - expected.1) < 0.01, "frame \(i + 1): vx \(frames[i].vx)")
+        }
+        // At 0.5 s it has overshot to 105.54 on iOS; after 2 s it's at rest on the field's position.
+        if frames.count > 30 { #expect(abs(frames[30].x - 105.5423) < 0.01) }
+        #expect(abs(item.center.x - 100) < 0.01 && abs(item.center.y - 100) < 0.01)
+        animator.removeAllBehaviors()
+    }
+
+    @Test func aFrameAHairOverASixtiethStillTakesTwoSubsteps() {
+        // Frame times come from subtracting timestamps, so a 1/60 s frame is often 1/60 plus rounding noise. It
+        // must step like an exact 1/60 s frame (two 1/120 s substeps), not three shorter ones.
+        func velocity(after dt: TimeInterval) -> CGFloat {
+            let item = Item(size: 50, at: .zero)
+            let animator = UIDynamicAnimator()
+            let props = UIDynamicItemBehavior(items: [item])
+            props.density = 0.1
+            props.resistance = 12.8
+            let field = UIFieldBehavior.springField()
+            field.position = CGPoint(x: 100, y: 100)
+            field.strength = 2.56
+            field.addItem(item)
+            animator.addBehavior(props)
+            animator.addBehavior(field)
+            animator._step(dt)
+            defer { animator.removeAllBehaviors() }
+            return props.linearVelocity(for: item).x
+        }
+        let exact = velocity(after: 1.0 / 60)
+        let start: CFTimeInterval = 54_321.123
+        let noisy = (start + 1.0 / 60) - start
+        #expect(noisy > 1.0 / 60)
+        #expect(abs(velocity(after: noisy) - exact) < 1e-6)
+        #expect(abs(velocity(after: 1.0 / 60 * (1 + 1e-9)) - exact) < 1e-6)
+    }
+
+    @Test func fieldForceLawsMatchIOS() {
+        // iOS's defaults.
+        #expect(UIFieldBehavior.springField().falloff == -1)
+        #expect(UIFieldBehavior.radialGravityField(position: .zero).falloff == 2)
+        #expect(UIFieldBehavior.electricField().falloff == 1 && UIFieldBehavior.magneticField().falloff == 1)
+        #expect(UIFieldBehavior.dragField().falloff == 0 && UIFieldBehavior.vortexField().falloff == 0)
+        #expect(UIFieldBehavior.linearGravityField(direction: CGVector(dx: 0, dy: 1)).falloff == 0)
+        #expect(UIFieldBehavior.springField().minimumRadius == 0.0030517578125)
+
+        /// The velocity of a 50-point item 100 points left of the field after the first frame (a 1/120 s step).
+        func firstVelocity(_ field: UIFieldBehavior, density: CGFloat = 1, charge: CGFloat = 0, resistance: CGFloat = 0,
+                           start: CGPoint = .zero, gravity: Bool = false) -> CGPoint {
+            let item = Item(size: 50, at: CGPoint(x: 0, y: 100))
+            let animator = UIDynamicAnimator()
+            field.position = CGPoint(x: 100, y: 100)
+            field.addItem(item)
+            let props = UIDynamicItemBehavior(items: [item])
+            props.density = density
+            props.charge = charge
+            props.resistance = resistance
+            props.allowsRotation = false
+            var first: CGPoint?
+            props.action = { if first == nil { first = props.linearVelocity(for: item) } }
+            animator.addBehavior(props)
+            animator.addBehavior(field)
+            if gravity { animator.addBehavior(UIGravityBehavior(items: [item])) }
+            if start != .zero { props.addLinearVelocity(start, for: item) }
+            advance(0.02)
+            animator.removeAllBehaviors()
+            return first ?? CGPoint(x: CGFloat.nan, y: CGFloat.nan)
+        }
+        func close(_ a: CGPoint, _ x: CGFloat, _ y: CGFloat) -> Bool { abs(a.x - x) < 0.001 && abs(a.y - y) < 0.001 }
+        // Measured in the iOS simulator.
+        #expect(close(firstVelocity(.springField()), 3.3333, 0))
+        #expect(close(firstVelocity(.radialGravityField(position: .zero)), 0.8333, 0))
+        #expect(close(firstVelocity(.radialGravityField(position: .zero), density: 0.1), 0.8333, 0))
+        #expect(close(firstVelocity(.linearGravityField(direction: CGVector(dx: 0, dy: 1))), 0, 0.8333))
+        #expect(close(firstVelocity(.dragField(), start: CGPoint(x: 100, y: 0)), 96.6667, 0))
+        #expect(close(firstVelocity(.dragField(), density: 0.1, start: CGPoint(x: 100, y: 0)), 66.6667, 0))
+        #expect(close(firstVelocity(.velocityField(direction: CGVector(dx: 0, dy: 100))), 0, 10000))
+        #expect(close(firstVelocity(.vortexField()), 0, -13.3333))
+        #expect(close(firstVelocity(.vortexField(), density: 0.1), 0, -1333.3333))
+        #expect(close(firstVelocity(.electricField(), charge: 1), -3.3333, 0))
+        #expect(close(firstVelocity(.magneticField(), charge: 1, start: CGPoint(x: 0, y: 100)), 3.3333, 100))
+        let still = UIFieldBehavior.linearGravityField(direction: CGVector(dx: 0, dy: 0))
+        #expect(close(firstVelocity(still, resistance: 4, start: CGPoint(x: 100, y: 0)), 96.7742, 0))
+        #expect(close(firstVelocity(UIFieldBehavior.linearGravityField(direction: CGVector(dx: 0, dy: 0)), gravity: true), 0, 8.3333))
+        let far = UIFieldBehavior.springField()
+        far.minimumRadius = 200
+        #expect(close(firstVelocity(far), 6.6667, 0))
+        let outside = UIFieldBehavior.springField()
+        outside.region = UIRegion(radius: 99)
+        #expect(close(firstVelocity(outside), 0, 0))
+    }
+
     @Test func updateLinkFiresWhileEnabled() {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
         window.isHidden = false

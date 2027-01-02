@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIWebViewDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIWebViewDelegate: NSObjectProtocol {
     func webView(_ webView: UIWebView, didFailLoadWithError error: any Error)
     func webView(_ webView: UIWebView, shouldStartLoadWith request: URLRequest, navigationType: UIWebView.NavigationType) -> Bool
     func webViewDidFinishLoad(_ webView: UIWebView)

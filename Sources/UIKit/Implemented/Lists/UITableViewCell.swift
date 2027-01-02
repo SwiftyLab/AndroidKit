@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 /// A table row: `contentView` for the row's content (the built-in `textLabel`, `detailTextLabel` and
 /// `imageView`, a `contentConfiguration`'s view, or the app's own subviews), the accessory, the
 /// selection background and the separator. `UITableView` sizes, positions and reuses it.
-@MainActor open class UITableViewCell: UIView, UIGestureRecognizerDelegate {
+@preconcurrency @MainActor open class UITableViewCell: UIView, UIGestureRecognizerDelegate {
 
     // MARK: Init
 
@@ -28,7 +28,8 @@ import DeveloperToolsSupport
     }
 
     public required init?(coder: NSCoder) {
-        _style = .default
+        _style = coder._interfaceBuilderValue("cellStyle") ?? .default
+        _reuseIdentifier = coder._interfaceBuilderValue("reuseIdentifier")
         super.init(coder: coder)
         _cellSetup()
     }
@@ -153,8 +154,23 @@ import DeveloperToolsSupport
 
     // MARK: Content
 
-    private let _contentView = _UITableViewCellContentView(frame: .zero)
+    private var _contentView: UIView = _UITableViewCellContentView(frame: .zero)
     open var contentView: UIView { _contentView }
+    /// Whether an accessory sits past `contentView`'s trailing edge.
+    private var _contentHasTrailingAccessory = false
+
+    /// Puts a content view of another class in place of the cell's own, as nib loading does for a document whose
+    /// content view has a custom class: it gets the old one's margins, and what the old one held moves into it.
+    func _replaceContentView(with view: UIView) {
+        guard view !== _contentView else { return }
+        let old = _contentView
+        for sub in old.subviews { view.addSubview(sub) }
+        view.frame = old.frame
+        view.layoutMargins = old.layoutMargins
+        if let i = subviews.firstIndex(where: { $0 === old }) { insertSubview(view, at: i) } else { addSubview(view) }
+        old.removeFromSuperview()
+        _contentView = view
+    }
 
     private var _textLabel: UILabel?
     private var _detailTextLabel: UILabel?
@@ -406,7 +422,7 @@ import DeveloperToolsSupport
 
     // MARK: Separator and indentation
 
-    private let _separatorView = UIView()
+    let _separatorView = UIView()
     private var _separatorInset: UIEdgeInsets?
 
     /// The separator's insets; unless set, the table's `separatorInset` (moved past the image, if any).
@@ -416,9 +432,8 @@ import DeveloperToolsSupport
     }
 
     var _showsSeparator = false { didSet { if _showsSeparator != oldValue { setNeedsLayout() } } }
-    /// The separator of the row above, drawn along this cell's top edge. An inset-grouped section's first
-    /// row can't draw its own to the trailing edge: its top corners are rounded, and the renderer's clip
-    /// rounds all four corners with the one radius, which would cut the line short.
+    /// The separator of the row above, drawn along this cell's top edge: an inset-grouped section's first
+    /// row's separator is drawn by the second row.
     var _showsTopSeparator = false { didSet { if _showsTopSeparator != oldValue { setNeedsLayout() } } }
     private var _topSeparatorView: UIView?
     var _separatorColor: UIColor? = .separator { didSet { if _separatorColor !== oldValue { _separatorView.backgroundColor = _separatorColor } } }
@@ -523,8 +538,20 @@ import DeveloperToolsSupport
     private var _contentConfiguration: (any UIContentConfiguration)?
     private var _configuredContentView: (any UIView & UIContentView)?
 
+    /// Resizes the content view with the cell, keeping its insets, as a table does when it dequeues a cell for a
+    /// row on iOS (before the cell lays out again).
+    func _contentViewFollowSize(from old: CGSize) {
+        let b = bounds.size
+        guard b != old else { return }
+        var f = _contentView.frame
+        f.size.width = max(0, f.width + b.width - old.width)
+        f.size.height = max(0, f.height + b.height - old.height)
+        if f != _contentView.frame { _contentView.frame = f }
+        if let view = _configuredContentView, view.frame != _contentView.bounds { view.frame = _contentView.bounds }
+    }
+
     /// A configuration whose view fills `contentView` in place of the built-in labels.
-    @MainActor public var contentConfiguration: (any UIContentConfiguration)? {
+    @preconcurrency @MainActor public var contentConfiguration: (any UIContentConfiguration)? {
         get { _contentConfiguration }
         set {
             _contentConfiguration = newValue
@@ -548,12 +575,12 @@ import DeveloperToolsSupport
 
     open var automaticallyUpdatesContentConfiguration = true
     open var automaticallyUpdatesBackgroundConfiguration = true
-    @MainActor public var configurationUpdateHandler: UITableViewCell.ConfigurationUpdateHandler? {
+    @preconcurrency @MainActor public var configurationUpdateHandler: UITableViewCell.ConfigurationUpdateHandler? {
         didSet { setNeedsUpdateConfiguration() }
     }
 
     /// The content configuration for the cell's style, with the table's fonts and colors.
-    @MainActor public func defaultContentConfiguration() -> UIListContentConfiguration {
+    @preconcurrency @MainActor public func defaultContentConfiguration() -> UIListContentConfiguration {
         switch _style {
         case .default: return .cell()
         case .subtitle: return .subtitleCell()
@@ -562,7 +589,7 @@ import DeveloperToolsSupport
         }
     }
 
-    @MainActor open var configurationState: UICellConfigurationState {
+    @preconcurrency @MainActor open var configurationState: UICellConfigurationState {
         var state = UICellConfigurationState(traitCollection: traitCollection)
         state.isSelected = _isSelected
         state.isHighlighted = _isHighlighted
@@ -589,7 +616,7 @@ import DeveloperToolsSupport
 
     /// A configuration for the cell's background, drawn behind `contentView` (it replaces
     /// `backgroundColor` and `backgroundView`, as on iOS).
-    @MainActor public var backgroundConfiguration: UIBackgroundConfiguration? {
+    @preconcurrency @MainActor public var backgroundConfiguration: UIBackgroundConfiguration? {
         get { _backgroundConfiguration }
         set {
             _backgroundConfiguration = newValue
@@ -604,7 +631,7 @@ import DeveloperToolsSupport
     }
 
     /// The background for the table's style: plain or grouped list cells.
-    @MainActor public func defaultBackgroundConfiguration() -> UIBackgroundConfiguration {
+    @preconcurrency @MainActor public func defaultBackgroundConfiguration() -> UIBackgroundConfiguration {
         _tableStyle == .plain ? .listPlainCell() : .listGroupedCell()
     }
 
@@ -639,7 +666,7 @@ import DeveloperToolsSupport
 
     /// Applies the state to the content configuration and runs `configurationUpdateHandler`. Overrides
     /// call `super`.
-    @MainActor open func updateConfiguration(using state: UICellConfigurationState) {
+    @preconcurrency @MainActor open func updateConfiguration(using state: UICellConfigurationState) {
         if automaticallyUpdatesContentConfiguration, let config = _contentConfiguration, let view = _configuredContentView {
             view.configuration = config.updated(for: state)
         }
@@ -706,7 +733,7 @@ import DeveloperToolsSupport
             sendSubviewToBack(view)
         }
         _contentView.frame = CGRect(x: indent, y: 0, width: max(0, contentRight - indent), height: b.height)
-        _contentView._hasTrailingAccessory = accessoryView != nil || _accessoryGlyph != nil
+        _contentHasTrailingAccessory = accessoryView != nil || _accessoryGlyph != nil
 
         if let view = _configuredContentView {
             view.frame = _contentView.bounds
@@ -719,10 +746,7 @@ import DeveloperToolsSupport
         _separatorView.isHidden = !_showsSeparator
         if _showsSeparator {
             let h = _separatorThickness
-            var inset = separatorInset
-            if _separatorInset == nil, let iv = _imageView, iv.image != nil, _configuredContentView == nil {
-                inset.left = max(inset.left, _contentView.frame.minX + (_textLabel?.frame.minX ?? iv.frame.maxX + 16))
-            }
+            let inset = _resolvedSeparatorInset
             _separatorView.backgroundColor = _separatorColor
             _separatorView.frame = CGRect(x: inset.left, y: b.height - h, width: max(0, b.width - inset.left - inset.right), height: h)
             bringSubviewToFront(_separatorView)
@@ -737,14 +761,29 @@ import DeveloperToolsSupport
                 _topSeparatorView = top
             }
             let h = _separatorThickness
-            var inset = separatorInset
-            if _separatorInset == nil, let iv = _imageView, iv.image != nil, _configuredContentView == nil {
-                inset.left = max(inset.left, _contentView.frame.minX + (_textLabel?.frame.minX ?? iv.frame.maxX + 16))
-            }
+            let inset = _resolvedSeparatorInset
             top.backgroundColor = _separatorColor
             top.frame = CGRect(x: inset.left, y: 0, width: max(0, b.width - inset.left - inset.right), height: h)
             bringSubviewToFront(top)
         }
+    }
+
+    /// The separator's insets from the cell's edges. With the table's `.fromAutomaticInsets`,
+    /// `separatorInset` adds to the automatic insets: the content's layout margins on each side (UIKit's
+    /// 16 pt on a phone, so a zero inset still keeps the line off both edges). A cell with a built-in image
+    /// and no inset of its own starts its separator under the text.
+    private var _resolvedSeparatorInset: UIEdgeInsets {
+        var inset = separatorInset
+        if let table = _tableView, table.separatorInsetReference == .fromAutomaticInsets {
+            if _separatorInset == nil, !table._hasOwnSeparatorInset { inset = .zero }
+            let margins = _contentView.layoutMargins
+            inset.left += _contentView.frame.minX + margins.left
+            inset.right += margins.right
+        }
+        if _separatorInset == nil, let iv = _imageView, iv.image != nil, _configuredContentView == nil {
+            inset.left = max(inset.left, _contentView.frame.minX + (_textLabel?.frame.minX ?? iv.frame.maxX + 16))
+        }
+        return inset
     }
 
     private var _separatorThickness: CGFloat {
@@ -759,7 +798,7 @@ import DeveloperToolsSupport
     /// Frames for the built-in image and labels in a content area of `size`, per the cell style.
     private func _builtInFrames(in size: CGSize) -> (image: CGRect, text: CGRect, detail: CGRect) {
         let m = Self.margin
-        let trailing: CGFloat = _contentView._hasTrailingAccessory ? Self.accessoryMargin : m
+        let trailing: CGFloat = _contentHasTrailingAccessory ? Self.accessoryMargin : m
         let content = _look.style.content
         var x = m
         var imageFrame = CGRect.zero
@@ -814,7 +853,7 @@ import DeveloperToolsSupport
     }
 
     /// Whether the app lays out `contentView` with constraints (so Auto Layout decides the height).
-    private var _contentUsesAutoLayout: Bool {
+    var _contentUsesAutoLayout: Bool {
         if !_contentView.constraints.isEmpty { return true }
         return _contentView.subviews.contains { !$0.translatesAutoresizingMaskIntoConstraints }
     }
@@ -846,14 +885,32 @@ import DeveloperToolsSupport
         return max(look.height(lines: lines), ceil(max(textHeight, f.image.height) + 2 * (look.style.content?.verticalPadding ?? 11)))
     }
 
+    /// As on iOS, a cell whose content view the app lays out with constraints fits that content: the cell's own
+    /// content view follows its frame without constraints, which alone would leave the content no say. iOS adds a
+    /// point below the content for the separator.
+    @discardableResult open override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority,
+                                                                  verticalFittingPriority: UILayoutPriority) -> CGSize {
+        guard _configuredContentView == nil, _contentUsesAutoLayout else {
+            return super.systemLayoutSizeFitting(targetSize, withHorizontalFittingPriority: horizontalFittingPriority,
+                                                 verticalFittingPriority: verticalFittingPriority)
+        }
+        if horizontalFittingPriority == .required, bounds.width != targetSize.width { frame.size.width = targetSize.width }
+        layoutIfNeeded()
+        // The accessory and indentation keep their room beside the content.
+        let beside = max(0, bounds.width - _contentView.bounds.width)
+        let width = horizontalFittingPriority == .required ? max(0, targetSize.width - beside) : targetSize.width
+        let s = _contentView.systemLayoutSizeFitting(CGSize(width: width, height: targetSize.height),
+                                                     withHorizontalFittingPriority: horizontalFittingPriority,
+                                                     verticalFittingPriority: verticalFittingPriority)
+        return CGSize(width: s.width + beside, height: s.height + 1)
+    }
+
     // MARK: @generated stubs begin UITableViewCell
     // MARK: @generated stubs end
 }
 
 /// The cell's content view. Touches in it go to the cell (and on to the table) like any view's.
 @MainActor final class _UITableViewCellContentView: UIView {
-    var _hasTrailingAccessory = false
-
     override init(frame: CGRect) {
         super.init(frame: frame)
         // As on iPhone: views pinned to the margins line up with the built-in labels.

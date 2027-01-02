@@ -7,7 +7,7 @@ assignees: ''
 
 ---
 
-- [ ] I have read the [README](https://github.com/SwiftyLab/AndroidKit#readme), including its known gaps.
+- [ ] I have read the [README](https://github.com/SwiftyLab/AndroidKit#readme) and the [limits](https://github.com/SwiftyLab/AndroidKit/blob/main/docs/uikit/limits.md) in its docs.
 - [ ] I could not find my [issue](https://github.com/SwiftyLab/AndroidKit/issues).
 
 **Describe the bug**

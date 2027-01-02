@@ -29,7 +29,7 @@ extension UISceneError: CustomNSError {
 extension UIScene {
     /// What a request to activate a scene asks for. Kept: Android has one scene, so no other scene is
     /// activated (see `UIApplication.activateSceneSession(for:errorHandler:)`).
-    @MainActor open class ActivationRequestOptions: NSObject {
+    @preconcurrency @MainActor open class ActivationRequestOptions: NSObject {
         public override init() { super.init() }
         open var requestingScene: UIScene?
     }
@@ -42,7 +42,7 @@ extension UIScene {
     }
 
     /// iOS 18's locked and hidden apps. Android has no per-app authentication the app can read: off.
-    @MainActor open class SystemProtectionManager: NSObject {
+    @preconcurrency @MainActor open class SystemProtectionManager: NSObject {
         public override init() { super.init() }
         open var isUserAuthenticationEnabled: Bool { false }
     }
@@ -52,7 +52,7 @@ extension UIWindowScene {
     /// A menu action that would open a new window. Android has one window per app (as an iPhone has), so
     /// performing it asks its configuration provider and opens nothing.
     open class ActivationAction: UIAction {
-        @MainActor public convenience init(title: String? = nil, subtitle: String? = nil, image: UIImage? = nil, identifier: UIAction.Identifier? = nil, discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], alternate: UIAction? = nil, _ configuration: @escaping UIWindowScene.ActivationAction.ConfigurationProvider) {
+        @preconcurrency @MainActor public convenience init(title: String? = nil, subtitle: String? = nil, image: UIImage? = nil, identifier: UIAction.Identifier? = nil, discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], alternate: UIAction? = nil, _ configuration: @escaping UIWindowScene.ActivationAction.ConfigurationProvider) {
             let box = _WeakBox<UIWindowScene.ActivationAction>()
             self.init(title: title ?? "", subtitle: subtitle, image: image, identifier: identifier, discoverabilityTitle: discoverabilityTitle,
                       attributes: attributes, state: .off) { _ in
@@ -86,7 +86,7 @@ extension UIWindowScene {
 
     /// The pinch-to-open-a-window interaction. A device that can't show another window never begins it, so
     /// neither its configuration provider nor its error handler runs.
-    @MainActor open class ActivationInteraction: NSObject, UIInteraction {
+    @preconcurrency @MainActor open class ActivationInteraction: NSObject, UIInteraction {
         let _provider: UIWindowScene.ActivationInteraction.ConfigurationProvider
         let _errorHandler: (any Error) -> Void
         public init(_ configurationProvider: @escaping UIWindowScene.ActivationInteraction.ConfigurationProvider, errorHandler: @escaping (any Error) -> Void) {
@@ -103,7 +103,7 @@ extension UIWindowScene {
 
     /// Options for activating a window scene: kept, as no other scene is activated.
     open class ActivationRequestOptions: UIScene.ActivationRequestOptions {
-        @MainActor public var placement: (any UIWindowScenePlacement)?
+        @preconcurrency @MainActor public var placement: (any UIWindowScenePlacement)?
         open var preferredPresentationStyle: UIWindowScene.PresentationStyle = .automatic
     }
 
@@ -159,7 +159,7 @@ public struct UISceneSessionActivationRequest: Hashable, Equatable {
 
 /// Which target content a scene can and prefers to activate for. With one scene, it always activates for
 /// everything; the predicates are kept.
-@MainActor open class UISceneActivationConditions: NSObject {
+@preconcurrency @MainActor open class UISceneActivationConditions: NSObject {
     public override init() { super.init() }
     public required init?(coder aDecoder: NSCoder) { super.init() }
     /// TRUEPREDICATE by default, as on iOS.
@@ -170,7 +170,7 @@ public struct UISceneSessionActivationRequest: Hashable, Equatable {
 
 /// The alert a Mac or iPad window shows before it closes. Android's windows aren't closed by the user apart
 /// from the app, so it's kept and never shown.
-@MainActor open class UISceneClosureConfirmation: NSObject {
+@preconcurrency @MainActor open class UISceneClosureConfirmation: NSObject {
     var _title: String?
     var _message: String?
     var _actions: [UIAlertAction] = []
@@ -186,20 +186,20 @@ public struct UISceneSessionActivationRequest: Hashable, Equatable {
 
 /// Whether a Mac or iPad window can be closed or minimized. Android's window has no such controls: kept only
 /// (`UIWindowScene.windowingBehaviors` is nil, as on iPhone).
-@MainActor open class UISceneWindowingBehaviors: NSObject {
+@preconcurrency @MainActor open class UISceneWindowingBehaviors: NSObject {
     public override init() { super.init() }
     open var isClosable = true
     open var isMiniaturizable = true
 }
 
-@MainActor open class UIWindowSceneDestructionRequestOptions: UISceneDestructionRequestOptions {
+@preconcurrency @MainActor open class UIWindowSceneDestructionRequestOptions: UISceneDestructionRequestOptions {
     /// How the window goes away when the app's scene is destroyed. Android animates its task itself.
     open var windowDismissalAnimation: UIWindowScene.DismissalAnimation = .standard
 }
 
 /// Dragging a window by its content (iPadOS 26). Android's window doesn't move, so the interaction's gesture
 /// never begins.
-@MainActor open class UIWindowSceneDragInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIWindowSceneDragInteraction: NSObject, UIInteraction {
     private let _gesture: UIGestureRecognizer = {
         let g = UIPanGestureRecognizer()
         g.isEnabled = false
@@ -238,7 +238,7 @@ public struct UIWindowSceneStandardPlacement: Hashable, Equatable, UIWindowScene
 /// Full-page screenshots as PDF. Android's screenshots are images the app never hears about, so a window
 /// scene has no service (`UIWindowScene.screenshotService` is nil, as on a device without the feature) and
 /// a service made by hand never asks its delegate.
-@MainActor open class UIScreenshotService: NSObject {
+@preconcurrency @MainActor open class UIScreenshotService: NSObject {
     public override init() { super.init() }
     open weak var delegate: (any UIScreenshotServiceDelegate)?
     weak var _windowScene: UIWindowScene?
@@ -247,7 +247,7 @@ public struct UIWindowSceneStandardPlacement: Hashable, Equatable, UIWindowScene
 
 /// Scene accessories (the camera capture extension's scene, external displays without interaction).
 /// Android offers neither: registrations made for them are never available.
-@MainActor open class UISceneAccessory: NSObject {
+@preconcurrency @MainActor open class UISceneAccessory: NSObject {
     var _configuration = UISceneConfiguration(name: nil, sessionRole: .windowApplication)
     var _userInfo: Any?
     var _kind = "none"
@@ -274,7 +274,7 @@ public struct UIWindowSceneStandardPlacement: Hashable, Equatable, UIWindowScene
 }
 
 /// A view controller's registration of a scene accessory: never available on Android.
-@MainActor open class UISceneAccessoryRegistration: NSObject {
+@preconcurrency @MainActor open class UISceneAccessoryRegistration: NSObject {
     let _accessory: UISceneAccessory?
     init(_accessory accessory: UISceneAccessory?) {
         _accessory = accessory

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UILetterformAwareAdjusting: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UILetterformAwareAdjusting: NSObjectProtocol {
     var sizingRule: UILetterformAwareSizingRule { get set }
 }
 

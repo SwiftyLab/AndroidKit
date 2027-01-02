@@ -258,6 +258,13 @@ final class JNISystem: SystemService {
         } ?? false
     }
 
+    // MARK: Settings pages
+
+    private func settingsIntent(_ jni: JNI, _ action: String) -> jobject? {
+        guard let name = jni.string(action) else { return nil }
+        return jni.new(.intent, "(Ljava/lang/String;)V", [jvalue(object: name)])
+    }
+
     // MARK: Launch intent
 
     func takeLaunchIntent() -> LaunchIntent? {
@@ -340,5 +347,29 @@ extension JavaClass {
     nonisolated(unsafe) static let arrayList = JavaClass("java/util/ArrayList")
     nonisolated(unsafe) static let shortcutManager = JavaClass("android/content/pm/ShortcutManager")
     nonisolated(unsafe) static let shortcutInfoBuilder = JavaClass("android/content/pm/ShortcutInfo$Builder")
+}
+
+extension JNISystem: SystemSettingsService {
+    /// Whether an activity handles the Settings action (`Intent.resolveActivity`).
+    func canOpenSystemSettings(action: String) -> Bool {
+        guard let jni = JNI.current() else { return false }
+        return jni.withLocalFrame {
+            guard let intent = settingsIntent(jni, action),
+                  let manager = jni.call(context.activity, .context, "getPackageManager", "()Landroid/content/pm/PackageManager;",
+                                         returning: .object)?.l else { return false }
+            return jni.call(intent, .intent, "resolveActivity", "(Landroid/content/pm/PackageManager;)Landroid/content/ComponentName;",
+                            [jvalue(object: manager)], returning: .object)?.l != nil
+        } ?? false
+    }
+
+    /// Starts the Settings activity for the action.
+    func openSystemSettings(action: String) -> Bool {
+        guard let jni = JNI.current() else { return false }
+        return jni.withLocalFrame {
+            guard let intent = settingsIntent(jni, action) else { return false }
+            return jni.call(context.activity, .activity, "startActivity", "(Landroid/content/Intent;)V", [jvalue(object: intent)],
+                            returning: .void) != nil
+        } ?? false
+    }
 }
 #endif

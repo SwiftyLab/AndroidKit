@@ -1,0 +1,11 @@
+# SafariServices API that only Safari itself can serve: Android has no Safari, its extensions or its Reading List.
+SFContentBlockerManager	Safari content blockers don't exist on Android
+SFContentBlockerState	Safari content blockers don't exist on Android
+SFSafariExtensionManager	Safari extensions don't exist on Android
+SFSafariExtensionState	Safari extensions don't exist on Android
+SFSafariSettings	there are no Safari settings to open on Android
+SSReadingList	Android has no Reading List
+SFSafariViewController/ActivityButton	Custom Tabs can't run Safari extensions
+SFSafariViewController/Configuration/activityButton	Custom Tabs can't run Safari extensions
+SFSafariViewController/Configuration/eventAttribution	Custom Tabs have no Private Click Measurement
+SFSafariViewController/DataStore	the browser keeps Custom Tabs' website data, which apps can't clear

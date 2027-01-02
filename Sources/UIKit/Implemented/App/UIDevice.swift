@@ -102,7 +102,7 @@ enum _SystemEnvironment {
 /// The device: what it is, its battery, and its orientation (from the display's rotation, so it follows the
 /// interface while the system rotates it; without a sensor it doesn't report face up or down, or orientations
 /// the app's interface doesn't rotate to).
-@MainActor open class UIDevice: NSObject {
+@preconcurrency @MainActor open class UIDevice: NSObject {
     static let _current = UIDevice()
     open class var current: UIDevice { _current }
 

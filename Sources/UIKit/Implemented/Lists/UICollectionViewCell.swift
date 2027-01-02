@@ -14,13 +14,14 @@ import Symbols
 import DeveloperToolsSupport
 
 /// A view a collection view reuses: cells, and supplementary and decoration views.
-@MainActor open class UICollectionReusableView: UIView {
+@preconcurrency @MainActor open class UICollectionReusableView: UIView {
     public override init(frame: CGRect) {
         super.init(frame: frame)
     }
 
     public required init?(coder: NSCoder) {
         super.init(coder: coder)
+        _reuseIdentifier = coder._interfaceBuilderValue("reuseIdentifier")
     }
 
     /// How `UICollectionView` makes a view of a registered class: see `UITableViewCell.init(_reuseIdentifier:)`.
@@ -69,7 +70,7 @@ import DeveloperToolsSupport
 
 /// A collection view item: `contentView` for its content, over `backgroundView` and, while highlighted
 /// or selected, `selectedBackgroundView`.
-@MainActor open class UICollectionViewCell: UICollectionReusableView {
+@preconcurrency @MainActor open class UICollectionViewCell: UICollectionReusableView {
     public override init(frame: CGRect) {
         super.init(frame: frame)
         _cellSetup()
@@ -85,8 +86,20 @@ import DeveloperToolsSupport
         addSubview(_contentView)
     }
 
-    private let _contentView = UIView()
+    private var _contentView = UIView()
     open var contentView: UIView { _contentView }
+
+    /// Puts a content view of another class in place of the cell's own, as nib loading does for a document whose
+    /// content view has a custom class: what the old one held moves into it.
+    func _replaceContentView(with view: UIView) {
+        guard view !== _contentView else { return }
+        let old = _contentView
+        for sub in old.subviews { view.addSubview(sub) }
+        view.frame = old.frame
+        if let i = subviews.firstIndex(where: { $0 === old }) { insertSubview(view, at: i) } else { addSubview(view) }
+        old.removeFromSuperview()
+        _contentView = view
+    }
 
     open var backgroundView: UIView? {
         didSet {
@@ -210,7 +223,7 @@ import DeveloperToolsSupport
     private var _configuredContentView: (any UIView & UIContentView)?
     var _contentConfigurationView: (any UIView & UIContentView)? { _configuredContentView }
 
-    @MainActor public var contentConfiguration: (any UIContentConfiguration)? {
+    @preconcurrency @MainActor public var contentConfiguration: (any UIContentConfiguration)? {
         didSet {
             guard let config = contentConfiguration else {
                 _configuredContentView?.removeFromSuperview()
@@ -232,7 +245,7 @@ import DeveloperToolsSupport
 
     open var automaticallyUpdatesContentConfiguration = true
     open var automaticallyUpdatesBackgroundConfiguration = true { didSet { _applyBackgroundConfiguration() } }
-    @MainActor public var configurationUpdateHandler: UICollectionViewCell.ConfigurationUpdateHandler? {
+    @preconcurrency @MainActor public var configurationUpdateHandler: UICollectionViewCell.ConfigurationUpdateHandler? {
         didSet { setNeedsUpdateConfiguration() }
     }
 
@@ -245,7 +258,7 @@ import DeveloperToolsSupport
 
     /// A configuration for the cell's background, drawn behind `contentView`. Setting it clears
     /// `backgroundColor` and `backgroundView`, as on iOS.
-    @MainActor public var backgroundConfiguration: UIBackgroundConfiguration? {
+    @preconcurrency @MainActor public var backgroundConfiguration: UIBackgroundConfiguration? {
         get { _backgroundIsAutomatic && _listInfo != nil ? defaultBackgroundConfiguration() : _backgroundConfiguration }
         set {
             _backgroundIsAutomatic = false
@@ -260,7 +273,7 @@ import DeveloperToolsSupport
     }
 
     /// The background for the cell's place: its list's style, or clear outside lists.
-    @MainActor public func defaultBackgroundConfiguration() -> UIBackgroundConfiguration {
+    @preconcurrency @MainActor public func defaultBackgroundConfiguration() -> UIBackgroundConfiguration {
         guard let info = _listInfo else { return .clear() }
         var c = UIBackgroundConfiguration._forList(info.appearance, role: info.role)
         if info.role == .cell, info.style.configuration.backgroundColor != nil, info.appearance == .plain {
@@ -299,7 +312,7 @@ import DeveloperToolsSupport
         setNeedsLayout()
     }
 
-    @MainActor open var configurationState: UICellConfigurationState {
+    @preconcurrency @MainActor open var configurationState: UICellConfigurationState {
         var state = UICellConfigurationState(traitCollection: traitCollection)
         state.isSelected = _isSelected
         state.isHighlighted = _isHighlighted
@@ -320,7 +333,7 @@ import DeveloperToolsSupport
         setNeedsLayout()
     }
 
-    @MainActor open func updateConfiguration(using state: UICellConfigurationState) {
+    @preconcurrency @MainActor open func updateConfiguration(using state: UICellConfigurationState) {
         if automaticallyUpdatesContentConfiguration, let config = contentConfiguration, let view = _configuredContentView {
             view.configuration = config.updated(for: state)
         }
@@ -331,6 +344,12 @@ import DeveloperToolsSupport
         _needsConfigurationUpdate = false
         updateConfiguration(using: configurationState)
         if _backgroundConfigurationView != nil { _applyBackgroundConfiguration() }
+    }
+
+    /// Sizes the content view to the cell, as dequeuing does on iOS before the data source configures the cell.
+    func _fitContentViewToBounds() {
+        if _contentView.frame != bounds { _contentView.frame = bounds }
+        if let view = _configuredContentView, view.frame != _contentView.bounds { view.frame = _contentView.bounds }
     }
 
     open override func layoutSubviews() {

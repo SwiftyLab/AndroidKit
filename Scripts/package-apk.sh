@@ -77,9 +77,14 @@ if ! grep -q 'android:hasCode="false"' "$manifest"; then
   "$tools/d8" --release --min-api 30 --lib "$platform/android.jar" --output "$stage/dex" "${class_files[@]}"
   (cd "$stage/dex" && zip -q ../base.apk classes*.dex)
 fi
-mkdir -p "$stage/lib/arm64-v8a"
-cp "$libs"/*.so "$stage/lib/arm64-v8a/"
-for lib in ${EXTRA_LIBS:-}; do cp "$lib" "$stage/lib/arm64-v8a/"; done
+case ${ANDROID_ARCH:-aarch64} in
+  aarch64) abi=arm64-v8a ;;
+  x86_64) abi=x86_64 ;;
+  *) echo "Unsupported Android architecture: $ANDROID_ARCH" >&2; exit 1 ;;
+esac
+mkdir -p "$stage/lib/$abi"
+cp "$libs"/*.so "$stage/lib/$abi/"
+for lib in ${EXTRA_LIBS:-}; do cp "$lib" "$stage/lib/$abi/"; done
 # Libraries stored uncompressed and page-aligned load straight from the APK.
 (cd "$stage" && zip -q -0 -r base.apk lib)
 "$tools/zipalign" -P 16 -f 4 "$stage/base.apk" "$stage/aligned.apk"

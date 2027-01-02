@@ -1,4 +1,5 @@
 import Foundation
+import UIKitPlatform
 import UIKitFoundationShims
 import FoundationNetworking
 import CoreGraphics
@@ -23,7 +24,7 @@ private final class _ObserverTokens {
 /// `documentDidOpen()`; its navigation item gets the document's name, properties and a rename handler. With
 /// no document while it's the window's root, it shows the launch options' document browser, and opens what the
 /// user picks there as a `UIDocument` (set the browser's delegate to open your own document class).
-@MainActor open class UIDocumentViewController: UIViewController {
+@preconcurrency @MainActor open class UIDocumentViewController: UIViewController {
     private var _document: UIDocument?
     /// The document `documentDidOpen()` was last called for: it's called once per document, not each time the
     /// view appears.
@@ -157,8 +158,8 @@ private final class _ObserverTokens {
 
 extension UIDocumentViewController {
     /// What a document view controller shows when it has no document: a title, actions and the browser.
-    @MainActor open class LaunchOptions: NSObject {
-        open var title: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? ProcessInfo.processInfo.processName
+    @preconcurrency @MainActor open class LaunchOptions: NSObject {
+        open var title: String = (MainBundle.infoValue("CFBundleName") as? String) ?? ProcessInfo.processInfo.processName
         open var subtitle: String?
         open var primaryAction: UIAction?
         open var secondaryAction: UIAction?
@@ -166,7 +167,7 @@ extension UIDocumentViewController {
         open var foregroundAccessoryView: UIView?
         open var documentTargetView: UIView?
         open lazy var browserViewController = UIDocumentBrowserViewController(forOpening: nil)
-        @MainActor public var background: UIBackgroundConfiguration = .clear()
+        @preconcurrency @MainActor public var background: UIBackgroundConfiguration = .clear()
 
         /// An action that asks the browser's delegate for a new document with the intent.
         @discardableResult

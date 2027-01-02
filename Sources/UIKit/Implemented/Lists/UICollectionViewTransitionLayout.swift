@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 /// A layout between two others: each element sits `transitionProgress` of the way from where the current
 /// layout puts it to where the next one does. Elements only one of the layouts has fade in or out.
 /// `startInteractiveTransition(to:completion:)` installs one; a gesture then drives `transitionProgress`.
-@MainActor open class UICollectionViewTransitionLayout: UICollectionViewLayout {
+@preconcurrency @MainActor open class UICollectionViewTransitionLayout: UICollectionViewLayout {
     private var _current: UICollectionViewLayout
     private var _next: UICollectionViewLayout
     private var _values: [String: CGFloat] = [:]
@@ -227,7 +227,7 @@ extension UICollectionView {
 
 /// One change of a batch update, as the layout's `prepare(forCollectionViewUpdates:)` sees it. A section
 /// change has `NSNotFound` for its item.
-@MainActor open class UICollectionViewUpdateItem: NSObject {
+@preconcurrency @MainActor open class UICollectionViewUpdateItem: NSObject {
     private let _before: IndexPath?
     private let _after: IndexPath?
     private let _action: UICollectionViewUpdateItem.Action

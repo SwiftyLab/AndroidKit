@@ -1,0 +1,2 @@
+# CryptoKit API that can't work on Android. (The post-quantum Secure Enclave keys, which no Android Keystore holds,
+# are hand-written in Sources/CryptoKit/SecureEnclave.swift with the attribute on their declarations.)

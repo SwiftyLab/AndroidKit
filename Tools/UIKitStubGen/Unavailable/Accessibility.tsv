@@ -1,0 +1,8 @@
+# Accessibility API with no Android counterpart. <iOS path><TAB><reason>; a type's path covers its members.
+AXBrailleMap	Android has no API for drawing tactile graphics on a braille display
+AXBrailleMapRenderer	Android has no API for drawing tactile graphics on a braille display
+AXFeatureOverrideSession	apps can't turn TalkBack, magnification or other accessibility services on or off
+AXFeatureOverrideSessionManager	apps can't turn TalkBack, magnification or other accessibility services on or off
+AXFeatureOverrideSessionError	apps can't turn TalkBack, magnification or other accessibility services on or off
+AXFeatureOverrideSessionErrorDomain	apps can't turn TalkBack, magnification or other accessibility services on or off
+AXMFiHearingDevice	Made for iPhone hearing devices are an Apple accessory program

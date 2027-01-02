@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 // SelectorPerforming (the default `canPerformAction(_:withSender:)` offers every action to those).
 
 /// A custom item in the edit menu.
-@MainActor open class UIMenuItem: NSObject {
+@preconcurrency @MainActor open class UIMenuItem: NSObject {
     open var title: String
     open var action: Selector
 
@@ -39,7 +39,7 @@ import DeveloperToolsSupport
 }
 
 /// The edit menu, shown over a target rect in a view.
-@MainActor open class UIMenuController: NSObject {
+@preconcurrency @MainActor open class UIMenuController: NSObject {
     private static let _shared = UIMenuController()
     open class var shared: UIMenuController { _shared }
 

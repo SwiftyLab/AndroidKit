@@ -26,6 +26,14 @@ func _optionalRequirementDefault<T>(_ symbol: StaticString, file: StaticString =
     return p.load(as: T.self)
 }
 
+/// The default of an optional requirement that returns nothing but that UIKit must tell apart from an
+/// implementation, because iOS calls something else when the conformer lacks it. Inside
+/// `_OptionalRequirement.probe` it marks the requirement missing; outside one it does nothing.
+@inline(never)
+func _optionalRequirementSkipped() {
+    if _OptionalRequirement.probing { _OptionalRequirement.missing = true }
+}
+
 /// Calls an optional protocol requirement only if the conformer implements it, like iOS's
 /// `respondsToSelector:` check: `_OptionalRequirement.probe { delegate.foo() }` is nil when it doesn't.
 public enum _OptionalRequirement {

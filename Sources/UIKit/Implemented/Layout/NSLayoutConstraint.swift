@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 
 /// A linear relation between two layout attributes, `first relation second × multiplier + constant`,
 /// solved by the view tree's layout engine (see `_LayoutEngine`) while active.
-@MainActor open class NSLayoutConstraint: NSObject {
+@preconcurrency @MainActor open class NSLayoutConstraint: NSObject {
     let _first: _LayoutAnchorRef
     let _second: _LayoutAnchorRef?
     let _relation: NSLayoutConstraint.Relation
@@ -75,7 +75,7 @@ import DeveloperToolsSupport
         set {
             guard newValue != _constant else { return }
             _constant = newValue
-            if _isActive { _container?._alSetNeedsSolve() }
+            if _isActive { _container?._alConstantDidChange(self) }
         }
     }
 
@@ -96,17 +96,15 @@ import DeveloperToolsSupport
     // MARK: Activation
 
     /// Activating installs the constraint on the nearest common ancestor of its items. Items with no
-    /// common ancestor can't be constrained: iOS raises an exception, here it's logged and the constraint
-    /// stays inactive.
+    /// common ancestor can't be constrained: activating them ends the app, as on iOS.
     open var isActive: Bool {
         get { _isActive }
         set {
             guard newValue != _isActive else { return }
             if newValue {
                 guard let container = _commonAncestor() else {
-                    _AutoLayout.log("Unable to activate constraint \(self) because its items have no common ancestor. "
-                                    + "Does the constraint reference items in different view hierarchies?")
-                    return
+                    preconditionFailure("UIKit: can't activate constraint \(self): its items have no common ancestor. "
+                                        + "Does the constraint reference items in different view hierarchies?")
                 }
                 _install(on: container)
             } else {

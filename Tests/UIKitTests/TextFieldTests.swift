@@ -26,6 +26,14 @@ import UIKitPlatform
 /// A delegate with none of the optional methods: every edit is allowed.
 @MainActor private final class EmptyFieldDelegate: NSObject, UITextFieldDelegate {}
 
+/// A delegate that sets the text itself, shorter, and still allows the edit.
+@MainActor private final class TrimmingFieldDelegate: NSObject, UITextFieldDelegate {
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        textField.text = String((textField.text ?? "").prefix(1))
+        return true
+    }
+}
+
 @MainActor private func softKey(_ characters: String, code: Int32 = 0) -> PlatformKey {
     PlatformKey(code: code, isDown: true, characters: characters, modifiers: 0, timestamp: 1, isFromSoftKeyboard: true)
 }
@@ -87,6 +95,21 @@ extension SharedStateTests {
         #expect(platform.softKeyboardRequests == [true, false])
         #expect(events == ["begin", "changed", "changed", "changed", "end"])
         #expect(notified == 3)
+    }
+
+    /// A delegate that sets the text while it's asked about an edit, and allows it, doesn't make the edit reach
+    /// past the text: it applies to what's there.
+    @Test func anEditAfterTheDelegateShortensTheTextStaysInside() {
+        install()
+        let f = field("stone")
+        let delegate = TrimmingFieldDelegate()
+        f.delegate = delegate
+        #expect(f.becomeFirstResponder())
+        f.deleteBackward()
+        #expect(f.text == "s")
+        f.deleteBackward()
+        #expect(f.text?.isEmpty == true)
+        #expect(f.resignFirstResponder())
     }
 
     @Test func textAndPlaceholderProperties() {
@@ -314,9 +337,9 @@ extension SharedStateTests {
         let f = UITextField()
         f.font = .systemFont(ofSize: 17)
         let plain = f.intrinsicContentSize.height
-        #expect(plain == ceil(UIFont.systemFont(ofSize: 17).lineHeight))
+        #expect(plain == UIFont.systemFont(ofSize: 17).lineHeight.rounded(.up))
         f.borderStyle = .roundedRect
-        #expect(f.intrinsicContentSize.height == ceil(UIFont.systemFont(ofSize: 17).lineHeight + 13.5))
+        #expect(f.intrinsicContentSize.height == (UIFont.systemFont(ofSize: 17).lineHeight + 13.5).rounded(.up))
     }
 
     @Test func endEditingResignsEvenWhenTheDelegateRefuses() {
@@ -411,6 +434,39 @@ extension SharedStateTests {
         let f = field()
         f.becomeFirstResponder()
         f.insertText(String(repeating: "wide text ", count: 10))
+        f.layoutIfNeeded()
+        let caret = f.caretRect(for: f.endOfDocument)
+        #expect(caret.maxX <= f.bounds.maxX)
+        #expect(caret.minX > f.bounds.midX)
+        #expect(f._editor.origin.x < 0)
+    }
+
+    @Test func spacesTypedAtTheEndOfLongTextScrollTheCaretToo() {
+        install()
+        guard hasTestFonts() else { return }
+        let f = field()
+        f.becomeFirstResponder()
+        f.insertText(String(repeating: "wide text", count: 10))
+        f.layoutIfNeeded()
+        let before = f._editor.origin.x
+        // Trailing spaces have no width in the line's layout, but the caret moves past each one.
+        f.insertText("    ")
+        f.layoutIfNeeded()
+        let caret = f.caretRect(for: f.endOfDocument)
+        #expect(caret.maxX <= f.bounds.maxX)
+        #expect(f._editor.origin.x < before)
+    }
+
+    @Test func manySpacesAfterShortTextScrollTheCaretIntoView() {
+        install()
+        guard hasTestFonts() else { return }
+        let f = field()
+        f.becomeFirstResponder()
+        f.insertText("short")
+        f.layoutIfNeeded()
+        #expect(f._editor.origin.x >= 0)
+        // The glyphs fit, but the spaces after them run the caret past the field's edge.
+        f.insertText(String(repeating: " ", count: 80))
         f.layoutIfNeeded()
         let caret = f.caretRect(for: f.endOfDocument)
         #expect(caret.maxX <= f.bounds.maxX)

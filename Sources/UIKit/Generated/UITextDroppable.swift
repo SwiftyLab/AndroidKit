@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextDroppable: UITextInput, UITextPasteConfigurationSupporting {
+@preconcurrency @MainActor public protocol UITextDroppable: UITextInput, UITextPasteConfigurationSupporting {
     var isTextDropActive: Bool { get }
     var textDropDelegate: (any UITextDropDelegate)? { get set }
     var textDropInteraction: UIDropInteraction? { get }

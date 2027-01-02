@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UISearchTextFieldPasteItem: UITextPasteItem {
+@preconcurrency @MainActor public protocol UISearchTextFieldPasteItem: UITextPasteItem {
     func setSearchTokenResult(_ token: UISearchToken)
 }
 

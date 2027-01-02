@@ -2,6 +2,8 @@
 
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 // libdispatch's hooks for the run loop that services the main queue (CoreFoundation uses the same ones).
@@ -27,13 +29,28 @@ void auk_dispatch_drain_main_queue(void) {
 
 #ifdef __ANDROID__
 
+#include <android/trace.h>
+
 ANativeActivity *auk_activity = NULL;
+JavaVM *auk_java_vm = NULL;
+const char *auk_internal_data_path = NULL;
 const void *auk_saved_state = NULL;
 size_t auk_saved_state_size = 0;
 
 void auk_log(int priority, const char *tag, const char *message) {
     __android_log_write(priority, tag, message);
 }
+
+int auk_trace_enabled(void) { return ATrace_isEnabled() ? 1 : 0; }
+
+void auk_trace_instant(const char *name) {
+    ATrace_beginSection(name);
+    ATrace_endSection();
+}
+
+void auk_trace_begin_async(const char *name, int32_t cookie) { ATrace_beginAsyncSection(name, cookie); }
+
+void auk_trace_end_async(const char *name, int32_t cookie) { ATrace_endAsyncSection(name, cookie); }
 
 // The app's entry point: the `main` that Swift generates for its `@main` type. The app is linked as
 // libmain.so, so this is the app's own symbol.
@@ -77,10 +94,18 @@ int auk_activity_move_task_to_back(ANativeActivity *activity) {
 // system destroys the activity and creates another in the same process (a configuration change the
 // manifest doesn't handle, "Don't keep activities", or a relaunch after back), the running app moves to
 // the new activity instead.
+// NDKPlatform's (NDKPlatform+MainBundle.swift): lays out the app's bundle and makes it Bundle.main, which must happen
+// before the app's code first asks for Bundle.main. Weak, so an app without NDKPlatform still links.
+extern void auk_prepare_main_bundle(ANativeActivity *activity) __attribute__((weak));
+
 __attribute__((visibility("default")))
 void ANativeActivity_onCreate(ANativeActivity *activity, void *savedState, size_t savedStateSize) {
     static int main_ran = 0;
     auk_activity = activity;
+    // The VM and the files directory are the same for every activity of the process; keep them where they
+    // outlive this activity's struct.
+    if (!auk_java_vm) auk_java_vm = activity->vm;
+    if (!auk_internal_data_path && activity->internalDataPath) auk_internal_data_path = strdup(activity->internalDataPath);
     auk_saved_state = savedState;
     auk_saved_state_size = savedStateSize;
     if (main_ran) {
@@ -91,6 +116,7 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void *savedState, size_
         }
     } else if (main) {
         main_ran = 1;
+        if (auk_prepare_main_bundle) auk_prepare_main_bundle(activity);
         static char name[] = "main";
         char *argv[] = { name, NULL };
         main(1, argv);
@@ -107,5 +133,10 @@ void auk_log(int priority, const char *tag, const char *message) {
     (void)priority;
     fprintf(stderr, "%s: %s\n", tag, message);
 }
+
+int auk_trace_enabled(void) { return 0; }
+void auk_trace_instant(const char *name) { (void)name; }
+void auk_trace_begin_async(const char *name, int32_t cookie) { (void)name; (void)cookie; }
+void auk_trace_end_async(const char *name, int32_t cookie) { (void)name; (void)cookie; }
 
 #endif

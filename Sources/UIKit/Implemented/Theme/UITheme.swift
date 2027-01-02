@@ -51,7 +51,7 @@ public struct UITheme: Sendable, Hashable, Codable, CustomStringConvertible {
     }
 
     /// One component's style, without copying the rest.
-    func _control<Style>(_ style: KeyPath<Controls, Style>) -> Style { box.values.controls[keyPath: style] }
+    package func _control<Style>(_ style: KeyPath<Controls, Style>) -> Style { box.values.controls[keyPath: style] }
 
     /// One part of the motion, without copying the rest.
     func _motion<Value>(_ motion: KeyPath<Motion, Value>) -> Value { box.values.motion[keyPath: motion] }

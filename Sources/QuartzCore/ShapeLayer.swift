@@ -175,6 +175,17 @@ open class CAShapeLayer: CALayer, @unchecked Sendable {
         ctx.translateBy(x: 0, y: CGFloat(h))
         ctx.scaleBy(x: scale, y: -scale)
         ctx.translateBy(x: -area.minX, y: -area.minY)
+        _draw(s, in: ctx)
+        guard let image = ctx.makeImage() else { return nil }
+        let texture = Texture(id: UInt64(image.identifier), version: 0, bitmap: image.bitmap)
+        return RenderNode.Contents(texture: texture, frame: SIMD4(Float(area.minX), Float(area.minY), Float(area.width), Float(area.height)))
+    }
+
+    /// Fills and strokes the shape in `ctx`, in the layer's coordinates.
+    static func _draw(_ s: _Shape, in ctx: CGContext) {
+        guard let path = s.path, !path.isEmpty else { return }
+        let strokes = s.stroke != nil && s.lineWidth > 0 && s.end > s.start
+        let fills = s.fill.map { $0.alpha > 0 } ?? false
         if fills, let fill = s.fill {
             ctx.setFillColor(fill)
             ctx.beginPath()
@@ -194,9 +205,6 @@ open class CAShapeLayer: CALayer, @unchecked Sendable {
             ctx.addPath(s.start <= 0 && s.end >= 1 ? path : _trim(path, from: s.start, to: s.end))
             ctx.strokePath()
         }
-        guard let image = ctx.makeImage() else { return nil }
-        let texture = Texture(id: UInt64(image.identifier), version: 0, bitmap: image.bitmap)
-        return RenderNode.Contents(texture: texture, frame: SIMD4(Float(area.minX), Float(area.minY), Float(area.width), Float(area.height)))
     }
 
     /// The part of `path` from `start` to `end` (fractions of its total length, over all its subpaths),

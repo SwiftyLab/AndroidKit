@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 // MARK: - Layout attributes
 
 /// Where and how a collection view shows one element: a cell, a supplementary view or a decoration.
-@MainActor open class UICollectionViewLayoutAttributes: NSObject, UIDynamicItem, @preconcurrency NSCopying {
+@preconcurrency @MainActor open class UICollectionViewLayoutAttributes: NSObject, UIDynamicItem, @preconcurrency NSCopying {
     public override init() { super.init() }
 
     /// How `copy()` makes an instance of the same class: see `UITableViewCell.init(_reuseIdentifier:)`.
@@ -122,7 +122,7 @@ import DeveloperToolsSupport
 
 // MARK: - Invalidation contexts
 
-@MainActor open class UICollectionViewLayoutInvalidationContext: NSObject {
+@preconcurrency @MainActor open class UICollectionViewLayoutInvalidationContext: NSObject {
     public override init() { super.init() }
 
     /// How layouts make a context of their `invalidationContextClass`: see `UITableViewCell.init(_reuseIdentifier:)`.
@@ -157,7 +157,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UICollectionViewFlowLayoutInvalidationContext: UICollectionViewLayoutInvalidationContext {
+@preconcurrency @MainActor open class UICollectionViewFlowLayoutInvalidationContext: UICollectionViewLayoutInvalidationContext {
     open var invalidateFlowLayoutDelegateMetrics = true
     open var invalidateFlowLayoutAttributes = true
 
@@ -170,7 +170,7 @@ import DeveloperToolsSupport
 /// The base of collection view layouts. A subclass computes its elements in `prepare()` and answers
 /// `collectionViewContentSize`, `layoutAttributesForElements(in:)` and `layoutAttributesForItem(at:)`
 /// (and, for headers and footers, `layoutAttributesForSupplementaryView(ofKind:at:)`).
-@MainActor open class UICollectionViewLayout: NSObject {
+@preconcurrency @MainActor open class UICollectionViewLayout: NSObject {
     public override init() { super.init() }
     public required init?(coder: NSCoder) { super.init() }
 
@@ -194,19 +194,47 @@ import DeveloperToolsSupport
         return type.init(_layoutInvalidation: ())
     }
 
-    /// Lays everything out again before the next frame.
+    /// Lays everything out again before the next frame. The collection view's own invalidations (a reload,
+    /// batch updates, a new layout, a bounds change the layout asks for) come through here too, with their
+    /// context, so a subclass that clears a cache in either method hears about all of them.
     open func invalidateLayout() {
-        let context = _makeInvalidationContext()
-        context._invalidateEverything = true
+        let context: UICollectionViewLayoutInvalidationContext
+        if let pending = _pendingInvalidation {
+            _pendingInvalidation = nil
+            context = pending
+        } else {
+            context = _makeInvalidationContext()
+            context._invalidateEverything = true
+        }
         invalidateLayout(with: context)
+    }
+
+    /// The context of the collection view's invalidation that `invalidateLayout()` passes on.
+    private var _pendingInvalidation: UICollectionViewLayoutInvalidationContext?
+
+    /// Invalidates for the collection view: through `invalidateLayout()`, which hands `context` on to
+    /// `invalidateLayout(with:)`.
+    func _invalidate(with context: UICollectionViewLayoutInvalidationContext) {
+        _pendingInvalidation = context
+        invalidateLayout()
+        _pendingInvalidation = nil
+    }
+
+    /// Invalidates for the collection view, with a context of the layout's `invalidationContextClass`.
+    func _invalidate(everything: Bool, dataSourceCounts: Bool) {
+        let context = _makeInvalidationContext()
+        context._invalidateEverything = everything
+        context._invalidateDataSourceCounts = dataSourceCounts
+        _invalidate(with: context)
     }
 
     open func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
         _collectionView?._layoutInvalidated(context)
     }
 
-    /// Whether scrolling or resizing to `newBounds` needs a new layout. The collection view lays out again
-    /// when its size changes anyway.
+    /// Whether scrolling or resizing to `newBounds` needs a new layout (then the collection view invalidates
+    /// it with `invalidationContext(forBoundsChange:)`). The collection view prepares again when its size
+    /// changes anyway, without invalidating.
     @discardableResult open func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool { false }
 
     @discardableResult open func invalidationContext(forBoundsChange newBounds: CGRect) -> UICollectionViewLayoutInvalidationContext {
@@ -243,9 +271,18 @@ import DeveloperToolsSupport
     // MARK: Decoration views
 
     var _decorationClasses: [String: UICollectionReusableView.Type] = [:]
+    /// Decoration views registered from a nib, made from its one top-level view.
+    var _decorationMakers: [String: () -> UICollectionReusableView] = [:]
 
     open func register(_ viewClass: AnyClass?, forDecorationViewOfKind elementKind: String) {
+        _decorationMakers[elementKind] = nil
         _decorationClasses[elementKind] = viewClass as? UICollectionReusableView.Type
+    }
+
+    open func register(_ nib: UINib?, forDecorationViewOfKind elementKind: String) {
+        _decorationClasses[elementKind] = nil
+        guard let nib else { _decorationMakers[elementKind] = nil; return }
+        _decorationMakers[elementKind] = { UITableView._loadReusable(nib, elementKind, as: UICollectionReusableView.self) }
     }
 
     // MARK: Supplementary and decoration updates (none by default, as on iOS)
@@ -308,7 +345,7 @@ import DeveloperToolsSupport
 /// Lays items out in lines, wrapping like text: rows that scroll down (`.vertical`) or columns that scroll
 /// across (`.horizontal`), with a header and footer per section. Sizes and spacing come from the
 /// properties, or per section and item from a `UICollectionViewDelegateFlowLayout` delegate.
-@MainActor open class UICollectionViewFlowLayout: UICollectionViewLayout {
+@preconcurrency @MainActor open class UICollectionViewFlowLayout: UICollectionViewLayout {
     open var scrollDirection: UICollectionView.ScrollDirection = .vertical { didSet { invalidateLayout() } }
     open var itemSize = CGSize(width: 50, height: 50) { didSet { invalidateLayout() } }
     open var estimatedItemSize = CGSize.zero { didSet { invalidateLayout() } }
@@ -412,6 +449,12 @@ import DeveloperToolsSupport
                 let equal = lengths.allSatisfy { abs($0 - lengths[0]) < 0.01 }
                 if isLast, equal, let full = fullLine, abs(full.size - lengths[0]) < 0.01 {
                     gap = full.gap
+                    cross = lineStart
+                } else if isLast, equal {
+                    // A last line with no full line above it starts at the leading edge, spaced as a full line
+                    // of its items would be, as on iOS.
+                    let fit = max(1, Int(((lineLength + itemSpacing) / (lengths[0] + itemSpacing)).rounded(.down)))
+                    gap = fit > 1 ? max(itemSpacing, (lineLength - CGFloat(fit) * lengths[0]) / CGFloat(fit - 1)) : itemSpacing
                     cross = lineStart
                 }
                 fullLine = equal && line.count > 1 ? (gap, lengths[0]) : nil

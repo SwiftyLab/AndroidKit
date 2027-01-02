@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIPopoverControllerDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIPopoverControllerDelegate: NSObjectProtocol {
     func popoverControllerDidDismissPopover(_ popoverController: UIPopoverController)
     func popoverControllerShouldDismissPopover(_ popoverController: UIPopoverController) -> Bool
 }

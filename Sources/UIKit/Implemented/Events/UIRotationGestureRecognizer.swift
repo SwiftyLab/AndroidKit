@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// turned since the gesture began, and `velocity` its rate in radians per second. It begins once they've
 /// turned a few degrees, so a pinch alone doesn't rotate; with a delegate that allows it, it recognizes
 /// alongside a `UIPinchGestureRecognizer` on the same fingers.
-@MainActor open class UIRotationGestureRecognizer: UIGestureRecognizer {
+@preconcurrency @MainActor open class UIRotationGestureRecognizer: UIGestureRecognizer {
     /// How far the fingers must turn before the gesture begins, in radians (about 4°).
     static let hysteresis: CGFloat = 0.07
 

@@ -17,10 +17,12 @@ import DeveloperToolsSupport
 /// The card sheet of `.pageSheet`, `.formSheet` and `.automatic`, as on iOS 15 and later: attached to the
 /// bottom edge in compact widths, with rounded top corners, resting at its detents (`.large()` by default,
 /// `.medium()` and custom ones too), draggable between them with rubber-banding past the ends, and swiped
-/// down to dismiss. While it's at the large detent the presenter shrinks back behind it, with rounded
-/// corners, over black. In regular widths a form sheet is a centred card. In compact heights (landscape
-/// phones) it fills the height, unless `prefersEdgeAttachedInCompactHeight`.
-@MainActor open class UISheetPresentationController: UIPresentationController {
+/// down to dismiss. While it's at the large detent a sheet it's presented from recedes behind it, and with
+/// themes whose sheets shrink the presenter (iOS before 26, `UITheme.iOSCompatible`) so does any presenter,
+/// with rounded corners, over black. In regular widths a form sheet is a centred card. In compact heights
+/// (landscape phones) it fills the height, unless `prefersEdgeAttachedInCompactHeight`. A floating sheet (iOS 26's)
+/// lays its content out as at the screen's edges and draws it scaled down inside its margins, as iOS does.
+@preconcurrency @MainActor open class UISheetPresentationController: UIPresentationController {
     override var _isElevated: Bool { true }
 
     // MARK: Configuration
@@ -36,7 +38,7 @@ import DeveloperToolsSupport
     open var largestUndimmedDetentIdentifier: UISheetPresentationController.Detent.Identifier? { didSet { _setNeedsLayout() } }
     open var prefersGrabberVisible = false { didSet { _setNeedsLayout() } }
     /// The corner radius; nil is the system's (10 points).
-    @MainActor public var preferredCornerRadius: CGFloat? { didSet { _setNeedsLayout() } }
+    @preconcurrency @MainActor public var preferredCornerRadius: CGFloat? { didSet { _setNeedsLayout() } }
     /// Whether scrolling up in a scroll view at its top edge expands the sheet to the next detent first.
     open var prefersScrollingExpandsWhenScrolledToEdge = true
     open var prefersEdgeAttachedInCompactHeight = false { didSet { _setNeedsLayout() } }
@@ -166,15 +168,32 @@ import DeveloperToolsSupport
         /// Detents apply (a bottom-attached sheet that isn't forced to full height).
         var usesDetents: Bool
         var allowsPresenterEffect: Bool
+        /// How far a sheet below full height floats inside the screen's sides and bottom (iOS 26's), or 0.
+        var floatingMargin: CGFloat = 0
 
         var maximumDetentValue: CGFloat { max(0, detentBottom - largeTop) }
 
-        func frame(top: CGFloat) -> CGRect {
-            if let card { return card }
-            return CGRect(x: x, y: top, width: width, height: max(0, bounds.maxY - top))
+        /// The scale a sheet whose top is at `top` is drawn at: 1, or less while it floats inside the margins (its
+        /// content is laid out at the full width and scaled down to `frame(top:)`, as on iOS 26).
+        func scale(top: CGFloat) -> CGFloat {
+            guard card == nil, width > 0 else { return 1 }
+            return max(0.01, min(1, frame(top: top).width / width))
         }
 
-        func top(forValue v: CGFloat) -> CGFloat { detentBottom - min(max(0, v), maximumDetentValue) }
+        func frame(top: CGFloat) -> CGRect {
+            if let card { return card }
+            // The inset grows over the first points below full height, so a drag from there moves smoothly.
+            let inset = floatingMargin * min(1, max(0, (top - largeTop) / max(1, 5 * floatingMargin)))
+            return CGRect(x: x + inset, y: top, width: max(0, width - 2 * inset), height: max(0, bounds.maxY - inset - top))
+        }
+
+        func top(forValue v: CGFloat) -> CGFloat {
+            let v = min(max(0, v), maximumDetentValue)
+            guard floatingMargin > 0, v < maximumDetentValue - 0.5, width > 2 * floatingMargin else { return detentBottom - v }
+            // As high as the sheet would be at the screen's edges (the value and the bottom safe area), scaled with its width.
+            let scale = (width - 2 * floatingMargin) / width
+            return bounds.maxY - floatingMargin - (v + bounds.maxY - detentBottom) * scale
+        }
 
         /// The detents' tops, largest sheet first, with their identifiers.
         func tops(_ sheet: UISheetPresentationController) -> [(id: Detent.Identifier, top: CGFloat)] {
@@ -205,9 +224,15 @@ import DeveloperToolsSupport
         let traits = container.traitCollection
         let compactHeight = traits.verticalSizeClass == .compact
         let regularWidth = traits.horizontalSizeClass == .regular && !compactHeight
-        let radiusTop = safe.top + 10
+        let floating = (container.traitCollection.theme)._control(\.sheet).floating
+        let radiusTop = safe.top + (floating?.largeTopSpacing ?? 10)
+        // A sheet presented from a sheet makes that one recede, whatever the theme; other presenters shrink only with
+        // themes that say so (on iOS 26 the screen behind a full-height sheet stays full size).
+        let fromSheet = presentingViewController._presentation.active is UISheetPresentationController
         var g = _Geometry(bounds: b, safe: safe, x: 0, width: b.width, largeTop: radiusTop, detentBottom: b.maxY - safe.bottom,
-                          card: nil, usesDetents: true, allowsPresenterEffect: !compactHeight && !regularWidth && _sheetStyle.shrinksPresenter)
+                          card: nil, usesDetents: true,
+                          allowsPresenterEffect: !compactHeight && !regularWidth && (_sheetStyle.shrinksPresenter || fromSheet))
+        if let floating, !compactHeight, !regularWidth { g.floatingMargin = floating.margin }
         if regularWidth {
             // A centred card: a form sheet's preferred size (540 × 620 by default), or a wider page sheet.
             let preferred = presentedViewController.preferredContentSize
@@ -242,11 +267,34 @@ import DeveloperToolsSupport
         _dimming?.frame = container.bounds
         wrapper._radius = _cornerRadius(card: g.card != nil)
         wrapper._allCorners = g.card != nil
+        wrapper._floats = g.floatingMargin > 0
         wrapper._grabberVisible = prefersGrabberVisible && g.card == nil
         guard _transitionInFlight == nil else { return }
         let top = _dragTop ?? g.restingTop(self)
-        wrapper.frame = g.frame(top: top)
+        _place(wrapper, top: top, geometry: g)
         _applyDecorations(top: top, geometry: g)
+    }
+
+    /// Puts the sheet where its top is `top`: at `frame(top:)`, drawn at `scale(top:)` around its center, so that a
+    /// floating sheet's content keeps the full width and the bottom safe area it has at the screen's edges.
+    private func _place(_ wrapper: UIView, top: CGFloat, geometry g: _Geometry) {
+        let f = g.frame(top: top)
+        let s = g.scale(top: top)
+        let transform = s < 0.9999 ? CGAffineTransform(scaleX: s, y: s) : .identity
+        if wrapper.transform != transform { wrapper.transform = transform }
+        let size = CGSize(width: f.width / s, height: f.height / s)
+        if wrapper.bounds.size != size { wrapper.bounds = CGRect(origin: .zero, size: size) }
+        guard transform != .identity, size.height > 0 else {
+            if wrapper.layer.anchorPoint != CGPoint(x: 0.5, y: 0.5) { wrapper.layer.anchorPoint = CGPoint(x: 0.5, y: 0.5) }
+            wrapper.center = CGPoint(x: f.midX, y: f.midY)
+            return
+        }
+        // Scaled about the point half its width above its bottom centre, as on iOS: the sheet's own layout (its
+        // safe area) is then that of a full-width sheet whose bottom is the drawn one's plus the side margin, so the
+        // bottom of a resting sheet's layout is the screen's.
+        let anchor = CGPoint(x: 0.5, y: 1 - size.width / 2 / size.height)
+        if wrapper.layer.anchorPoint != anchor { wrapper.layer.anchorPoint = anchor }
+        wrapper.center = CGPoint(x: f.midX, y: f.maxY - f.width / 2)
     }
 
     private var _sheetStyle: UITheme.Controls.Sheet { (_wrapper?.traitCollection.theme ?? .current)._control(\.sheet) }
@@ -267,8 +315,8 @@ import DeveloperToolsSupport
         let progress = g.allowsPresenterEffect ? _effectProgress(top: top, geometry: g) : 0
         _effect?.set(progress: progress, geometry: g)
         // The backdrop behind the shrunken presenter is black, up to the screen's top: the status bar's
-        // clock and icons go light over it, as on iOS.
-        _StatusBarContent.set(light: _effect != nil && progress > 0.5, for: self)
+        // clock and icons go light over it, as on iOS. Where the screen behind keeps its size, they don't.
+        _StatusBarContent.set(light: _effect != nil && progress > 0.5 && _sheetStyle.shrinksPresenter, for: self)
     }
 
     private func _dimAlpha(top: CGFloat, geometry g: _Geometry) -> CGFloat {
@@ -332,8 +380,9 @@ import DeveloperToolsSupport
             UIView.performWithoutAnimation {
                 wrapper._radius = _cornerRadius(card: g.card != nil)
                 wrapper._allCorners = g.card != nil
+                wrapper._floats = g.floatingMargin > 0
                 wrapper._grabberVisible = prefersGrabberVisible && g.card == nil
-                wrapper.frame = g.frame(top: g.restingTop(self))
+                _place(wrapper, top: g.restingTop(self), geometry: g)
                 wrapper.layoutIfNeeded()
                 if _fadesInTransition(g) {
                     wrapper.alpha = 0
@@ -357,7 +406,7 @@ import DeveloperToolsSupport
         let fade = _fadesInTransition(g)
         if presenting {
             let top = g.restingTop(self)
-            if fade { wrapper.alpha = 1 } else { wrapper.frame = g.frame(top: top) }
+            if fade { wrapper.alpha = 1 } else { _place(wrapper, top: top, geometry: g) }
             _applyDecorations(top: top, geometry: g)
         } else {
             if fade { wrapper.alpha = 0 } else { wrapper.frame.origin.y = g.bounds.maxY }
@@ -470,7 +519,7 @@ import DeveloperToolsSupport
             }
         }
         _dragTop = top
-        _wrapper?.frame = g.frame(top: top)
+        if let wrapper = _wrapper { _place(wrapper, top: top, geometry: g) }
         _applyDecorations(top: top, geometry: g)
     }
 
@@ -505,7 +554,7 @@ import DeveloperToolsSupport
         let changed = selectedDetentIdentifier != target.id && !(selectedDetentIdentifier == nil && target.id == tops.last!.id)
         UIView._animate(_transitionTheme._motion(\.sheetDrag), options: .allowUserInteraction, animations: {
             if changed { self.selectedDetentIdentifier = target.id }
-            self._wrapper?.frame = g.frame(top: target.top)
+            if let wrapper = self._wrapper { self._place(wrapper, top: target.top, geometry: g) }
             self._applyDecorations(top: target.top, geometry: g)
         })
         if changed { (_delegate as? UISheetPresentationControllerDelegate)?.sheetPresentationControllerDidChangeSelectedDetentIdentifier(self) }
@@ -535,7 +584,7 @@ import DeveloperToolsSupport
 
 extension UISheetPresentationController {
     /// A height a sheet rests at.
-    @MainActor open class Detent: NSObject {
+    @preconcurrency @MainActor open class Detent: NSObject {
         let _identifier: UISheetPresentationController.Detent.Identifier
         let _resolver: ((any UISheetPresentationControllerDetentResolutionContext) -> CGFloat?)?
 
@@ -560,17 +609,19 @@ extension UISheetPresentationController {
         }
 
         /// A height the resolver works out from the context (nil leaves the detent out).
-        @MainActor public static func custom(identifier: UISheetPresentationController.Detent.Identifier? = nil,
+        @preconcurrency @MainActor public static func custom(identifier: UISheetPresentationController.Detent.Identifier? = nil,
                                              resolver: @escaping (any UISheetPresentationControllerDetentResolutionContext) -> CGFloat?) -> UISheetPresentationController.Detent {
             Detent(_identifier: identifier ?? .init(rawValue: "custom." + UUID().uuidString), resolver: resolver)
         }
 
         /// The detent's height in a context: the sheet's height above the bottom safe area.
-        @MainActor public func resolvedValue(in context: any UISheetPresentationControllerDetentResolutionContext) -> CGFloat? {
+        @preconcurrency @MainActor public func resolvedValue(in context: any UISheetPresentationControllerDetentResolutionContext) -> CGFloat? {
             if let resolver = _resolver { return resolver(context).map { min(max(0, $0), context.maximumDetentValue) } }
             switch _identifier {
             case .large: return context.maximumDetentValue
-            case .medium: return (context.maximumDetentValue * 0.5).rounded()
+            case .medium:
+                let fraction = context.containerTraitCollection.theme._control(\.sheet).floating?.mediumFraction ?? 0.5
+                return (context.maximumDetentValue * fraction).rounded()
             default: return nil
             }
         }
@@ -613,6 +664,10 @@ final class _SheetWrapperView: UIView {
     private let grabber = _SheetGrabberView(frame: CGRect(x: 0, y: 0, width: 36, height: 5))
     var _radius: CGFloat = 10 { didSet { if _radius != oldValue { _applyCorners() } } }
     var _allCorners = false { didSet { if _allCorners != oldValue { _applyCorners() } } }
+    /// Inset from the screen's sides, a floating sheet is rounded at its bottom corners too.
+    var _floats = false { didSet { if _floats != oldValue { _applyCorners() } } }
+    private var _roundsAllCorners: Bool { _allCorners || _floats && frame.minX > 0.5 }
+    private var _appliedAllCorners: Bool?
     var _grabberVisible = false { didSet { grabber.isHidden = !_grabberVisible } }
 
     override init(frame: CGRect) {
@@ -649,7 +704,8 @@ final class _SheetWrapperView: UIView {
     required init?(coder: NSCoder) { super.init(coder: coder) }
 
     private func _applyCorners() {
-        let corners: CACornerMask = _allCorners ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        _appliedAllCorners = _roundsAllCorners
+        let corners: CACornerMask = _roundsAllCorners ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         for l in [layer, clip.layer] {
             l.cornerRadius = _radius
@@ -663,6 +719,7 @@ final class _SheetWrapperView: UIView {
     override var bounds: CGRect { didSet { if bounds.size != oldValue.size { _syncFrames() } } }
 
     func _syncFrames() {
+        if _appliedAllCorners != _roundsAllCorners { _applyCorners() }
         if clip.frame != bounds { clip.frame = bounds }
         for content in clip.subviews where content !== grabber && content.frame != clip.bounds { content.frame = clip.bounds }
         let size = _style.grabberSize
@@ -756,13 +813,16 @@ final class _SheetGrabberView: UIView {
     init(view: UIView) {
         self.view = view
         savedMasksToBounds = view.layer.masksToBounds
+        shownTransform = CATransform3DMakeAffineTransform(view.transform)
     }
 
     func set(progress p: CGFloat, geometry g: UISheetPresentationController._Geometry) {
         guard let view, abs(p - progress) > 0.0001 || (p == 0 && progress != 0) else { return }
         progress = p
         let layer = view.layer
-        let h = layer.bounds.height, w = layer.bounds.width
+        // A floating sheet behind is already drawn scaled down: the effect goes on top of that.
+        let own = view.transform, base = own.b == 0 && own.c == 0 && own.a > 0 ? own.a : 1
+        let h = layer.bounds.height * base, w = layer.bounds.width * base
         guard h > 0, w > 0 else { return }
         // At full progress the presenter is inset by 16 points a side, its top just under the status bar. A
         // sheet under a sheet goes to the same place, over the card behind it, never up under the status bar.
@@ -771,7 +831,7 @@ final class _SheetGrabberView: UIView {
         let targetTop = frameInWindow.minY + (g.safe.top - frameInWindow.minY) * p
         let scaledTop = frameInWindow.minY + h * (1 - scale) / 2
         let dy = targetTop - scaledTop
-        let transform = CATransform3DConcat(CATransform3DMakeScale(scale, scale, 1), CATransform3DMakeTranslation(0, dy, 0))
+        let transform = CATransform3DConcat(CATransform3DMakeScale(scale * base, scale * base, 1), CATransform3DMakeTranslation(0, dy, 0))
         let radius = max(layer.cornerRadius, 10 * p)
         layer.masksToBounds = p > 0 ? true : savedMasksToBounds
         let duration = CALayer._implicitAnimation.map { $0.duration } ?? 0

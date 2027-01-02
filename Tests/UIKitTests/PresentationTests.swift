@@ -368,12 +368,13 @@ extension SharedStateTests {
         #expect(!done)
         #expect(shown.isBeingPresented)
         #expect(shown.transitionCoordinator != nil)
-        var alongside = false, completed = false
+        var alongside = false, completed = false, inView = false
         shown.transitionCoordinator?.animate(alongsideTransition: { _ in alongside = true }, completion: { _ in completed = true })
+        shown.transitionCoordinator?.animateAlongsideTransition(in: root.view) { _ in inView = true }
         // A dismissal asked for meanwhile waits for the presentation.
         shown.dismiss(animated: false)
         try await wait()
-        #expect(done && alongside && completed)
+        #expect(done && alongside && completed && inView)
         #expect(log.prefix(4) == ["root.willDisappear", "shown.willAppear", "shown.didAppear", "root.didDisappear"])
         #expect(root.presentedViewController == nil)
     }
@@ -1021,6 +1022,35 @@ extension SharedStateTests {
         try await wait()
         #expect(delegate.log == ["should", "will", "did"])
         #expect(root.presentedViewController == nil)
+    }
+
+    /// A sheet whose content sizes it in `viewDidLayoutSubviews`, invalidating the detents there, isn't laid out again
+    /// from inside that layout (as when its traits change): the mark waits for the next pass.
+    @Test func invalidatingDetentsInsideTheContentsLayoutDoesNotRecurse() {
+        final class SelfSizing: UIViewController {
+            var layouts = 0
+            override func viewDidLayoutSubviews() {
+                super.viewDidLayoutSubviews()
+                layouts += 1
+                guard layouts < 200 else { return }
+                // What the content measures moves the sheet, which lays this view out again.
+                view.setNeedsLayout()
+                preferredContentSize = CGSize(width: view.bounds.width, height: 300)
+                sheetPresentationController?.invalidateDetents()
+            }
+        }
+        let root = UIViewController()
+        let w = window(root)
+        let shown = SelfSizing()
+        shown.sheetPresentationController?.detents = [.custom { [weak shown] _ in shown?.preferredContentSize.height ?? 0 }]
+        root.present(shown, animated: false)
+        w.layoutIfNeeded()
+        shown.layouts = 0
+        shown.view.setNeedsLayout()
+        w.layoutIfNeeded()
+        #expect(shown.layouts > 0)
+        #expect(shown.layouts < 10)
+        shown.dismiss(animated: false)
     }
 }
 }

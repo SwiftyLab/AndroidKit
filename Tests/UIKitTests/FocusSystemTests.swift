@@ -53,7 +53,8 @@ extension SharedStateTests {
         return handled
     }
 
-    /// A key window showing a view controller with a 3 × 3 grid of tiles.
+    /// A key window showing a view controller with a 3 × 3 grid of tiles. The app holds its windows weakly, as
+    /// on iOS, so each test keeps the window.
     private func grid() -> (UIWindow, PreferringController, [Tile]) {
         Platforms.current = platform
         // The engine searches the app's key window; each test puts the previous app back.
@@ -79,8 +80,8 @@ extension SharedStateTests {
     }
 
     @Test func nothingHasFocusUntilTheKeyboardMovesIt() {
-        let (_, vc, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, vc, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         #expect(UIFocusSystem.focusSystem(for: vc)?.focusedItem == nil)
         // Programmatic updates wait for the keyboard, as on an iPad without one.
         vc.setNeedsFocusUpdate()
@@ -97,8 +98,8 @@ extension SharedStateTests {
     }
 
     @Test func arrowsMoveToTheNearestItemInTheirDirection() {
-        let (_, _, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, _, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         _ = key(Self.tab)
         #expect(key(Self.right))
         #expect(tiles[1].isFocused)
@@ -118,8 +119,8 @@ extension SharedStateTests {
     }
 
     @Test func updatesAskAndTellTheEnvironments() {
-        let (_, vc, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, vc, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         _ = key(Self.tab)
         _ = key(Self.right)
         #expect(tiles[1].updates.last?.previous === tiles[0])
@@ -151,8 +152,8 @@ extension SharedStateTests {
     }
 
     @Test func tabMovesBetweenGroupsAndArrowsStayInOne() {
-        let (_, vc, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, vc, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         let left = UIView(frame: CGRect(x: 0, y: 500, width: 200, height: 100)), right = UIView(frame: CGRect(x: 200, y: 500, width: 200, height: 100))
         left.focusGroupIdentifier = "left"
         right.focusGroupIdentifier = "right"
@@ -179,8 +180,8 @@ extension SharedStateTests {
     /// Each scroll view is its own group, by identity: two of the same type and frame (as a screen's pages
     /// can be) stay apart, and a scroll view keeps its group when its frame changes.
     @Test func scrollViewsAreGroupsByIdentity() {
-        let (_, vc, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, vc, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         for t in tiles { t.removeFromSuperview() }
         let first = UIScrollView(frame: CGRect(x: 0, y: 100, width: 400, height: 200))
         let second = UIScrollView(frame: CGRect(x: 0, y: 100, width: 400, height: 200))
@@ -202,8 +203,8 @@ extension SharedStateTests {
     }
 
     @Test func focusGuidesRedirect() {
-        let (_, vc, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, vc, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         // An empty spot right of tile 6 leads to tile 2.
         tiles[7].removeFromSuperview()
         tiles[8].removeFromSuperview()
@@ -225,8 +226,8 @@ extension SharedStateTests {
     }
 
     @Test func programmaticUpdatesUseThePreferredEnvironments() {
-        let (_, vc, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, vc, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         _ = key(Self.tab)
         vc.preferred = [tiles[5]]
         vc.setNeedsFocusUpdate()
@@ -242,8 +243,8 @@ extension SharedStateTests {
     }
 
     @Test func hiddenViewsLoseFocusAndTheDebuggerSaysWhy() {
-        let (_, _, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, _, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         _ = key(Self.tab)
         tiles[0].isHidden = true
         #expect(_FocusEngine.focusedItem == nil)
@@ -255,8 +256,8 @@ extension SharedStateTests {
     }
 
     @Test func theFocusedItemHasAHalo() {
-        let (_, _, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, _, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         #expect(_FocusEngine.halo() == nil)
         _ = key(Self.tab)
         let halo = try? #require(_FocusEngine.halo())
@@ -274,8 +275,8 @@ extension SharedStateTests {
     }
 
     @Test func selectKeysActivateTheFocusedItem() {
-        let (_, vc, tiles) = grid()
-        defer { UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
+        let (window, vc, tiles) = grid()
+        defer { withExtendedLifetime(window) {}; UIApplication._shared = Self.savedApp; _FocusEngine.reset() }
         for t in tiles { t.removeFromSuperview() }
         let button = FocusButton(type: .system)
         button.frame = CGRect(x: 20, y: 100, width: 100, height: 44)

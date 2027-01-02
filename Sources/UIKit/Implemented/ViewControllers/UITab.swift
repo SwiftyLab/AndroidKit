@@ -15,7 +15,7 @@ import DeveloperToolsSupport
 
 /// A tab of iOS 18's tab API (`UITabBarController(tabs:)`). The tab bar shows its title, image and badge;
 /// its view controller comes from the provider the first time the tab is needed.
-@MainActor open class UITab: NSObject, UIPopoverPresentationControllerSourceItem, UISpringLoadedInteractionSupporting, UIAccessibilityIdentification {
+@preconcurrency @MainActor open class UITab: NSObject, UIPopoverPresentationControllerSourceItem, UISpringLoadedInteractionSupporting, UIAccessibilityIdentification {
     private var _identifier: String
     private let _provider: ((UITab) -> UIViewController)?
 
@@ -52,7 +52,7 @@ import DeveloperToolsSupport
     open var preferredPlacement: UITab.Placement = .automatic
     open var userInfo: Any?
     open var isSpringLoaded = false
-    @MainActor open var accessibilityIdentifier: String? { didSet { _changed() } }
+    @preconcurrency @MainActor open var accessibilityIdentifier: String? { didSet { _changed() } }
 
     open internal(set) weak var tabBarController: UITabBarController?
     open internal(set) weak var parent: UITabGroup?
@@ -118,7 +118,7 @@ import DeveloperToolsSupport
 
 /// A tab that holds other tabs. In a tab bar it shows as one tab, whose view controller is the provider's,
 /// or a navigation controller showing the selected child's.
-@MainActor open class UITabGroup: UITab {
+@preconcurrency @MainActor open class UITabGroup: UITab {
     public init(title: String, image: UIImage?, identifier: String, children: [UITab], viewControllerProvider: ((UITab) -> UIViewController)? = nil) {
         _children = children
         _hasProvider = viewControllerProvider != nil
@@ -204,7 +204,7 @@ import DeveloperToolsSupport
         if _hasProvider { return super._makeViewController() }
         let nav = managingNavigationController ?? UINavigationController()
         managingNavigationController = nav
-        if let child = _shownChild { nav.setViewControllers([child._resolvedViewController()], animated: false) }
+        if let child = _shownChild { nav._setViewControllers([child._resolvedViewController()], animated: false, allowingNavigationControllers: true) }
         return nav
     }
 
@@ -212,7 +212,7 @@ import DeveloperToolsSupport
     private func _showSelectedChild() {
         guard !_hasProvider, _loadedViewController != nil, let nav = managingNavigationController, let child = _shownChild else { return }
         let vc = child._resolvedViewController()
-        if nav.viewControllers.first !== vc { nav.setViewControllers([vc], animated: false) }
+        if nav.viewControllers.first !== vc { nav._setViewControllers([vc], animated: false, allowingNavigationControllers: true) }
     }
 
     func _childChanged(_ child: UITab, visibility: Bool) {

@@ -1,4 +1,5 @@
 import Foundation
+import UIKitPlatform
 import CoreGraphics
 import QuartzCore
 import UIKitFoundationShims
@@ -8,7 +9,7 @@ import UIKitFoundationShims
 // `setBuildConfiguration`). Its key commands are performed from a hardware keyboard, and listed with the
 // responder chain's in the shortcuts overlay shown while Ctrl or Meta is held down.
 
-@MainActor open class UIMenuSystem: NSObject {
+@preconcurrency @MainActor open class UIMenuSystem: NSObject {
     open class var context: UIMenuSystem { UIContextMenuSystem.shared }
     open class var main: UIMenuSystem { UIMainMenuSystem.shared }
 
@@ -47,7 +48,7 @@ extension UIMenuSystem {
         case removed = 1
     }
 
-    @MainActor open class FindElementGroupConfiguration: NSObject {
+    @preconcurrency @MainActor open class FindElementGroupConfiguration: NSObject {
         open var style: UIMenuSystem.FindElementGroupConfiguration.Style = .automatic
     }
 }
@@ -61,12 +62,16 @@ extension UIMenuSystem.FindElementGroupConfiguration {
     }
 }
 
-@MainActor open class UIMainMenuSystem: UIMenuSystem {
+@preconcurrency @MainActor open class UIMainMenuSystem: UIMenuSystem {
     private static let _shared = UIMainMenuSystem()
     open class var shared: UIMainMenuSystem { _shared }
 
     var _configuration = Configuration()
     var _buildHandler: ((any UIMenuBuilder) -> Void)?
+    /// Builders that add to the main menu whatever the app's own build does, by owner: SwiftUI's scene commands.
+    package var _additionalBuilders: [(owner: ObjectIdentifier, build: @MainActor (any UIMenuBuilder) -> Void)] = [] {
+        didSet { setNeedsRebuild() }
+    }
 
     public func setBuildConfiguration(_ configuration: UIMainMenuSystem.Configuration, buildHandler: ((any UIMenuBuilder) -> Void)? = nil) {
         _configuration = configuration
@@ -78,7 +83,7 @@ extension UIMenuSystem.FindElementGroupConfiguration {
         func menu(_ title: String, _ id: UIMenu.Identifier, _ children: [UIMenuElement] = []) -> UIMenu {
             UIMenu(title: title, identifier: id, options: [], children: children)
         }
-        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "App"
+        let name = MainBundle.infoValue("CFBundleName") as? String ?? "App"
         var file: [UIMenuElement] = []
         if _configuration.newScenePreference == .included { file.append(menu("", .newScene)) }
         if _configuration.documentPreference == .included { file.append(menu("", .document)) }
@@ -106,10 +111,11 @@ extension UIMenuSystem.FindElementGroupConfiguration {
             if let delegate = app.delegate as? UIResponder { delegate.buildMenu(with: builder) }
         }
         _buildHandler?(builder)
+        for additional in _additionalBuilders { additional.build(builder) }
     }
 
     /// The main menu's key commands, in menu order.
-    func _keyCommands() -> [UIKeyCommand] {
+    package func _keyCommands() -> [UIKeyCommand] {
         var found: [UIKeyCommand] = []
         func visit(_ element: UIMenuElement) {
             if let k = element as? UIKeyCommand { found.append(k) }
@@ -121,7 +127,7 @@ extension UIMenuSystem.FindElementGroupConfiguration {
 }
 
 extension UIMainMenuSystem {
-    @MainActor open class Configuration: NSObject {
+    @preconcurrency @MainActor open class Configuration: NSObject {
         open var documentPreference: UIMenuSystem.ElementGroupPreference = .automatic
         open var findingConfiguration = UIMenuSystem.FindElementGroupConfiguration()
         open var findingPreference: UIMenuSystem.ElementGroupPreference = .automatic
@@ -136,7 +142,7 @@ extension UIMainMenuSystem {
 
 /// Context menus are built by their interactions' delegates each time they're shown; this system has no
 /// menu of its own to rebuild.
-@MainActor open class UIContextMenuSystem: UIMenuSystem {
+@preconcurrency @MainActor open class UIContextMenuSystem: UIMenuSystem {
     private static let _shared = UIContextMenuSystem()
     open class var shared: UIContextMenuSystem { _shared }
 }

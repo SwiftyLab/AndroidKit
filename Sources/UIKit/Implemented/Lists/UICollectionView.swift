@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// A scroll view whose layout object (`UICollectionViewFlowLayout`, or any `UICollectionViewLayout`
 /// subclass) places its cells and supplementary views. As in `UITableView`, only the elements the layout
 /// returns for the visible rect exist as views; the rest wait in per-identifier reuse queues.
-@MainActor open class UICollectionView: UIScrollView, UIDataSourceTranslating, UISpringLoadedInteractionSupporting {
+@preconcurrency @MainActor open class UICollectionView: UIScrollView, UIDataSourceTranslating, UISpringLoadedInteractionSupporting {
 
     // MARK: Init
 
@@ -34,7 +34,8 @@ import DeveloperToolsSupport
     }
 
     public required init?(coder: NSCoder) {
-        _layout = UICollectionViewFlowLayout()
+        // Typed, so a document's custom layout isn't read as a flow layout (the default's type).
+        _layout = coder._interfaceBuilderValue("collectionViewLayout", as: UICollectionViewLayout.self) ?? UICollectionViewFlowLayout()
         super.init(coder: coder)
         _collectionSetup()
     }
@@ -123,6 +124,8 @@ import DeveloperToolsSupport
             v.didTransition(from: old, to: layout)
         }
         _layoutInvalid = true
+        // A layout that cached its elements for another collection view (or none) starts over.
+        layout._invalidate(everything: true, dataSourceCounts: true)
         setNeedsLayout()
     }
 
@@ -180,12 +183,51 @@ import DeveloperToolsSupport
     private var _cellPool: [String: [UICollectionViewCell]] = [:]
     private var _supplementaryPool: [String: [UICollectionReusableView]] = [:]
     var _reconfiguring: [IndexPath: UICollectionViewCell] = [:]
+    /// The attributes of the element the collection view is asking its data source for: as on iOS, the view
+    /// dequeued for it already has their frame and is in the collection view when the data source configures it.
+    var _dequeueAttributes: UICollectionViewLayoutAttributes?
+    /// Whether the view dequeued for `_dequeueAttributes` goes in the collection view (not while it's only measured).
+    var _dequeueInserts = true
 
     /// How many cells this collection view has made, for tests and the demo's reuse log.
     var _cellsCreated = 0
     var _cellCount: (visible: Int, queued: Int) { (_visibleCells.count, _cellPool.values.reduce(0) { $0 + $1.count }) }
 
+    /// Cells and supplementary views registered as nibs or prototypes: how to build each.
+    private var _cellMakers: [String: () -> UICollectionViewCell] = [:]
+    private var _supplementaryMakers: [String: () -> UICollectionReusableView] = [:]
+
+    /// Registers a nib whose one top-level object is the cell (see `UINib` for how nibs load on Android).
+    open func register(_ nib: UINib?, forCellWithReuseIdentifier identifier: String) {
+        _cellClasses[identifier] = nil
+        guard let nib else { _cellMakers[identifier] = nil; return }
+        _cellMakers[identifier] = { UITableView._loadReusable(nib, identifier, as: UICollectionViewCell.self) }
+    }
+
+    open func register(_ nib: UINib?, forSupplementaryViewOfKind kind: String, withReuseIdentifier identifier: String) {
+        let key = kind + "\u{1F}" + identifier
+        _supplementaryClasses[key] = nil
+        guard let nib else { _supplementaryMakers[key] = nil; return }
+        _supplementaryMakers[key] = { UITableView._loadReusable(nib, identifier, as: UICollectionReusableView.self) }
+    }
+
+    /// A storyboard prototype cell (see InterfaceBuilder.swift).
+    func _registerCellMaker(_ identifier: String, _ make: @escaping () -> UICollectionViewCell) {
+        _cellClasses[identifier] = nil
+        _cellMakers[identifier] = make
+    }
+
+    func _registerSupplementaryMaker(_ kind: String, _ identifier: String, _ make: @escaping () -> UICollectionReusableView) {
+        let key = kind + "\u{1F}" + identifier
+        _supplementaryClasses[key] = nil
+        _supplementaryMakers[key] = make
+    }
+
+    func _isRegistered(cell identifier: String) -> Bool { _cellClasses[identifier] != nil || _cellMakers[identifier] != nil }
+    func _isRegistered(supplementary key: String) -> Bool { _supplementaryClasses[key] != nil || _supplementaryMakers[key] != nil }
+
     open func register(_ cellClass: AnyClass?, forCellWithReuseIdentifier identifier: String) {
+        _cellMakers[identifier] = nil
         guard let cellClass else { _cellClasses[identifier] = nil; return }
         guard let type = cellClass as? UICollectionViewCell.Type else {
             preconditionFailure("UIKit: \(cellClass) registered for \(identifier) isn't a UICollectionViewCell subclass")
@@ -195,6 +237,7 @@ import DeveloperToolsSupport
 
     open func register(_ viewClass: AnyClass?, forSupplementaryViewOfKind elementKind: String, withReuseIdentifier identifier: String) {
         let key = elementKind + "\u{1F}" + identifier
+        _supplementaryMakers[key] = nil
         guard let viewClass else { _supplementaryClasses[key] = nil; return }
         guard let type = viewClass as? UICollectionReusableView.Type else {
             preconditionFailure("UIKit: \(viewClass) registered for \(identifier) isn't a UICollectionReusableView subclass")
@@ -207,10 +250,26 @@ import DeveloperToolsSupport
             _reconfiguring[indexPath] = nil
             return cell
         }
+        let cell = _dequeueCell(withReuseIdentifier: identifier)
+        _placeDequeued(cell, for: indexPath)
+        return cell
+    }
+
+    private func _dequeueCell(withReuseIdentifier identifier: String) -> UICollectionViewCell {
         if var pool = _cellPool[identifier], let cell = pool.popLast() {
             _cellPool[identifier] = pool
             _dragDrop.showSource(cell)
             cell.prepareForReuse()
+            return cell
+        }
+        if let make = _cellMakers[identifier] {
+            _cellsCreated += 1
+            let cell = make()
+            // A nib without a reuse identifier (nil or empty) takes the registered one, as on iOS.
+            if let own = cell._reuseIdentifier, !own.isEmpty, own != identifier {
+                preconditionFailure("UIKit: cell reuse identifier in nib (\(own)) does not match the identifier used to register the nib (\(identifier))")
+            }
+            cell._reuseIdentifier = identifier
             return cell
         }
         guard let type = _cellClasses[identifier] else {
@@ -221,12 +280,59 @@ import DeveloperToolsSupport
         return cell
     }
 
+    /// Gives a view dequeued while the collection view asks its data source for one the element's layout
+    /// attributes and puts it in the collection view, as iOS does before the data source configures it (so
+    /// `bounds` and `contentView.bounds` are the item's size there).
+    private func _placeDequeued(_ view: UICollectionReusableView, for indexPath: IndexPath) {
+        guard let a = _dequeueAttributes, a.indexPath == indexPath || _dataIndexPath(a.indexPath) == indexPath else { return }
+        if !_dequeueInserts {
+            // Measured: it isn't kept unless it's already showing.
+        } else if let cell = view as? UICollectionViewCell {
+            if cell.superview !== _container(for: a), _movement?.cell !== cell { _insertCell(cell, attributes: a) }
+        } else if view.superview !== self {
+            _insertSupplementary(view)
+        }
+        _applyAttributes(a, to: view)
+        (view as? UICollectionViewCell)?._fitContentViewToBounds()
+    }
+
+    /// Asks the data source for the cell of the item with these attributes.
+    func _cellFromDataSource(_ ds: any UICollectionViewDataSource, for a: UICollectionViewLayoutAttributes,
+                             measuring: Bool = false) -> UICollectionViewCell {
+        let outer = (_dequeueAttributes, _dequeueInserts)
+        (_dequeueAttributes, _dequeueInserts) = (a, !measuring)
+        defer { (_dequeueAttributes, _dequeueInserts) = outer }
+        return ds.collectionView(self, cellForItemAt: _dataIndexPath(a.indexPath))
+    }
+
+    /// Asks the data source for the supplementary view of the element with these attributes (nil when it
+    /// doesn't implement the method).
+    func _supplementaryFromDataSource(_ ds: any UICollectionViewDataSource, for a: UICollectionViewLayoutAttributes,
+                                      measuring: Bool = false) -> UICollectionReusableView? {
+        let outer = (_dequeueAttributes, _dequeueInserts)
+        (_dequeueAttributes, _dequeueInserts) = (a, !measuring)
+        defer { (_dequeueAttributes, _dequeueInserts) = outer }
+        return _OptionalRequirement.probe({ ds.collectionView(self, viewForSupplementaryElementOfKind: a.representedElementKind ?? "", at: a.indexPath) })
+    }
+
     @discardableResult open func dequeueReusableSupplementaryView(ofKind elementKind: String, withReuseIdentifier identifier: String,
                                                                   for indexPath: IndexPath) -> UICollectionReusableView {
+        let view = _dequeueSupplementary(ofKind: elementKind, withReuseIdentifier: identifier)
+        if _dequeueAttributes?.representedElementKind == elementKind { _placeDequeued(view, for: indexPath) }
+        return view
+    }
+
+    private func _dequeueSupplementary(ofKind elementKind: String, withReuseIdentifier identifier: String) -> UICollectionReusableView {
         let key = elementKind + "\u{1F}" + identifier
         if var pool = _supplementaryPool[key], let view = pool.popLast() {
             _supplementaryPool[key] = pool
             view.prepareForReuse()
+            return view
+        }
+        if let make = _supplementaryMakers[key] {
+            let view = make()
+            view._reuseIdentifier = identifier
+            view._elementKind = elementKind
             return view
         }
         guard let type = _supplementaryClasses[key] else {
@@ -301,6 +407,9 @@ import DeveloperToolsSupport
         _swipeController.close(animated: false)
         _countsValid = false
         _layoutInvalid = true
+        // As UIKit does, the layout hears about the reload: one that caches its elements in `prepare()`
+        // until `invalidateLayout()` would keep showing the old data otherwise.
+        _layout._invalidate(everything: true, dataSourceCounts: true)
         setNeedsLayout()
     }
 
@@ -338,6 +447,11 @@ import DeveloperToolsSupport
     }
 
     private func _record(_ change: (inout _ListUpdates) -> Void) {
+        // As on iOS, a collection view that hasn't read its counts yet reloads instead of checking the update.
+        if !_countsValid, _movement == nil, _updateDepth == 0 {
+            reloadData()
+            return
+        }
         _ensureCounts()
         if _updateDepth > 0 {
             change(&_pendingUpdates)
@@ -379,6 +493,19 @@ import DeveloperToolsSupport
     private func _apply(_ updates: _ListUpdates) { UIView._deferringResigns { _applyUpdates(updates) } }
 
     private func _applyUpdates(_ updates: _ListUpdates) {
+        // As on iOS, an update that leaves other counts than the data source's ends the app.
+        if _countsValid, _movement == nil, let ds = dataSource {
+            let expected = updates.counts(after: _itemCounts)
+            let sections = max(0, _OptionalRequirement.probe({ ds.numberOfSections(in: self) }) ?? 1)
+            precondition(expected.count == sections,
+                         "UIKit: invalid collection view update: the data source has \(sections) sections, but the update leaves \(expected.count)")
+            for (s, count) in expected.enumerated() {
+                guard let count else { continue }
+                let n = max(0, ds.collectionView(self, numberOfItemsInSection: s))
+                precondition(count == n,
+                             "UIKit: invalid collection view update: section \(s) of the data source has \(n) items, but the update leaves \(count)")
+            }
+        }
         _swipeController.close(animated: false)
         let animation = _beginUpdateAnimation()
         _pendingUpdateItems = (_pendingUpdateItems ?? []) + UICollectionViewUpdateItem._items(for: updates)
@@ -424,6 +551,8 @@ import DeveloperToolsSupport
         for (ip, cell) in _visibleCells where !_isValid(ip) { _visibleCells[ip] = nil; _enqueue(cell) }
         _selected = _selected.filter(_isValid)
         _layoutInvalid = true
+        // The layout hears that the counts changed, as for a reload.
+        _layout._invalidate(everything: false, dataSourceCounts: true)
         setNeedsLayout()
     }
 
@@ -487,7 +616,9 @@ import DeveloperToolsSupport
         var cellAttributes: [IndexPath: UICollectionViewLayoutAttributes] = [:]
         var supplementaryAttributes: [_ElementKey: UICollectionViewLayoutAttributes] = [:]
         var decorationAttributes: [_ElementKey: UICollectionViewLayoutAttributes] = [:]
-        for a in attributes {
+        // As on iOS, an element whose attributes are hidden gets no view: the data source isn't asked for one, and
+        // one that's showing goes back to the reuse queue.
+        for a in attributes where !a.isHidden {
             switch a.representedElementCategory {
             case .cell where _isValid(a.indexPath): cellAttributes[a.indexPath] = a
             case .supplementaryView: supplementaryAttributes[_ElementKey(kind: a.representedElementKind ?? "", indexPath: a.indexPath)] = a
@@ -516,16 +647,15 @@ import DeveloperToolsSupport
                 cell = existing
             } else {
                 guard let ds = dataSource else { continue }
-                cell = ds.collectionView(self, cellForItemAt: _dataIndexPath(ip))
-                _adopt(cell, at: ip)
+                cell = _cellFromDataSource(ds, for: a)
+                _adopt(cell, at: ip, attributes: a)
             }
             if cell.superview !== _container(for: a), _movement?.cell !== cell { _insertCell(cell, attributes: a) }
             _applyAttributes(a, to: cell)
         }
         for (key, a) in supplementaryAttributes {
             var view = _visibleSupplementary[key]
-            if view == nil, let ds = dataSource,
-               let made = _OptionalRequirement.probe({ ds.collectionView(self, viewForSupplementaryElementOfKind: key.kind, at: key.indexPath) }) {
+            if view == nil, let ds = dataSource, let made = _supplementaryFromDataSource(ds, for: a) {
                 made._elementKind = key.kind
                 _visibleSupplementary[key] = made
                 _insertSupplementary(made)
@@ -536,8 +666,7 @@ import DeveloperToolsSupport
         }
         for (key, a) in decorationAttributes {
             var view = _visibleDecorations[key]
-            if view == nil, let type = _layout._decorationClasses[key.kind] {
-                let made = type.init(_reuseIdentifier: key.kind)
+            if view == nil, let made = _layout._decorationMakers[key.kind]?() ?? _layout._decorationClasses[key.kind].map({ $0.init(_reuseIdentifier: key.kind) }) {
                 _visibleDecorations[key] = made
                 insertSubview(made, at: backgroundView == nil ? 0 : 1)
                 view = made
@@ -564,9 +693,13 @@ import DeveloperToolsSupport
         view.apply(a)
     }
 
-    private func _adopt(_ cell: UICollectionViewCell, at ip: IndexPath) {
+    private func _adopt(_ cell: UICollectionViewCell, at ip: IndexPath, attributes: UICollectionViewLayoutAttributes? = nil) {
         _visibleCells[ip] = cell
-        _insertCell(cell)
+        if let attributes, cell.superview === _container(for: attributes) {
+            // Already put in place when it was dequeued.
+        } else {
+            _insertCell(cell)
+        }
         cell.isHighlighted = false
         cell.isSelected = _selected.contains(ip)
         cell._setEditing(isEditing, animated: false)
@@ -638,7 +771,8 @@ import DeveloperToolsSupport
         guard let ds = dataSource else { return nil }
         let visible = _visibleCells[ip]
         if let visible { _reconfiguring[ip] = visible }
-        let cell = ds.collectionView(self, cellForItemAt: _dataIndexPath(ip))
+        let placed = _layout.layoutAttributesForItem(at: ip) ?? UICollectionViewLayoutAttributes(forCellWith: ip)
+        let cell = _cellFromDataSource(ds, for: placed, measuring: true)
         _reconfiguring[ip] = nil
         var proposed = estimated
         if estimated == UICollectionViewFlowLayout.automaticSize {
@@ -682,9 +816,41 @@ import DeveloperToolsSupport
         _visibleSupplementary.keys.filter { $0.kind == elementKind }.map(\.indexPath).sorted()
     }
 
+    /// UIKit asks the layout about new bounds before they take effect (so `shouldInvalidateLayout(forBoundsChange:)`
+    /// can compare them with `collectionView.bounds`) and, when it says so, invalidates it with its
+    /// `invalidationContext(forBoundsChange:)`.
+    open override var bounds: CGRect {
+        get { super.bounds }
+        set {
+            _boundsWillChange(to: newValue)
+            super.bounds = newValue
+        }
+    }
+
+    open override var frame: CGRect {
+        get { super.frame }
+        set {
+            if transform == .identity { _boundsWillChange(to: CGRect(origin: bounds.origin, size: newValue.size)) }
+            super.frame = newValue
+        }
+    }
+
+    private func _boundsWillChange(to new: CGRect) {
+        // Before the first layout there's nothing to invalidate.
+        guard _preparedSize.width >= 0, new != bounds, _layout.shouldInvalidateLayout(forBoundsChange: new) else { return }
+        _layout._invalidate(with: _layout.invalidationContext(forBoundsChange: new))
+    }
+
     /// Runs the layout's `prepare()` when the data, the layout or the size changed since it last ran.
     func _prepareIfNeeded() {
         _ensureCounts()
+        // Prepared before the view had a size (Android lays views out at zero size before their real
+        // one, where iOS rarely does): the layout starts over at the real size, even if it doesn't ask
+        // for bounds changes, so a layout that caches its elements doesn't keep empty ones.
+        if _preparedSize.width >= 0, _preparedSize.width <= 0 || _preparedSize.height <= 0,
+           bounds.width > 0, bounds.height > 0 {
+            _layout._invalidate(with: _layout.invalidationContext(forBoundsChange: bounds))
+        }
         guard _layoutInvalid || bounds.size != _preparedSize || _layout.shouldInvalidateLayout(forBoundsChange: bounds) else { return }
         if bounds.size.width != _preparedSize.width && _preparedSize.width >= 0 { _sizeCache = [:] }
         _layoutInvalid = false
@@ -715,6 +881,9 @@ import DeveloperToolsSupport
     // MARK: Scrolling
 
     open func scrollToItem(at indexPath: IndexPath, at scrollPosition: UICollectionView.ScrollPosition, animated: Bool) {
+        _ensureCounts()
+        precondition(_isValid(indexPath),
+                     "UIKit: can't scroll the collection view to \(indexPath): section \(indexPath.count == 2 ? indexPath.section : -1) has \(indexPath.count == 2 ? numberOfItems(inSection: indexPath.section) : 0) items")
         /// The offset that puts the item where `scrollPosition` asks, with the layout as it stands.
         func target() -> CGPoint? {
             guard let a = layoutAttributesForItem(at: indexPath) else { return nil }
@@ -775,7 +944,9 @@ import DeveloperToolsSupport
             return
         }
         _ensureCounts()
-        guard allowsSelection, _isValid(indexPath) else { return }
+        precondition(_isValid(indexPath),
+                     "UIKit: can't select \(indexPath): section \(indexPath.count == 2 ? indexPath.section : -1) has \(indexPath.count == 2 ? numberOfItems(inSection: indexPath.section) : 0) items")
+        guard allowsSelection else { return }
         if !_multipleSelectionAllowed { for ip in _selected where ip != indexPath { deselectItem(at: ip, animated: animated) } }
         _selected.insert(indexPath)
         _visibleCells[indexPath]?.isSelected = true
@@ -889,19 +1060,29 @@ import DeveloperToolsSupport
     // MARK: Registrations
 
     /// Dequeues a cell of the registration's class and runs its handler with the item.
-    @MainActor public func dequeueConfiguredReusableCell<Cell, Item>(using registration: UICollectionView.CellRegistration<Cell, Item>,
+    @preconcurrency @MainActor public func dequeueConfiguredReusableCell<Cell, Item>(using registration: UICollectionView.CellRegistration<Cell, Item>,
                                                                      for indexPath: IndexPath, item: Item?) -> Cell where Cell: UICollectionViewCell {
-        if _cellClasses[registration._reuseIdentifier] == nil { register(Cell.self, forCellWithReuseIdentifier: registration._reuseIdentifier) }
+        if !_isRegistered(cell: registration._reuseIdentifier) {
+            if let nib = registration._nib, nib._entry != nil {
+                register(nib, forCellWithReuseIdentifier: registration._reuseIdentifier)
+            } else {
+                register(Cell.self, forCellWithReuseIdentifier: registration._reuseIdentifier)
+            }
+        }
         let cell = dequeueReusableCell(withReuseIdentifier: registration._reuseIdentifier, for: indexPath) as! Cell
         registration._handler(cell, indexPath, item!)
         return cell
     }
 
-    @MainActor public func dequeueConfiguredReusableSupplementary<Supplementary>(using registration: UICollectionView.SupplementaryRegistration<Supplementary>,
+    @preconcurrency @MainActor public func dequeueConfiguredReusableSupplementary<Supplementary>(using registration: UICollectionView.SupplementaryRegistration<Supplementary>,
                                                                                  for indexPath: IndexPath) -> Supplementary where Supplementary: UICollectionReusableView {
         let key = registration._elementKind + "\u{1F}" + registration._reuseIdentifier
-        if _supplementaryClasses[key] == nil {
-            register(Supplementary.self, forSupplementaryViewOfKind: registration._elementKind, withReuseIdentifier: registration._reuseIdentifier)
+        if !_isRegistered(supplementary: key) {
+            if let nib = registration._nib, nib._entry != nil {
+                register(nib, forSupplementaryViewOfKind: registration._elementKind, withReuseIdentifier: registration._reuseIdentifier)
+            } else {
+                register(Supplementary.self, forSupplementaryViewOfKind: registration._elementKind, withReuseIdentifier: registration._reuseIdentifier)
+            }
         }
         let view = dequeueReusableSupplementaryView(ofKind: registration._elementKind, withReuseIdentifier: registration._reuseIdentifier,
                                                     for: indexPath) as! Supplementary
@@ -975,28 +1156,37 @@ extension UICollectionView {
     public struct CellRegistration<Cell, Item> where Cell: UICollectionViewCell {
         public typealias Handler = (Cell, IndexPath, Item) -> Void
         let _handler: Handler
+        let _nib: UINib?
         let _reuseIdentifier = "_CellRegistration." + UUID().uuidString
 
-        public init(handler: @escaping UICollectionView.CellRegistration<Cell, Item>.Handler) { _handler = handler }
-        /// There are no nib files on Android (and `UINib` can't load one), so this registers the cell class
-        /// itself: cells come from `Cell(frame:)`.
-        public init(cellNib: UINib, handler: @escaping UICollectionView.CellRegistration<Cell, Item>.Handler) { _handler = handler }
+        public init(handler: @escaping UICollectionView.CellRegistration<Cell, Item>.Handler) {
+            _handler = handler
+            _nib = nil
+        }
+        /// Cells come from the nib when it's registered (see `UINib`), else from `Cell(frame:)`.
+        public init(cellNib: UINib, handler: @escaping UICollectionView.CellRegistration<Cell, Item>.Handler) {
+            _handler = handler
+            _nib = cellNib
+        }
     }
 
     public struct SupplementaryRegistration<Supplementary> where Supplementary: UICollectionReusableView {
         public typealias Handler = (Supplementary, String, IndexPath) -> Void
         let _handler: Handler
         let _elementKind: String
+        let _nib: UINib?
         let _reuseIdentifier = "_SupplementaryRegistration." + UUID().uuidString
 
         public init(elementKind: String, handler: @escaping UICollectionView.SupplementaryRegistration<Supplementary>.Handler) {
             _elementKind = elementKind
             _handler = handler
+            _nib = nil
         }
-        /// As with `CellRegistration(cellNib:)`, the view class itself is registered: there are no nibs.
+        /// As with `CellRegistration(cellNib:)`, views come from the nib when it's registered.
         public init(supplementaryNib: UINib, elementKind: String, handler: @escaping UICollectionView.SupplementaryRegistration<Supplementary>.Handler) {
             _elementKind = elementKind
             _handler = handler
+            _nib = supplementaryNib
         }
     }
 }
@@ -1014,6 +1204,21 @@ struct _ListUpdates {
     mutating func deleteItems(_ ips: [IndexPath]) { for ip in ips { deletedItems[ip.section, default: []].insert(ip.item) } }
     mutating func insertItems(_ ips: [IndexPath]) { for ip in ips { insertedItems[ip.section, default: []].insert(ip.item) } }
     mutating func reloadItems(_ ips: [IndexPath]) { reloadedItems.formUnion(ips) }
+
+    /// Each section's item count after these updates, from the counts before: nil for a section that was inserted
+    /// or reloaded, whose count comes from the data source.
+    func counts(after old: [Int]) -> [Int?] {
+        var result: [Int?] = []
+        for (s, count) in old.enumerated() where !deletedSections.contains(s) {
+            if reloadedSections.contains(s) { result.append(nil); continue }
+            result.append(count - (deletedItems[s]?.count ?? 0))
+        }
+        for s in insertedSections { result.insert(nil, at: min(s, result.count)) }
+        for (s, items) in insertedItems where s < result.count {
+            if let count = result[s] { result[s] = count + items.count }
+        }
+        return result
+    }
 
     /// Where an item at an old index path ends up, or nil when it was deleted or reloaded.
     func newIndexPath(for old: IndexPath) -> IndexPath? {

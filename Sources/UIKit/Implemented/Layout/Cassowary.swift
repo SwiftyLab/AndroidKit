@@ -3,8 +3,11 @@
 // time, and each change re-optimizes the tableau from where it was rather than solving from scratch.
 //
 // Required constraints must hold: adding one that can't throws `_Cassowary.Error.unsatisfiable` and
-// leaves the solver as it was. Other constraints have a strength (a positive weight) and are satisfied
-// as well as possible, the weighted sum of their errors being minimized. Edit variables aren't
+// leaves the solver as it was. Other constraints have a strength and are satisfied as well as possible, in
+// strength order, as Auto Layout satisfies priorities from the highest down: the errors of the strongest
+// constraints are minimized first, then those of the next strength, and so on (the objective is
+// lexicographic, as in Cassowary's symbolic strengths, rather than one weighted sum in which enough weaker
+// constraints could outweigh a stronger one). Edit variables aren't
 // supported: callers change a constraint by removing it and adding the new one.
 //
 // The solver is ported from kiwi (https://github.com/nucleic/kiwi), with changes, under the Modified BSD License:
@@ -93,13 +96,26 @@ enum _Cassowary {
 
         /// The same expression with each variable once and zero terms dropped, in variable order.
         var reduced: Expression {
+            var r = Expression(constant)
+            // Layout expressions have a handful of terms: merging in place costs less than hashing them (every
+            // full layout pass reduces each constraint's expression).
+            if terms.count <= 24 {
+                var merged: [(Variable, Double)] = []
+                merged.reserveCapacity(terms.count)
+                for (v, c) in terms {
+                    if let i = merged.firstIndex(where: { $0.0 === v }) { merged[i].1 += c } else { merged.append((v, c)) }
+                }
+                merged.removeAll { abs($0.1) < _Cassowary.epsilon }
+                if merged.count > 1 { merged.sort { $0.0.id < $1.0.id } }
+                r.terms = merged
+                return r
+            }
             var sums: [Variable: Double] = [:]
             var order: [Variable] = []
             for (v, c) in terms {
                 if sums[v] == nil { order.append(v) }
                 sums[v, default: 0] += c
             }
-            var r = Expression(constant)
             r.terms = order.sorted { $0.id < $1.id }.compactMap { v in
                 let c = sums[v]!
                 return abs(c) < _Cassowary.epsilon ? nil : (v, c)
@@ -218,7 +234,7 @@ enum _Cassowary {
         /// While true, the objective waits: `batch` optimizes once after all its changes.
         private var isBatching = false
         private var vars: [Variable: Symbol] = [:]
-        private var objective = Row()
+        private var objective = Objective()
         private var artificial: Row?
         private var nextSymbolID = 0
 
@@ -252,7 +268,7 @@ enum _Cassowary {
                 setRow(subject, row)
             }
             constraints[key] = (c, tag)
-            if !isBatching { try optimize(objective) }
+            if !isBatching { try optimizeObjective() }
         }
 
         /// Makes many changes, optimizing once after them all: the tableau stays feasible in between, which is
@@ -261,7 +277,7 @@ enum _Cassowary {
             isBatching = true
             changes()
             isBatching = false
-            try? optimize(objective)
+            try? optimizeObjective()
         }
 
         func removeConstraint(_ c: Constraint) throws {
@@ -275,7 +291,7 @@ enum _Cassowary {
             }
             columns[tag.marker] = nil
             if tag.other.isValid, rows[tag.other] == nil { pruneColumn(tag.other) }
-            if !isBatching { try optimize(objective) }
+            if !isBatching { try optimizeObjective() }
         }
 
         /// Copies the solution into each variable's `value`.
@@ -321,7 +337,7 @@ enum _Cassowary {
                     let error = newSymbol(.error)
                     tag.other = error
                     row.insert(error, -k)
-                    objective.insert(error, c.strength)
+                    objective.insert(error, strength: c.strength)
                 }
             case .equal:
                 if !c.isRequired {
@@ -330,8 +346,8 @@ enum _Cassowary {
                     tag.other = minus
                     row.insert(plus, -1)
                     row.insert(minus, 1)
-                    objective.insert(plus, c.strength)
-                    objective.insert(minus, c.strength)
+                    objective.insert(plus, strength: c.strength)
+                    objective.insert(minus, strength: c.strength)
                 } else {
                     let dummy = newSymbol(.dummy)
                     tag.marker = dummy
@@ -373,7 +389,7 @@ enum _Cassowary {
                 // way may have left the objective short of its optimum.
                 rows[art] = nil
                 removeColumn(art)
-                if !isBatching { try optimize(objective) }
+                if !isBatching { try optimizeObjective() }
                 return false
             }
             if let r = rows.removeValue(forKey: art) {
@@ -418,10 +434,14 @@ enum _Cassowary {
             artificial?.substitute(symbol, row)
         }
 
-        private func optimize(_ objective: Row) throws {
+        private func optimizeObjective() throws { try optimize { objective.enteringSymbol() } }
+
+        private func optimize(_ objective: Row) throws { try optimize { enteringSymbol(objective) } }
+
+        private func optimize(entering enteringSymbol: () -> Symbol) throws {
             var iterations = 0
             while true {
-                let entering = enteringSymbol(objective)
+                let entering = enteringSymbol()
                 guard entering.isValid else { return }
                 guard let (leaving, row) = leavingRow(entering) else { throw Error.internalError }
                 rows[leaving] = nil
@@ -490,7 +510,47 @@ enum _Cassowary {
         }
 
         private func removeMarkerEffects(_ marker: Symbol, _ strength: Double) {
-            if let row = rows[marker] { objective.insert(row, -strength) } else { objective.insert(marker, -strength) }
+            if let row = rows[marker] { objective.insert(row, -1, strength: strength) } else { objective.insert(marker, -1, strength: strength) }
+        }
+    }
+
+    /// The solver's objective: one row of errors per strength, minimized strongest first.
+    struct Objective {
+        /// The rows by strength, strongest first.
+        private var tiers: [(strength: Double, row: Row)] = []
+
+        private mutating func row(_ strength: Double) -> Row {
+            if let t = tiers.first(where: { $0.strength == strength }) { return t.row }
+            let row = Row()
+            let i = tiers.firstIndex { $0.strength < strength } ?? tiers.count
+            tiers.insert((strength, row), at: i)
+            return row
+        }
+
+        mutating func insert(_ symbol: Symbol, _ coefficient: Double = 1, strength: Double) {
+            row(strength).insert(symbol, coefficient)
+        }
+
+        mutating func insert(_ other: Row, _ coefficient: Double, strength: Double) {
+            row(strength).insert(other, coefficient)
+        }
+
+        func remove(_ symbol: Symbol) { for t in tiers { t.row.remove(symbol) } }
+
+        func substitute(_ symbol: Symbol, _ row: Row) { for t in tiers { t.row.substitute(symbol, row) } }
+
+        /// The non-dummy symbol whose coefficients, strongest first, start with a negative one (entering it
+        /// lowers the strongest errors it changes), with the lowest ID (Bland's rule).
+        func enteringSymbol() -> Symbol {
+            var decided = Set<Symbol>()
+            var best = Symbol.invalid
+            for t in tiers {
+                for (s, c) in t.row.cells where s.kind != .dummy && !decided.contains(s) {
+                    decided.insert(s)
+                    if c < 0, !best.isValid || s.id < best.id { best = s }
+                }
+            }
+            return best
         }
     }
 }

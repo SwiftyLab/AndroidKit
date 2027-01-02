@@ -219,6 +219,53 @@ extension NSAttributedString {
         }
     }
 
+    /// Reads a document: plain text (`NSPlainText`, in `.characterEncoding`, UTF-8 by default) or HTML (`NSHTML`).
+    /// Without a `.documentType` it's HTML when it starts with a tag, plain text otherwise. `dict` gets the
+    /// document type and, for plain text, the encoding.
+    ///
+    /// Differs from iOS: there's no web engine behind HTML, so it reads headings, paragraphs, line breaks, bold,
+    /// italic, underline, lists, preformatted text and character entities, in the system font at 12 points, as
+    /// `UIMarkupTextPrintFormatter` does; CSS, images, tables and links' targets are left out. RTF and RTFD throw
+    /// `CocoaError(.featureUnsupported)`; text that isn't in the encoding throws `CocoaError(.fileReadInapplicableStringEncoding)`.
+    public convenience init(
+        data: Data, options: [NSAttributedString.DocumentReadingOptionKey: Any] = [:],
+        documentAttributes dict: AutoreleasingUnsafeMutablePointer<NSDictionary?>?
+    ) throws {
+        func name(_ value: Any?) -> String? {
+            switch value {
+            case let s as String: return s
+            case let r as any RawRepresentable: return r.rawValue as? String
+            default: return nil
+            }
+        }
+        let raw = (options[.characterEncoding] as? Int).map { UInt($0) } ?? (options[.characterEncoding] as? UInt)
+            ?? String.Encoding.utf8.rawValue
+        let encoding = String.Encoding(rawValue: raw)
+        guard let text = String(data: data, encoding: encoding) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+        let type = name(options[.documentType])
+            ?? (text.drop { $0.isWhitespace }.hasPrefix("<") ? "NSHTML" : text.hasPrefix("{\\rtf") ? "NSRTF" : "NSPlainText")
+        let result: NSAttributedString
+        switch type {
+        case "NSPlainText": result = NSAttributedString(string: text)
+        case "NSHTML": result = _HTMLText.attributedString(text)
+        default: throw CocoaError(.featureUnsupported)
+        }
+        if let dict {
+            var attributes: [String: Any] = [NSAttributedString.DocumentAttributeKey.documentType.rawValue: type]
+            if type == "NSPlainText" { attributes[NSAttributedString.DocumentAttributeKey.characterEncoding.rawValue] = raw }
+            dict.pointee = NSDictionary(dictionary: attributes)
+        }
+        self.init(attributedString: result)
+    }
+
+    /// Reads the document at a file URL, as `init(data:options:documentAttributes:)` does.
+    public convenience init(
+        url: URL, options: [NSAttributedString.DocumentReadingOptionKey: Any] = [:],
+        documentAttributes dict: AutoreleasingUnsafeMutablePointer<NSDictionary?>?
+    ) throws {
+        try self.init(data: Data(contentsOf: url), options: options, documentAttributes: dict)
+    }
+
     /// File wrappers have no contents on Android, so this throws `CocoaError(.featureUnsupported)`.
     public func fileWrapper(from range: NSRange, documentAttributes dict: [NSAttributedString.DocumentAttributeKey: Any] = [:]) throws -> FileWrapper {
         throw CocoaError(.featureUnsupported)

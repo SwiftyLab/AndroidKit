@@ -235,6 +235,19 @@ extension SharedStateTests {
         #expect(sv.contentOffset.x == 900)
     }
 
+    /// A busy main thread gets a drag's moves together: the one that begins the drag is already far along.
+    @Test func aDragThatArrivesAsOneMoveFollowsTheFinger() {
+        let (_, sv, d) = makeScrollView(size: CGSize(width: 300, height: 200), content: CGSize(width: 1200, height: 200))
+        sv.isPagingEnabled = true
+        let id = d.drag(from: CGPoint(x: 280, y: 100), to: CGPoint(x: 80, y: 100), steps: 1, duration: 0.3, lift: false)
+        // Less the 10 points it takes to begin.
+        #expect(near(sv.contentOffset.x, 190))
+        d.time += 0.2
+        d.send(id, .ended, CGPoint(x: 80, y: 100))
+        d.runFrames(sv)
+        #expect(sv.contentOffset.x == 300)
+    }
+
     @Test func delegateCallOrderForAFling() {
         let (_, sv, d) = makeScrollView()
         let recorder = ScrollRecorder()

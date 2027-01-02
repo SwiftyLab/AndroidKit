@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="22000" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" colorMatched="YES">
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22000"/>
+    </dependencies>
+    <objects>
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="IBFixtureSwapOwner" customModule="UIKitTests" customModuleProvider="target">
+            <connections>
+                <outlet property="slot" destination="slt-dd-001" id="out-dd-001"/>
+            </connections>
+        </placeholder>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+        <view contentMode="scaleToFill" id="hst-dd-001">
+            <rect key="frame" x="0.0" y="0.0" width="200" height="100"/>
+            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+            <subviews>
+                <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="slt-dd-001" customClass="IBFixtureSlotView" customModule="UIKitTests" customModuleProvider="target">
+                    <rect key="frame" x="0.0" y="0.0" width="200" height="44"/>
+                    <constraints>
+                        <constraint firstAttribute="height" constant="44" id="cst-dd-001"/>
+                    </constraints>
+                </view>
+            </subviews>
+            <constraints>
+                <constraint firstItem="slt-dd-001" firstAttribute="top" secondItem="hst-dd-001" secondAttribute="top" id="cst-dd-002"/>
+                <constraint firstItem="slt-dd-001" firstAttribute="leading" secondItem="hst-dd-001" secondAttribute="leading" id="cst-dd-003"/>
+                <constraint firstAttribute="trailing" secondItem="slt-dd-001" secondAttribute="trailing" id="cst-dd-004"/>
+            </constraints>
+        </view>
+    </objects>
+</document>

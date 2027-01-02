@@ -18,7 +18,7 @@ extension SharedStateTests {
         UIApplication._shared = app
         UITheme.current = theme
         defer {
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             app._windows = windows
             UIApplication._shared = savedShared
         }
@@ -296,7 +296,7 @@ extension SharedStateTests {
             let grabber = try #require(all(_SheetGrabberView.self, in: wrapper).first)
             #expect(grabber.frame.size == CGSize(width: 32, height: 4))
             change(to: .iOS, in: window)
-            #expect(wrapper._radius == 10 && wrapper.clip.backgroundColor == nil && grabber.frame.size == CGSize(width: 36, height: 5))
+            #expect(wrapper._radius == 38 && wrapper.clip.backgroundColor == nil && grabber.frame.size == CGSize(width: 36, height: 5))
             change(to: .material, in: window)
             sheet.preferredCornerRadius = 40
             window.layoutIfNeeded()

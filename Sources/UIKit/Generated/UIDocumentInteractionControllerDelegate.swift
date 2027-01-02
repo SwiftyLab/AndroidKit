@@ -23,7 +23,7 @@ public protocol UIDocumentInteractionControllerDelegate: NSObjectProtocol {
     func documentInteractionControllerDidDismissOptionsMenu(_ controller: UIDocumentInteractionController)
     func documentInteractionControllerDidEndPreview(_ controller: UIDocumentInteractionController)
     func documentInteractionControllerRectForPreview(_ controller: UIDocumentInteractionController) -> CGRect
-    @MainActor func documentInteractionControllerViewControllerForPreview(_ controller: UIDocumentInteractionController) -> UIViewController
+    @preconcurrency @MainActor func documentInteractionControllerViewControllerForPreview(_ controller: UIDocumentInteractionController) -> UIViewController
     func documentInteractionControllerViewForPreview(_ controller: UIDocumentInteractionController) -> UIView?
     func documentInteractionControllerWillBeginPreview(_ controller: UIDocumentInteractionController)
     func documentInteractionControllerWillPresentOpenInMenu(_ controller: UIDocumentInteractionController)
@@ -37,7 +37,7 @@ extension UIDocumentInteractionControllerDelegate {
     public func documentInteractionControllerDidDismissOptionsMenu(_ controller: UIDocumentInteractionController) {  }
     public func documentInteractionControllerDidEndPreview(_ controller: UIDocumentInteractionController) {  }
     public func documentInteractionControllerRectForPreview(_ controller: UIDocumentInteractionController) -> CGRect { _optionalRequirementDefault("UIDocumentInteractionControllerDelegate.documentInteractionControllerRectForPreview(_:)") }
-    @MainActor public func documentInteractionControllerViewControllerForPreview(_ controller: UIDocumentInteractionController) -> UIViewController { _optionalRequirementDefault("UIDocumentInteractionControllerDelegate.documentInteractionControllerViewControllerForPreview(_:)") }
+    @preconcurrency @MainActor public func documentInteractionControllerViewControllerForPreview(_ controller: UIDocumentInteractionController) -> UIViewController { _optionalRequirementDefault("UIDocumentInteractionControllerDelegate.documentInteractionControllerViewControllerForPreview(_:)") }
     public func documentInteractionControllerViewForPreview(_ controller: UIDocumentInteractionController) -> UIView? { nil }
     public func documentInteractionControllerWillBeginPreview(_ controller: UIDocumentInteractionController) {  }
     public func documentInteractionControllerWillPresentOpenInMenu(_ controller: UIDocumentInteractionController) {  }

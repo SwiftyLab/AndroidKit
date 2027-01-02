@@ -14,10 +14,10 @@ extension SharedStateTests {
         let platform = HeadlessPlatform(assetDirectory: folder.path)
         Platforms.current = platform
         SystemPlatforms.override = HeadlessSystem()
-        UITheme.current = .iOS
+        UITheme.current = .iOSCompatible
         UITheme._source.value = .none
         defer {
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             Platforms.current = previous
             SystemPlatforms.override = nil
             UIApplication._shared = shared
@@ -36,7 +36,7 @@ extension SharedStateTests {
 
     @Test func noFileLeavesTheDefault() throws {
         try launch(nil) { errors in
-            #expect(UITheme.current == .iOS && errors.isEmpty)
+            #expect(UITheme.current == .iOSCompatible && errors.isEmpty)
         }
     }
 
@@ -98,7 +98,7 @@ extension SharedStateTests {
 
     @Test(arguments: ["{", "[]", "\"material\"", #"{"base": "nope"}"#]) func badFilesFallBackToTheDefault(_ file: String) throws {
         try launch(file) { errors in
-            #expect(UITheme.current == .iOS)
+            #expect(UITheme.current == .iOSCompatible)
             #expect(errors.count == 1 && errors[0].contains("assets/AndroidKit/theme.json"))
         }
     }

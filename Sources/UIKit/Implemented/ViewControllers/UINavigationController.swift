@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 /// A navigation stack, laid out as on iOS: the top controller's view fills the container, under a translucent
 /// navigation bar (and toolbar), whose heights reach it as safe area insets. The bar's large title and search
 /// bar collapse as the top controller's scroll view scrolls (see `_ScrollTracking`).
-@MainActor open class UINavigationController: UIViewController {
+@preconcurrency @MainActor open class UINavigationController: UIViewController {
     public init(rootViewController: UIViewController) {
         _navigationBar = UINavigationBar(frame: .zero)
         _toolbar = UIToolbar(frame: .zero)
@@ -98,6 +98,7 @@ import DeveloperToolsSupport
     /// transition can put all of it back (a pop to root takes several controllers off at once).
     private var _stackBeforeChange: [UIViewController]?
     private var _interactive: _InteractivePop?
+    private var _barContainerBehavior: UIBarContainerBehavior = .automatic
 
     open var viewControllers: [UIViewController] {
         get { _stack }
@@ -129,8 +130,20 @@ import DeveloperToolsSupport
     }
 
     open func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
+        _setViewControllers(viewControllers, animated: animated, allowingNavigationControllers: false)
+    }
+
+    /// Replaces the stack. A tab group's navigation controller holds a nested group's own one, which an app
+    /// can't put in a stack.
+    final func _setViewControllers(_ viewControllers: [UIViewController], animated: Bool, allowingNavigationControllers: Bool) {
         var unique: [UIViewController] = []
-        for vc in viewControllers where !unique.contains(where: { $0 === vc }) { unique.append(vc) }
+        for vc in viewControllers {
+            precondition(!unique.contains(where: { $0 === vc }), "UIKit: a navigation stack can't hold \(vc) more than once")
+            precondition(allowingNavigationControllers || !(vc is UINavigationController),
+                         "UIKit: a navigation controller can't be pushed onto a navigation stack")
+            unique.append(vc)
+            Self._takeFromOtherStack(vc, into: self)
+        }
         if _interactive != nil { _cancelInteractivePop(animated: false) }
         let oldTop = topViewController
         let newTop = unique.last
@@ -151,7 +164,11 @@ import DeveloperToolsSupport
     }
 
     open func pushViewController(_ viewController: UIViewController, animated: Bool) {
-        guard !_stack.contains(where: { $0 === viewController }) else { return }
+        // As on iOS, pushing a controller that's already in the stack, or a navigation controller, ends the app.
+        precondition(!_stack.contains(where: { $0 === viewController }),
+                     "UIKit: \(viewController) is already in this navigation stack and can't be pushed again")
+        precondition(!(viewController is UINavigationController), "UIKit: a navigation controller can't be pushed onto a navigation stack")
+        Self._takeFromOtherStack(viewController, into: self)
         if _interactive != nil { _cancelInteractivePop(animated: false) }
         if _stackBeforeChange == nil { _stackBeforeChange = _stack }
         addChild(viewController)
@@ -159,6 +176,13 @@ import DeveloperToolsSupport
         _stack.append(viewController)
         viewController._moving = .toParent
         _stackChanged(operation: .push, animated: animated)
+    }
+
+    /// A controller another navigation controller holds leaves that stack, as it does on iOS when it's pushed here.
+    private static func _takeFromOtherStack(_ viewController: UIViewController, into navigation: UINavigationController) {
+        guard let other = viewController.parent as? UINavigationController, other !== navigation else { return }
+        other._stack.removeAll { $0 === viewController }
+        if other._displayed === viewController { other._displayed = nil }
     }
 
     @discardableResult
@@ -292,9 +316,10 @@ import DeveloperToolsSupport
         delegate?.navigationController(self, willShow: to, animated: animated)
         // The delegate's animation controller, if any, runs instead of the slide (Presentation/NavigationTransitions.swift).
         let animator = animated ? from.flatMap { delegate?.navigationController(self, animationControllerFor: operation, from: $0, to: to) } : nil
+        // The incoming view loads before the outgoing controller hears it will disappear, as on iOS.
+        let toView = to.view!
         if visible { from?._beginAppearance(false, animated: animated); to._beginAppearance(true, animated: animated) }
         let push = operation != .pop
-        let toView = to.view!
         if push || from?.viewIfLoaded?.superview !== view {
             view.insertSubview(toView, belowSubview: _navigationBar)
         } else if let fromView = from?.viewIfLoaded {
@@ -860,7 +885,7 @@ import DeveloperToolsSupport
         g.extendsUp = view.safeAreaInsets.top
         if let search = _activeSearch, search._navigationItem === item, search.hidesNavigationBarDuringPresentation {
             g.rowHidden = true
-            g.searchFull = _navigationBar._searchHeight
+            g.searchFull = _navigationBar._searchHeight(for: item)
             g.search = g.searchFull
             g.row = _navigationBar._rowHeight
             return g
@@ -868,7 +893,7 @@ import DeveloperToolsSupport
         g.prompt = item.prompt != nil ? UINavigationBar._promptHeight : 0
         g.row = _navigationBar._rowHeight
         g.largeFull = _navigationBar._largeTitleAreaHeight(for: item, below: Array(items.dropLast()))
-        g.searchFull = item.searchController != nil ? _navigationBar._searchHeight : 0
+        g.searchFull = _navigationBar._searchHeight(for: item)
         let hidesSearch = item.hidesSearchBarWhenScrolling && _activeSearch?._navigationItem !== item
         // How far the content has scrolled from its rest (negative when pulled down); collapsing only
         // follows content that runs under the bar.
@@ -1038,6 +1063,13 @@ import DeveloperToolsSupport
         guard _interactive == nil, let vc = _displayed, _trackedScrollView(for: vc) === scrollView
                 || vc.contentScrollView(for: .bottom) === scrollView else { return }
         UIView.performWithoutAnimation { _layoutBars() }
+    }
+
+    /// Whether the bars join a container shared with nearby bars or stay their own. Stored: AndroidKit's bars
+    /// are always drawn by this controller alone.
+    open var barContainerBehavior: UIBarContainerBehavior {
+        get { _barContainerBehavior }
+        set { _barContainerBehavior = newValue }
     }
 
     // MARK: @generated stubs begin UINavigationController

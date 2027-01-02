@@ -27,7 +27,7 @@ import DeveloperToolsSupport
 }
 
 /// A deprecated alert, shown as a `UIAlertController` of style `.alert`.
-@MainActor open class UIAlertView: UIView {
+@preconcurrency @MainActor open class UIAlertView: UIView {
     private var _title = ""
     private var _buttons: [String] = []
     private var _alert: UIAlertController?
@@ -52,7 +52,7 @@ import DeveloperToolsSupport
         if let cancelButtonTitle { cancelButtonIndex = addButton(withTitle: cancelButtonTitle) }
     }
 
-    @MainActor public convenience init(title: String, message: String, delegate: (any UIAlertViewDelegate)?, cancelButtonTitle: String?,
+    @preconcurrency @MainActor public convenience init(title: String, message: String, delegate: (any UIAlertViewDelegate)?, cancelButtonTitle: String?,
                                        otherButtonTitles firstButtonTitle: String, _ moreButtonTitles: String...) {
         self.init(title: title, message: message, delegate: delegate as Any?, cancelButtonTitle: cancelButtonTitle)
         addButton(withTitle: firstButtonTitle)
@@ -154,7 +154,7 @@ import DeveloperToolsSupport
 
 /// A deprecated action sheet, shown as a `UIAlertController` of style `.actionSheet` (a popover from its
 /// source in regular widths).
-@MainActor open class UIActionSheet: UIView {
+@preconcurrency @MainActor open class UIActionSheet: UIView {
     private var _title = ""
     private var _buttons: [String] = []
     private var _alert: UIAlertController?
@@ -175,7 +175,7 @@ import DeveloperToolsSupport
         _setUp(title: title, delegate: delegate, cancel: cancelButtonTitle, destructive: destructiveButtonTitle, others: [])
     }
 
-    @MainActor public convenience init(title: String?, delegate: (any UIActionSheetDelegate)?, cancelButtonTitle: String?,
+    @preconcurrency @MainActor public convenience init(title: String?, delegate: (any UIActionSheetDelegate)?, cancelButtonTitle: String?,
                                        destructiveButtonTitle: String?, otherButtonTitles firstButtonTitle: String, _ moreButtonTitles: String...) {
         self.init(frame: .zero)
         _setUp(title: title, delegate: delegate, cancel: cancelButtonTitle, destructive: destructiveButtonTitle,

@@ -1,0 +1,8 @@
+# PhotosUI API that has no counterpart on Android. Lines: <iOS path>\t<reason>.
+PHSharedAlbumCreationConfiguration	iCloud Shared Albums are an Apple service
+PHSharedAlbumCreationResult	iCloud Shared Albums are an Apple service
+PHSharedAlbumCreationSharingPolicy	iCloud Shared Albums are an Apple service
+PHSharedAlbumCreationViewController	iCloud Shared Albums are an Apple service
+PHSharedAlbumCustomizationViewController	iCloud Shared Albums are an Apple service
+PHSharedAlbumPostingViewController	iCloud Shared Albums are an Apple service
+PHContentEditingController	Photos editing extensions are an iOS app extension point

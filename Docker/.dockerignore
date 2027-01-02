@@ -4,3 +4,6 @@
 !Dockerfile
 !android-build.sh
 !cache/swift-*-RELEASE_android.artifactbundle.tar.gz
+!Dockerfile.gradle
+!gradle-entry.sh
+!cache/gradle-*-bin.zip

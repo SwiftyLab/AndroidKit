@@ -85,3 +85,30 @@ extension UITheme {
         motion: .iOS
     ))
 }
+
+extension UITheme {
+    /// The look of iOS before iOS 26, which apps keep with `UIDesignRequiresCompatibility` in their Info.plist: bar
+    /// items without glass and with the back title in a 44-point bar, a tab bar across the screen with gray items,
+    /// sheets that reach the screen's edges and shrink the screen behind them back at full height, and segmented
+    /// controls with rounded corners and dividers.
+    public static let iOSCompatible: UITheme = {
+        var theme = UITheme.iOS
+        theme.name = "iOS Compatible"
+        var controls = theme.controls
+        controls.navigationBar.glass = nil
+        controls.navigationBar.height = 44
+        controls.navigationBar.showsBackTitle = true
+        controls.navigationBar.backMargin = 8
+        controls.tabBar.floating = nil
+        controls.tabBar.icon = UITheme.StyleColor(UITheme.Color(.systemGray))
+        controls.tabBar.content = UITheme.StyleColor(UITheme.Color(.systemGray))
+        controls.sheet.floating = nil
+        controls.sheet.corner = .radius(10)
+        controls.sheet.shrinksPresenter = true
+        controls.segmentedControl.trackCorner = .radius(8.91)
+        controls.segmentedControl.selectionCorner = .radius(6.93)
+        controls.segmentedControl.showsDividers = nil
+        theme.controls = controls
+        return theme
+    }()
+}

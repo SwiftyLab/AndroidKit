@@ -17,6 +17,6 @@ import Symbols
 import DeveloperToolsSupport
 
 public protocol UIAccessibilityContentSizeCategoryImageAdjusting: NSObjectProtocol {
-    @MainActor var adjustsImageSizeForAccessibilityContentSizeCategory: Bool { get set }
+    @preconcurrency @MainActor var adjustsImageSizeForAccessibilityContentSizeCategory: Bool { get set }
 }
 

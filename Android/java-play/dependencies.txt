@@ -1,0 +1,28 @@
+# Google's Play and Firebase libraries AndroidKit has bridges to. Put the ones the app wants in its DEPENDENCIES file
+# (PACKAGING=gradle, see docs/uikit/packaging.md): a bridge is compiled into the APK only when its library is listed
+# there, with any version. The "# bridge" lines say which folder of Android/java-play each library turns on. The
+# versions below are the ones the bridges were built against.
+#
+# StoreKit: AppStore.requestReview and SKStoreReviewController, on Play's In-App Review.
+# bridge review com.google.android.play:review
+com.google.android.play:review:2.0.2
+# StoreKit: products, purchases and transactions, on Google Play Billing.
+# bridge billing com.android.billingclient:billing
+com.android.billingclient:billing:9.2.1
+# DeviceCheck: DCDevice tokens, on the Play Integrity API.
+# bridge integrity com.google.android.play:integrity
+com.google.android.play:integrity:1.7.0
+# DeclaredAgeRange: on the Play Age Signals API.
+# bridge agesignals com.google.android.play:age-signals
+com.google.android.play:age-signals:0.0.6
+# PassKit: Apple Pay's payment sheet, on the Google Pay API.
+# bridge wallet com.google.android.gms:play-services-wallet
+com.google.android.gms:play-services-wallet:20.0.0
+# PassKit: identity documents, on Credential Manager's digital credentials.
+# bridge credentials androidx.credentials:credentials
+androidx.credentials:credentials:1.6.0
+androidx.credentials:credentials-play-services-auth:1.6.0
+# UserNotifications: remote notifications, on Firebase Cloud Messaging. The app also needs its Firebase project's
+# values (google-services.json's, as Android resources).
+# bridge messaging com.google.firebase:firebase-messaging
+com.google.firebase:firebase-messaging:26.0.3

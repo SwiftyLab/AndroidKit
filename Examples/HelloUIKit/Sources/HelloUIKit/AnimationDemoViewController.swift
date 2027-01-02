@@ -13,6 +13,11 @@ final class AnimationDemoViewController: UIViewController {
     private var bounce: UIDynamicItemBehavior?
     private let playground = PlaygroundView()
     private var dropped = 0
+    private let fieldArea = PlaygroundView()
+    private let fieldBall = BallView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+    private var fieldDynamics: UIDynamicAnimator?
+    private var fieldDamping: UIDynamicItemBehavior?
+    private var spring: UIFieldBehavior?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -44,6 +49,7 @@ final class AnimationDemoViewController: UIViewController {
         stack.addArrangedSubview(gradientCard())
         stack.addArrangedSubview(blurCard())
         stack.addArrangedSubview(dynamicsCard())
+        stack.addArrangedSubview(fieldCard())
     }
 
 
@@ -355,14 +361,18 @@ final class AnimationDemoViewController: UIViewController {
     }
 
     private func blurCard() -> UIView {
-        let effects: [UIBlurEffect.Style] = [.systemMaterial, .systemThinMaterial, .dark]
+        let effects: [() -> UIVisualEffect] = [
+            { UIBlurEffect(style: .systemMaterial) }, { UIBlurEffect(style: .systemThinMaterial) },
+            { UIBlurEffect(style: .dark) }, { UIGlassEffect() },
+        ]
         var index = 0
-        let effectView = UIVisualEffectView(effect: UIBlurEffect(style: effects[0]))
-        let (card, area) = card("Blur", "A UIVisualEffectView over moving shapes; the effect change animates.",
+        let effectView = UIVisualEffectView(effect: effects[0]())
+        let (card, area) = card("Blur", "A UIVisualEffectView over moving shapes, then glass; the effect change animates, "
+                                    + "and the effect takes the view's corner radius.",
                                 height: 160, buttons: [("Change", {
             index = (index + 1) % (effects.count + 1)
             UIView.animate(withDuration: 0.5) {
-                effectView.effect = index < effects.count ? UIBlurEffect(style: effects[index]) : nil
+                effectView.effect = index < effects.count ? effects[index]() : nil
             }
         })])
         let colors: [UIColor] = [.systemPink, .systemYellow, .systemTeal, .systemPurple]
@@ -381,8 +391,8 @@ final class AnimationDemoViewController: UIViewController {
         label.textAlignment = .center
         label.translatesAutoresizingMaskIntoConstraints = false
         effectView.contentView.addSubview(label)
+        // No clipsToBounds: the blur, its tint and glass's rim take the corner radius themselves, as on iOS.
         effectView.layer.cornerRadius = 16
-        effectView.clipsToBounds = true
         effectView.translatesAutoresizingMaskIntoConstraints = false
         area.addSubview(effectView)
         NSLayoutConstraint.activate([
@@ -419,7 +429,71 @@ final class AnimationDemoViewController: UIViewController {
         return card
     }
 
+    private func fieldCard() -> UIView {
+        let (card, area) = card("Spring field", "A field pulls the ball back to the middle: drag it or fling it, and it settles.",
+                                height: 200, buttons: [
+                                    ("Fling", { [weak self] in self?.fling() }),
+                                ])
+        fieldArea.translatesAutoresizingMaskIntoConstraints = false
+        fieldArea.onLayout = { [weak self] in
+            guard let self, self.fieldDynamics == nil, self.fieldArea.bounds.width > 0 else { return }
+            self.startField()
+        }
+        fieldBall.backgroundColor = .systemIndigo
+        fieldBall.layer.cornerRadius = 22
+        fieldBall.addGestureRecognizer(UIPanGestureRecognizer { [weak self] g in self?.dragBall(g as! UIPanGestureRecognizer) })
+        fieldArea.addSubview(fieldBall)
+        area.addSubview(fieldArea)
+        NSLayoutConstraint.activate([
+            fieldArea.topAnchor.constraint(equalTo: area.topAnchor),
+            fieldArea.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+            fieldArea.leadingAnchor.constraint(equalTo: area.leadingAnchor),
+            fieldArea.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+        ])
+        return card
+    }
+
     // MARK: Dynamics
+
+    private func startField() {
+        let animator = UIDynamicAnimator(referenceView: fieldArea)
+        let middle = CGPoint(x: fieldArea.bounds.midX, y: fieldArea.bounds.midY)
+        fieldBall.center = CGPoint(x: 40, y: 40)
+        let spring = UIFieldBehavior.springField()
+        spring.position = middle
+        spring.strength = 2.56
+        spring.addItem(fieldBall)
+        let damping = UIDynamicItemBehavior(items: [fieldBall])
+        damping.density = 0.1
+        damping.resistance = 12.8
+        damping.allowsRotation = false
+        animator.addBehavior(damping)
+        animator.addBehavior(spring)
+        fieldDynamics = animator
+        fieldDamping = damping
+        self.spring = spring
+    }
+
+    private func dragBall(_ pan: UIPanGestureRecognizer) {
+        guard let fieldDynamics, let spring, let fieldDamping else { return }
+        switch pan.state {
+        case .began:
+            fieldDynamics.removeBehavior(spring)
+        case .changed:
+            let t = pan.translation(in: fieldArea)
+            fieldBall.center = CGPoint(x: fieldBall.center.x + t.x, y: fieldBall.center.y + t.y)
+            pan.setTranslation(.zero, in: fieldArea)
+            fieldDynamics.updateItem(usingCurrentState: fieldBall)
+        default:
+            let v = fieldDamping.linearVelocity(for: fieldBall), fling = pan.velocity(in: fieldArea)
+            fieldDamping.addLinearVelocity(CGPoint(x: fling.x - v.x, y: fling.y - v.y), for: fieldBall)
+            fieldDynamics.addBehavior(spring)
+        }
+    }
+
+    private func fling() {
+        fieldDamping?.addLinearVelocity(CGPoint(x: 1400, y: -900), for: fieldBall)
+    }
 
     private func startDynamics() {
         let animator = UIDynamicAnimator(referenceView: playground)

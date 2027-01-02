@@ -21,8 +21,8 @@ import DeveloperToolsSupport
 ///
 /// `isBaselineRelativeArrangement` is stored but ignored: spacing in vertical stacks is always measured
 /// between frames, not baselines. Baseline alignment uses the approximate baselines described in
-/// README's Auto Layout section.
-@MainActor open class UIStackView: UIView {
+/// docs/uikit/layout-and-gestures.md, "Auto Layout".
+@preconcurrency @MainActor open class UIStackView: UIView {
     private var _arranged: [UIView] = []
     private var _customSpacing: [ObjectIdentifier: CGFloat] = [:]
     private var _arrangementConstraints: [NSLayoutConstraint] = []
@@ -75,6 +75,8 @@ import DeveloperToolsSupport
     /// Adds `view` as a subview too if it isn't one.
     open func insertArrangedSubview(_ view: UIView, at stackIndex: Int) {
         guard view !== self else { return }
+        precondition(stackIndex >= 0 && stackIndex <= _arranged.count,
+                     "UIKit: arranged subview index \(stackIndex) is out of bounds: it can be 0 through \(_arranged.count)")
         _arranged.removeAll { $0 === view }
         _arranged.insert(view, at: min(max(0, stackIndex), _arranged.count))
         view.translatesAutoresizingMaskIntoConstraints = false
@@ -127,10 +129,12 @@ import DeveloperToolsSupport
     /// Remakes the arrangement's constraints (UIKit's "UISV-" constraints).
     private func _arrange() {
         _needsArrangement = false
-        NSLayoutConstraint.deactivate(_arrangementConstraints)
-        _arrangementConstraints = []
-        for g in _spacingGuides { removeLayoutGuide(g) }
-        _spacingGuides = []
+        let previous = _arrangementConstraints
+        if !_spacingGuides.isEmpty {
+            NSLayoutConstraint.deactivate(previous.filter { c in _spacingGuides.contains { c._references($0) } })
+            for g in _spacingGuides { removeLayoutGuide(g) }
+            _spacingGuides = []
+        }
 
         let horizontal = axis == .horizontal
         let lead: NSLayoutConstraint.Attribute = horizontal ? .leading : .top
@@ -155,17 +159,50 @@ import DeveloperToolsSupport
             cs.append(c)
         }
 
+        let baseline = horizontal && (alignment == .firstBaseline || alignment == .lastBaseline)
         let views = _arranged.filter { $0.superview === self }
         let visible = views.filter { !$0.isHidden }
-        for v in views where v.isHidden {
-            add(v, size, constant: 0, "UISV-hiding")
-            add(v, lead, .equal, canvas, lead, "UISV-hiding")
-            add(v, crossLead, .equal, canvas, crossLead, "UISV-hiding")
+        // As on iOS, a hidden view collapses just short of required, so a required size of the app's wins
+        // without a conflict; it takes no room (nor spacing) in the arrangement, sitting weakly after the visible
+        // view before it (half a spacing after it when a visible view follows, else against it) or against the
+        // one after it, aligned with the first visible view.
+        let hiding = UILayoutPriority(999.999), weak = UILayoutPriority(50)
+        for (i, v) in views.enumerated() where v.isHidden {
+            add(v, size, constant: 0, priority: hiding, "UISV-hiding")
+            if let before = views[..<i].last(where: { !$0.isHidden }) {
+                let between = views[(i + 1)...].contains { !$0.isHidden }
+                add(v, lead, .equal, before, trail, constant: between ? _spacing(after: before) / 2 : 0, priority: weak,
+                    "UISV-spacing-hidden")
+            } else if let after = views[(i + 1)...].first(where: { !$0.isHidden }) {
+                add(after, lead, .equal, v, trail, priority: weak, "UISV-spacing-hidden")
+            } else {
+                add(v, lead, .equal, canvas, lead, priority: weak, "UISV-spacing-hidden")
+            }
+            let reference: AnyObject = visible.first ?? canvas
+            switch alignment {
+            case .trailing: add(v, crossTrail, .equal, reference, crossTrail, "UISV-alignment")
+            case .center: add(v, crossCenter, .equal, reference, crossCenter, "UISV-alignment")
+            case .fill:
+                add(v, crossLead, .equal, reference, crossLead, "UISV-alignment")
+                add(v, crossTrail, .equal, reference, crossTrail, "UISV-alignment")
+            default: add(v, crossLead, .equal, reference, crossLead, "UISV-alignment")
+            }
         }
 
-        // The stack hugs its content where nothing else sizes it.
+        // The stack hugs its content where nothing else sizes it. A view with nothing sizing it (an empty
+        // container) stays at zero along the axis rather than going below to let the stack shrink further.
+        // iOS has no such constraint, so it stays short of required: it never conflicts with the app's.
+        for v in visible { add(v, size, .greaterThanOrEqual, constant: 0, priority: hiding, "UISV-nonnegative-size") }
         add(canvas, size, constant: 0, priority: UILayoutPriority(1), "UISV-canvas-fit")
-        add(canvas, crossSize, constant: 0, priority: UILayoutPriority(1), "UISV-canvas-fit")
+        // Across the axis, an alignment that doesn't stretch the views wraps them just above
+        // `fittingSizeLevel`, as iOS's spanning guide does, so a self-sizing cell measured at a large estimate
+        // still hugs them; views that size nothing there (an empty spacer) stay at zero. A baseline alignment
+        // only hugs them weakly, as on iOS.
+        let wraps = alignment != .fill && !baseline
+        add(canvas, crossSize, constant: 0, priority: UILayoutPriority(wraps ? 51 : 1), wraps ? "UISV-spanning-fit" : "UISV-canvas-fit")
+        if alignment != .fill {
+            for v in visible { add(v, crossSize, constant: 0, priority: UILayoutPriority(25), "UISV-ambiguity-suppression") }
+        }
 
         if let first = visible.first, let last = visible.last {
             add(first, lead, .equal, canvas, lead, "UISV-canvas-connection")
@@ -220,7 +257,10 @@ import DeveloperToolsSupport
                     add(g, trail, .equal, b, center, "UISV-distributing-edge")
                 }
                 if let firstGuide {
-                    add(g, size, .equal, firstGuide, size, priority: UILayoutPriority(999), "UISV-distributing")
+                    // Equal centers give way to the views' compression resistance, as on iOS: views that only
+                    // just fit keep their sizes at the minimum spacing.
+                    let equal = UILayoutPriority(distribution == .equalSpacing ? 999 : 149)
+                    add(g, size, .equal, firstGuide, size, priority: equal, "UISV-distributing")
                 } else {
                     firstGuide = g
                 }
@@ -231,7 +271,6 @@ import DeveloperToolsSupport
         }
 
         // Across the axis.
-        let baseline = horizontal && (alignment == .firstBaseline || alignment == .lastBaseline)
         let baselineAttribute: NSLayoutConstraint.Attribute = alignment == .firstBaseline ? .firstBaseline : .lastBaseline
         for (i, v) in visible.enumerated() {
             switch alignment {
@@ -258,8 +297,27 @@ import DeveloperToolsSupport
             }
         }
 
-        _arrangementConstraints = cs
-        NSLayoutConstraint.activate(cs)
+        // Constraints the arrangement keeps stay as they are, so hiding a view or arranging again with nothing
+        // changed touches only what differs, as on iOS, rather than sending the whole tree through the solver.
+        var unmatched = previous.filter(\.isActive)
+        var kept: [NSLayoutConstraint] = []
+        var added: [NSLayoutConstraint] = []
+        for c in cs {
+            if let i = unmatched.firstIndex(where: { Self._sameArrangement($0, c) }) {
+                kept.append(unmatched.remove(at: i))
+            } else {
+                added.append(c)
+            }
+        }
+        NSLayoutConstraint.deactivate(unmatched)
+        _arrangementConstraints = kept + added
+        NSLayoutConstraint.activate(added)
+    }
+
+    private static func _sameArrangement(_ a: NSLayoutConstraint, _ b: NSLayoutConstraint) -> Bool {
+        a.firstItem === b.firstItem && a.secondItem === b.secondItem && a.firstAttribute == b.firstAttribute
+            && a.secondAttribute == b.secondAttribute && a.relation == b.relation && a.multiplier == b.multiplier
+            && a.constant == b.constant && a.priority == b.priority && a.identifier == b.identifier
     }
 
     // MARK: @generated stubs begin UIStackView

@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// optional Cancel button that slides in, and an optional scope bar below. The bar is the field's delegate
 /// and passes editing on to its own delegate, as iOS does; the keyboard's action key is Search. Its measurements are the
 /// theme's (`UITheme.Controls.SearchBar`).
-@MainActor open class UISearchBar: UIView, UIBarPositioning, UITextInputTraits, UILookToDictateCapable {
+@preconcurrency @MainActor open class UISearchBar: UIView, UIBarPositioning, UITextInputTraits, UILookToDictateCapable {
     private let _field = UISearchTextField()
     private let _fieldDelegate = _SearchFieldDelegate()
     private let _cancelButton = UIButton(type: .system)
@@ -92,6 +92,8 @@ import DeveloperToolsSupport
     // MARK: Text
 
     open weak var delegate: (any UISearchBarDelegate)?
+    /// Called when the field's selection changes while it's edited (SwiftUI's `searchSelection`).
+    package var _selectionDidChange: (@MainActor () -> Void)?
 
     open var searchTextField: UISearchTextField { _field }
 
@@ -275,9 +277,16 @@ import DeveloperToolsSupport
 
     private var _showsScope: Bool { showsScopeBar && (scopeButtonTitles?.count ?? 0) > 1 }
 
+    /// How much taller the scope buttons make the bar: a navigation bar that holds it adds this to its search row.
+    var _scopeBarHeight: CGFloat { _showsScope ? _searchStyle.scopeHeight : 0 }
+
     private func _sizeChanged() {
         invalidateIntrinsicContentSize()
         setNeedsLayout()
+        // A navigation bar sizes its search row from the bar, so it lays out again too.
+        var view = superview
+        while let current = view, !(current is UINavigationBar) { view = current.superview }
+        (view as? UINavigationBar)?._controller?._barNeedsLayout()
     }
 
     // MARK: Images and adjustments
@@ -548,6 +557,7 @@ final class _SearchFieldDelegate: NSObject, UITextFieldDelegate {
         searchBar?._shouldChange(range, string) ?? true
     }
     func textFieldShouldClear(_ textField: UITextField) -> Bool { true }
+    func textFieldDidChangeSelection(_ textField: UITextField) { searchBar?._selectionDidChange?() }
     /// Search: the delegate's `searchBarSearchButtonClicked`; the field keeps editing, as on iOS.
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         searchBar?._searchPressed()

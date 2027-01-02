@@ -15,7 +15,7 @@ extension SharedStateTests {
     }
 
     private func withApp(_ body: (UIWindow, UIViewController) throws -> Void) rethrows {
-        defer { UITheme.current = .iOS }
+        defer { UITheme.current = .iOSCompatible }
         let app = UIApplication._shared ?? UIApplication(), savedShared = UIApplication._shared, windows = app._windows
         UIApplication._shared = app
         defer { app._windows = windows; UIApplication._shared = savedShared }
@@ -63,7 +63,7 @@ extension SharedStateTests {
 
             UITheme.current = Self.green // the same look: nothing to tell
             #expect(heard == 1)
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             #expect(heard == 2)
             #expect(label.font.pointSize == 17)
         }

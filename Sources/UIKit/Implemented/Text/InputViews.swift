@@ -23,7 +23,7 @@ import DeveloperToolsSupport
 // first responder, and a tap on it brings the view back), as it hides the system keyboard.
 
 /// A view with the keyboard's background, for input and accessory views.
-@MainActor open class UIInputView: UIView {
+@preconcurrency @MainActor open class UIInputView: UIView {
     private var _style: UIInputView.Style = .default
 
     public init(frame: CGRect, inputViewStyle: UIInputView.Style) {
@@ -62,7 +62,7 @@ import DeveloperToolsSupport
 /// it's also the base of keyboard extensions, which Android doesn't load: here it works inside the app, its
 /// `textDocumentProxy` editing the first responder. There's one input mode (the app's own), so it never needs
 /// an input mode switch key and `advanceToNextInputMode()` does nothing.
-@MainActor open class UIInputViewController: UIViewController, UITextInputDelegate {
+@preconcurrency @MainActor open class UIInputViewController: UIViewController, UITextInputDelegate {
     private lazy var _proxy = _TextDocumentProxy(controller: self)
 
     open override func loadView() {

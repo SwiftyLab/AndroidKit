@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIDynamicItem: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIDynamicItem: NSObjectProtocol {
     var bounds: CGRect { get }
     var center: CGPoint { get set }
     var collisionBoundingPath: UIBezierPath { get }

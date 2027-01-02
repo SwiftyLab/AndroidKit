@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIPasteConfigurationSupporting: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIPasteConfigurationSupporting: NSObjectProtocol {
     func canPaste(_ itemProviders: [NSItemProvider]) -> Bool
     func paste(itemProviders: [NSItemProvider])
     var pasteConfiguration: UIPasteConfiguration? { get set }

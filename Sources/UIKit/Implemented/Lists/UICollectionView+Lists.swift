@@ -70,7 +70,7 @@ extension UICollectionView {
         let ip = a.indexPath
         let visible = _visibleCellsByIndexPath[ip]
         if let visible { _reconfiguring[ip] = visible }
-        let cell = ds.collectionView(self, cellForItemAt: _dataIndexPath(ip))
+        let cell = _cellFromDataSource(ds, for: a, measuring: true)
         _reconfiguring[ip] = nil
         cell._listInfo = a._listInfo
         cell._setEditing(isEditing, animated: false)
@@ -91,8 +91,7 @@ extension UICollectionView {
         if let existing = _visibleSupplementary[key] {
             view = existing
         } else {
-            guard let ds = dataSource,
-                  let v = _OptionalRequirement.probe({ ds.collectionView(self, viewForSupplementaryElementOfKind: kind, at: a.indexPath) }) else { return nil }
+            guard let ds = dataSource, let v = _supplementaryFromDataSource(ds, for: a, measuring: true) else { return nil }
             v._elementKind = kind
             view = v
             made = true
@@ -248,7 +247,12 @@ extension UICollectionView {
     func _orthogonalScrollerDidScroll(_ scroller: _UICollectionViewOrthogonalScrollView) {
         guard let layout = collectionViewLayout as? UICollectionViewCompositionalLayout else { return }
         let vertical = layout.configuration.scrollDirection == .vertical
-        let o = vertical ? scroller.contentOffset.x : scroller.contentOffset.y
+        var o = vertical ? scroller.contentOffset.x : scroller.contentOffset.y
+        // Moved by the app rather than a drag or an animation: a paging section goes to its nearest page at the
+        // next layout, as on iOS.
+        if !scroller._isUpdating, !scroller.isTracking, !scroller._isMoving {
+            o = layout._snappedOrthogonalOffset(section: scroller.section, offset: o)
+        }
         guard layout._orthogonalOffsets[scroller.section] != o else { return }
         layout._orthogonalOffsets[scroller.section] = o
         setNeedsLayout()
@@ -623,18 +627,18 @@ extension UICollectionViewListCell {
 // MARK: - Swipe actions owner
 
 extension UICollectionView: _UISwipeActionsOwner {
-    func _swipeConfiguration(at indexPath: IndexPath, leading: Bool) -> UISwipeActionsConfiguration? {
+    package func _swipeConfiguration(at indexPath: IndexPath, leading: Bool) -> UISwipeActionsConfiguration? {
         guard let layout = collectionViewLayout as? UICollectionViewCompositionalLayout,
               let section = layout._sections.first(where: { $0.index == indexPath.section }), let list = section.section._list else { return nil }
         let provider = leading ? list.configuration.leadingSwipeActionsConfigurationProvider : list.configuration.trailingSwipeActionsConfigurationProvider
         return provider?(indexPath)
     }
 
-    func _swipeIndexPath(at point: CGPoint) -> IndexPath? { indexPathForItem(at: point) }
+    package func _swipeIndexPath(at point: CGPoint) -> IndexPath? { indexPathForItem(at: point) }
 
-    func _swipeCell(at indexPath: IndexPath) -> UIView? { cellForItem(at: indexPath) }
+    package func _swipeCell(at indexPath: IndexPath) -> UIView? { cellForItem(at: indexPath) }
 
-    func _swipeStateDidChange(_ cell: UIView, swiped: Bool) {
+    package func _swipeStateDidChange(_ cell: UIView, swiped: Bool) {
         (cell as? UICollectionViewCell)?._isSwiped = swiped
         if !swiped { setNeedsLayout() }
     }

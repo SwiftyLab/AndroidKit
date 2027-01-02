@@ -19,7 +19,7 @@ import DeveloperToolsSupport
 ///
 /// A navigation controller's bar extends its background up behind the status bar, as on iOS; its frame is
 /// the part below. A bar used on its own lays its rows out from the top of its bounds.
-@MainActor open class UINavigationBar: UIView, UIBarPositioning, _BarItemHost {
+@preconcurrency @MainActor open class UINavigationBar: UIView, UIBarPositioning, _BarItemHost {
     weak var _controller: UINavigationController?
     let _background = _BarBackgroundView()
     private let _largeTitleClip = UIView()
@@ -406,6 +406,12 @@ import DeveloperToolsSupport
     var _style: UITheme.Controls.NavigationBar { traitCollection.theme._control(\.navigationBar) }
     var _searchHeight: CGFloat { _style.searchHeight }
 
+    /// The search row's height for `item`'s search controller, with room for its bar's scope buttons.
+    func _searchHeight(for item: UINavigationItem) -> CGFloat {
+        guard let search = item.searchController else { return 0 }
+        return _searchHeight + search.searchBar._scopeBarHeight
+    }
+
     /// The row's height, which is smaller in compact height on a phone.
     var _rowHeight: CGFloat { _isCompact && traitCollection.userInterfaceIdiom != .pad ? _style.compactHeight : _style.height }
 
@@ -702,7 +708,8 @@ import DeveloperToolsSupport
             }
             // iOS shortens a back title that doesn't fit to "Back", then to the chevron alone.
             // Themes whose back button is an image alone still show a title that the app sets.
-            let shown = style.showsBackTitle || explicit != nil ? full : nil
+            // In glass, iOS 26 shows the chevron alone, even with a title that the app sets.
+            let shown = style.glass == nil && (style.showsBackTitle || explicit != nil) ? full : nil
             backTitles = [shown, shown == nil || shown == "Back" || back.backButtonDisplayMode == .generic ? nil : "Back", nil]
             backTitles = backTitles.enumerated().filter { $0.offset == 0 || $0.element != backTitles[$0.offset - 1] }.map(\.element)
             if let t = shown, t.isEmpty { backTitles = [nil] }
@@ -716,7 +723,11 @@ import DeveloperToolsSupport
             button._indicator = appearance._hasCustomBackIndicator ? appearance.backIndicatorImage : _BarGlyphs.backIndicator(style.backIndicator)
             button._icon = style.leadingIcon
             button._padding = style.backPadding
-            if let tint = backItem.tintColor ?? backItem._appearanceValue(in: bar, { (proxy: UIBarButtonItem) in proxy.tintColor }) { button.tintColor = tint }
+            button._glass = style.glass
+            if let tint = backItem.tintColor ?? backItem._appearanceValue(in: bar, { (proxy: UIBarButtonItem) in proxy.tintColor }) {
+                button.tintColor = tint
+                button._hasItemTint = true
+            }
             button._titleAdjustment = backItem._shownBackButtonTitleAdjustment(in: bar) ?? appearance.backButtonAppearance.normal.titlePositionAdjustment
             for state in [UIControl.State.normal, .highlighted, .disabled] {
                 if let image = backItem._shownBackButtonBackgroundImage(for: state, in: bar) { button.setBackgroundImage(image, for: state) }
@@ -749,6 +760,10 @@ import DeveloperToolsSupport
         }
         leftViews = views(leading, icon: style.leadingIcon)
         rightViews = views(item._trailingItems, icon: style.buttons.icon)
+        if let glass = style.glass {
+            leftGroups = Self.glassGroups(leftViews, glass: glass, bar: bar)
+            rightGroups = Self.glassGroups(rightViews, glass: glass, bar: bar)
+        }
 
         // Search
         if let controller = item.searchController {
@@ -760,8 +775,92 @@ import DeveloperToolsSupport
 
     func contains(_ barItem: UIBarButtonItem) -> Bool { items.contains { $0 === barItem } }
 
+    // MARK: Glass
+
+    /// Items that share a glass capsule, and the space before the next capsule (a fixed or flexible space item's).
+    struct GlassGroup {
+        var views: [UIView]
+        let capsule: _GlassCapsuleView
+        var inset: CGFloat
+        var spaceAfter: CGFloat = 0
+    }
+    private var leftGroups: [GlassGroup] = []
+    private var rightGroups: [GlassGroup] = []
+
+    /// Splits the items into capsules as iOS 26 does: images (and custom views) side by side share one, each title or
+    /// prominent item has its own, and a space item ends a capsule.
+    private static func glassGroups(_ views: [(UIView?, CGFloat)], glass: UITheme.Controls.GlassButtons, bar: UINavigationBar) -> [GlassGroup] {
+        var groups: [GlassGroup] = []
+        var joinable = false
+        func isImage(_ v: UIView) -> Bool { (v as? _BarButton).map { $0._isImageItem && $0._item?.style != .prominent } ?? true }
+        for (view, space) in views {
+            guard let view else {
+                if !groups.isEmpty { groups[groups.count - 1].spaceAfter += space }
+                joinable = false
+                continue
+            }
+            let image = isImage(view)
+            if joinable, image, groups[groups.count - 1].views.allSatisfy(isImage) {
+                groups[groups.count - 1].views.append(view)
+            } else {
+                let capsule = _GlassCapsuleView()
+                capsule.apply(fill: glass.background, outline: glass.outline, shadow: glass.shadow)
+                if let button = view as? _BarButton, button._item?.style == .prominent {
+                    // The tint behind a white title or image.
+                    capsule._fill = button.tintColor
+                    button.tintColor = glass.prominentContent.dynamic
+                }
+                bar.insertSubview(capsule, belowSubview: view)
+                groups.append(GlassGroup(views: [view], capsule: capsule, inset: image ? glass.imageInset : glass.titleInset))
+            }
+            joinable = true
+        }
+        return groups
+    }
+
+    /// The width of an item's visible content in a capsule. A custom view that has a size of its own is that size there,
+    /// as on iOS 26, whatever its frame.
+    private static func glassContentSize(of view: UIView, height: CGFloat) -> CGSize {
+        if let button = view as? _BarButton { return CGSize(width: button._contentWidth, height: height) }
+        let intrinsic = view.intrinsicContentSize
+        if view.translatesAutoresizingMaskIntoConstraints, intrinsic.width > 0, intrinsic.height > 0 {
+            return CGSize(width: intrinsic.width, height: min(intrinsic.height, height))
+        }
+        return _BarLayout.fittingSize(of: view, height: height)
+    }
+
+    /// Lays out capsules from `x`, rightwards or leftwards, in the row's top `size` points. Returns the far edge of
+    /// the last capsule.
+    private func layoutGlass(_ groups: [GlassGroup], from x: CGFloat, leftwards: Bool, y: CGFloat, size: CGFloat,
+                             glass: UITheme.Controls.GlassButtons) -> CGFloat {
+        var edge = x
+        for (index, group) in groups.enumerated() {
+            let contentHeight = size - 2 * glass.touchInset
+            let sizes = group.views.map { Self.glassContentSize(of: $0, height: contentHeight) }
+            let content = sizes.reduce(0) { $0 + $1.width } + glass.imageSpacing * CGFloat(max(0, sizes.count - 1))
+            let width = max(size, content + 2 * group.inset)
+            let start = leftwards ? edge - width : edge
+            group.capsule.frame = CGRect(x: start, y: y, width: width, height: size)
+            // In order from the capsule's leading end: the views are listed from the trailing end going leftwards.
+            var cx = start + (width - content) / 2
+            let ordered = leftwards ? Array(zip(group.views, sizes).reversed()) : Array(zip(group.views, sizes))
+            for (view, contentSize) in ordered {
+                if view is _BarButton {
+                    let pad = max((glass.minimumTouchWidth - contentSize.width) / 2, group.inset - glass.touchInset)
+                    view.frame = CGRect(x: cx - pad, y: y + glass.touchInset, width: contentSize.width + 2 * pad, height: contentHeight)
+                } else {
+                    view.frame = CGRect(x: cx, y: y + (size - contentSize.height) / 2, width: contentSize.width, height: contentSize.height)
+                }
+                cx += contentSize.width + glass.imageSpacing
+            }
+            edge = leftwards ? start : start + width
+            if index < groups.count - 1 { edge += (leftwards ? -1 : 1) * (glass.spacing + group.spaceAfter) }
+        }
+        return edge
+    }
+
     private var allViews: [UIView] {
-        var v: [UIView] = [titleLabel, largeTitleLabel]
+        var v: [UIView] = [titleLabel, largeTitleLabel] + (leftGroups + rightGroups).map(\.capsule)
         v += [backButton, subtitleLabel, titleView, subtitleView, largeSubtitleLabel, largeSubtitleView].compactMap { $0 }
         v += leftViews.compactMap(\.0) + rightViews.compactMap(\.0)
         return v
@@ -801,7 +900,9 @@ import DeveloperToolsSupport
         mirrored = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
         var safe = bar.safeAreaInsets
         if mirrored { swap(&safe.left, &safe.right) }
-        let margin = _BarLayout.margin(width: width, style.buttons), itemSpacing = style.buttons.spacing
+        let margin = style.glass?.margin ?? _BarLayout.margin(width: width, style.buttons), itemSpacing = style.buttons.spacing
+        // In glass, the items and the title are in the row's top part, as high as the capsules.
+        let rowHeight = style.glass.map { min(rowHeight, $0.size) } ?? rowHeight
         // While search hides the row, its views hide (and come back as they were).
         if rowHidden && hiddenForSearch == nil {
             let row = allViews.filter { $0.superview === bar && !$0.isHidden }
@@ -824,18 +925,30 @@ import DeveloperToolsSupport
 
         // Right items, from the trailing edge.
         var right = width - safe.right - margin
-        for (v, space) in rightViews {
+        var left = safe.left + margin
+        if let glass = style.glass {
+            if !rightGroups.isEmpty {
+                right = layoutGlass(rightGroups, from: right, leftwards: true, y: rowY, size: rowHeight, glass: glass) - glass.titleSpacing + 8
+            }
+            if let back = backButton {
+                back._setTitle(nil)
+                back.frame = CGRect(x: safe.left + margin, y: rowY, width: rowHeight, height: rowHeight)
+                left = back.frame.maxX + (leftGroups.isEmpty ? 0 : glass.spacing)
+            }
+            if !leftGroups.isEmpty { left = layoutGlass(leftGroups, from: left, leftwards: false, y: rowY, size: rowHeight, glass: glass) }
+            if backButton != nil || !leftGroups.isEmpty { left += glass.titleSpacing }
+        }
+        for (v, space) in style.glass == nil ? rightViews : [] {
             if let v {
                 right = _BarLayout.place(v, at: right, leftwards: true, y: rowY, height: rowHeight) - itemSpacing
             } else {
                 right -= space
             }
         }
-        if rightViews.contains(where: { $0.0 != nil }) { right += itemSpacing }
+        if style.glass == nil, rightViews.contains(where: { $0.0 != nil }) { right += itemSpacing }
 
         // Back button, then left items.
-        var left = safe.left + margin
-        if let back = backButton {
+        if style.glass == nil, let back = backButton {
             let x = safe.left + style.backMargin
             let room = leading ? width / 2 : (width - titleSize.width) / 2 - x - 6
             var chosen = backTitles.last ?? nil
@@ -844,20 +957,22 @@ import DeveloperToolsSupport
             back.frame = CGRect(x: x, y: rowY, width: back._width(for: chosen), height: rowHeight)
             left = back.frame.maxX + (leftViews.isEmpty ? style.backSpacing - 8 : itemSpacing / 2)
         }
-        for (v, space) in leftViews {
+        for (v, space) in style.glass == nil ? leftViews : [] {
             if let v {
                 left = _BarLayout.place(v, at: left, leftwards: false, y: rowY, height: rowHeight) + itemSpacing
             } else {
                 left += space
             }
         }
-        if leftViews.contains(where: { $0.0 != nil }) { left -= itemSpacing - 8 }
-        if backButton == nil && leftViews.isEmpty { left = safe.left + margin }
+        if style.glass == nil {
+            if leftViews.contains(where: { $0.0 != nil }) { left -= itemSpacing - 8 }
+            if backButton == nil && leftViews.isEmpty { left = safe.left + margin }
+        }
 
         // Title: centered in the bar unless that overlaps the items, then in the room between them.
         let room = max(0, right - 8 - left)
         let w = min(titleSize.width, room)
-        var x = leading ? left + (backButton == nil && leftViews.isEmpty ? 0 : 8) : (width - w) / 2
+        var x = leading ? left + (backButton == nil && leftViews.isEmpty || style.glass != nil ? 0 : 8) : (width - w) / 2
         if !leading { x = min(max(x, left), right - 8 - w) }
         let y = rowY + titleAdjustment
         if let tv = titleView {
@@ -948,6 +1063,18 @@ final class _BackButton: UIButton {
     var _padding: CGFloat = 0 { didSet { widths = [:] } }
     /// The color where the app sets no tint.
     var _icon = UITheme.StyleColor.tint
+    /// iOS 26's glass circle behind the chevron.
+    var _glass: UITheme.Controls.GlassButtons? {
+        didSet {
+            guard let _glass else { capsule?.removeFromSuperview(); capsule = nil; return }
+            let view = capsule ?? _GlassCapsuleView()
+            view.apply(fill: _glass.background, outline: _glass.outline, shadow: _glass.shadow)
+            if capsule == nil { insertSubview(view, at: 0) }
+            capsule = view
+            setNeedsLayout()
+        }
+    }
+    private var capsule: _GlassCapsuleView?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -968,6 +1095,7 @@ final class _BackButton: UIButton {
 
     /// The button's width with `title`.
     func _width(for title: String?) -> CGFloat {
+        if let _glass, title == nil { return _glass.size }
         let indicator = _indicator.size.width
         let slack = _padding > 0 ? 2 * _padding : title == nil ? 8 : 4
         guard let title else { return indicator + slack }
@@ -980,9 +1108,11 @@ final class _BackButton: UIButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         let size = _indicator.size
-        // By bounds and center: mirrored, the chevron is flipped by its transform.
+        capsule?.frame = bounds
+        // By bounds and center: mirrored, the chevron is flipped by its transform. In a glass circle it's in the middle.
         indicatorView.bounds = CGRect(origin: .zero, size: size)
-        indicatorView.center = CGPoint(x: _isMirrored ? bounds.width - _padding - size.width / 2 : _padding + size.width / 2, y: bounds.height / 2)
+        indicatorView.center = _glass != nil && _title == nil ? CGPoint(x: bounds.midX, y: bounds.midY)
+            : CGPoint(x: _isMirrored ? bounds.width - _padding - size.width / 2 : _padding + size.width / 2, y: bounds.height / 2)
         indicatorView.transform = _isMirrored ? CGAffineTransform(scaleX: -1, y: 1) : .identity
         let labelWidth = max(0, bounds.width - 2 * _padding - size.width - Self.gap)
         // Without padding the button is 4 points wider than its content; mirrored, that slack is on the left of the title.
@@ -1002,7 +1132,14 @@ final class _BackButton: UIButton {
         label.alpha = alpha
     }
 
-    private var _color: UIColor? { _icon != .tint && tintColor === UIColor.tintColor ? _icon.resolved(with: traitCollection) : tintColor }
+    /// Whether the back item (or its appearance proxy) gives the button a tint of its own.
+    var _hasItemTint = false
+    private var _color: UIColor? {
+        // In glass, iOS 26 draws the chevron in the label color whatever the bar's tint (measured on an iOS 27
+        // simulator); a tint on the back item itself still colors it.
+        if _glass != nil, !_hasItemTint { return (_icon == .tint ? UITheme.StyleColor(\.label) : _icon).resolved(with: traitCollection) }
+        return _icon != .tint && tintColor === UIColor.tintColor ? _icon.resolved(with: traitCollection) : tintColor
+    }
 
     /// The state layer's color too.
     override func _defaultTitleColor(for state: UIControl.State) -> UIColor? {
@@ -1019,5 +1156,5 @@ final class _BackButton: UIButton {
         setNeedsLayout()
     }
 
-    override func sizeThatFits(_ size: CGSize) -> CGSize { CGSize(width: _width(for: _title), height: 44) }
+    override func sizeThatFits(_ size: CGSize) -> CGSize { CGSize(width: _width(for: _title), height: _glass?.size ?? 44) }
 }

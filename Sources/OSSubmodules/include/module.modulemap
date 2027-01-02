@@ -1,0 +1,10 @@
+// A C module named `os` with the submodule `os.log`, so that `import os.log` compiles, as on Apple's platforms.
+// Swift modules can't have submodules: when Swift imports `os.log` it loads this module's `log` and, as the
+// overlay of a C module named `os`, AndroidKit's Swift `os` module, which brings `Logger` and `os_log`. A plain
+// `import os` finds the Swift module first, as before, so `canImport(os)` checks in other packages see no change.
+module os {
+    explicit module log {
+        header "os/log.h"
+        export *
+    }
+}

@@ -45,6 +45,8 @@ enum _AppearanceSlot: UInt8 {
     case toolbarStyle, toolbarTranslucent, toolbarTint, toolbarBackgroundImage, toolbarShadowImage
     case toolbarStandard, toolbarCompact, toolbarScrollEdge, toolbarCompactScrollEdge
     case textFont, textColor, textKeyboardAppearance
+    /// A method of the app's that its proxy replays on each view (`replaysAppearanceMethod`); `a` tells them apart.
+    case appMethod
 
     /// The bar appearance that replaces a bar's older properties: once it's set, they're ignored, as on iOS.
     var replacement: _AppearanceSlot? {
@@ -271,7 +273,7 @@ struct _AppearanceFlags: Equatable {
 
     /// Gives a view that entered a window its proxies' values.
     static func apply(to view: UIView) {
-        guard hasRecords else { return }
+        guard hasRecords, !view._ignoresAppearanceProxies else { return }
         let candidates = entries(for: view)
         guard candidates.contains(where: { !$0.records.isEmpty }), !view._isAppearanceProxy else { return }
         let traits = candidates.contains { $0.trait != nil } ? view.traitCollection : nil
@@ -280,7 +282,7 @@ struct _AppearanceFlags: Equatable {
 
     /// A view in a window got other traits: applies its proxies again if others match now.
     static func traitsChanged(_ view: UIView, from previous: UITraitCollection, to current: UITraitCollection) {
-        guard hasRecords, view.window != nil else { return }
+        guard hasRecords, view.window != nil, !view._ignoresAppearanceProxies else { return }
         let candidates = entries(for: view)
         guard candidates.contains(where: { entry in
             guard let trait = entry.trait, !entry.records.isEmpty else { return false }
@@ -367,6 +369,31 @@ extension UIView {
         if _isSetByUIKit(key) { return }
         if !_appearanceKeys.contains(key) { _appearanceKeys.append(key) }
         if _appearanceFlags.isProxy { _Appearance.record(key, on: self, apply) }
+    }
+
+    // MARK: The app's appearance methods
+
+    /// Lets an app's own appearance method, one iOS's proxy replays on each view it styles, work the same way on
+    /// Android, where a proxy can't intercept a method it doesn't know. Call it first in the method, with the
+    /// method's work for one view: on a proxy it records `body` (by the calling method's name, so calling it again
+    /// replaces it) and returns true, and the method should return; on any other view it returns false.
+    ///
+    /// ```swift
+    /// func useBrandFont(_ ignored: String?) {
+    ///     #if os(Android)
+    ///     if replaysAppearanceMethod({ $0.useBrandFont(ignored) }) { return }
+    ///     #endif
+    ///     font = ...
+    /// }
+    /// ```
+    @discardableResult
+    public func replaysAppearanceMethod(_ body: @escaping @MainActor (Self) -> Void, method: String = #function) -> Bool {
+        guard _appearanceFlags.isProxy else { return false }
+        let key = _AppearanceKey(slot: .appMethod, a: method.hashValue)
+        _Appearance.record(key, on: self) { view in
+            if let view = view as? Self { body(view) }
+        }
+        return true
     }
 
     // MARK: Making a proxy

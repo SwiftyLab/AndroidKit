@@ -81,7 +81,7 @@ public struct UIContentUnavailableConfiguration: Hashable, Equatable, UIContentC
         return c
     }
 
-    @MainActor public func makeContentView() -> any UIView & UIContentView { UIContentUnavailableView(configuration: self) }
+    @preconcurrency @MainActor public func makeContentView() -> any UIView & UIContentView { UIContentUnavailableView(configuration: self) }
 
     public func updated(for state: any UIConfigurationState) -> UIContentUnavailableConfiguration {
         guard _kind == .search, let state = state as? UIContentUnavailableConfigurationState, let query = state.searchText, !query.isEmpty else { return self }
@@ -210,7 +210,7 @@ public struct UIContentUnavailableConfigurationState: Hashable, Equatable, UICon
 
 /// Shows a `UIContentUnavailableConfiguration`: its parts stacked in the middle (or at the leading edge
 /// with `.natural` alignment), scrolling when they don't fit.
-@MainActor open class UIContentUnavailableView: UIView, UIContentView {
+@preconcurrency @MainActor open class UIContentUnavailableView: UIView, UIContentView {
     private var _configuration = UIContentUnavailableConfiguration.empty()
     private let _scrollView = UIScrollView()
     private let _imageView = UIImageView()
@@ -232,7 +232,7 @@ public struct UIContentUnavailableConfigurationState: Hashable, Equatable, UICon
         _setup()
     }
 
-    @MainActor public convenience init(configuration: UIContentUnavailableConfiguration) {
+    @preconcurrency @MainActor public convenience init(configuration: UIContentUnavailableConfiguration) {
         self.init(frame: .zero)
         _apply(configuration)
     }
@@ -247,7 +247,7 @@ public struct UIContentUnavailableConfigurationState: Hashable, Equatable, UICon
         _apply(_configuration)
     }
 
-    @MainActor public var configuration: any UIContentConfiguration {
+    @preconcurrency @MainActor public var configuration: any UIContentConfiguration {
         get { _configuration }
         set {
             guard let config = newValue as? UIContentUnavailableConfiguration else {
@@ -257,7 +257,7 @@ public struct UIContentUnavailableConfigurationState: Hashable, Equatable, UICon
         }
     }
 
-    @MainActor public func supports(_ configuration: any UIContentConfiguration) -> Bool { configuration is UIContentUnavailableConfiguration }
+    @preconcurrency @MainActor public func supports(_ configuration: any UIContentConfiguration) -> Bool { configuration is UIContentUnavailableConfiguration }
 
     open var isScrollEnabled = true { didSet { _scrollView.isScrollEnabled = isScrollEnabled } }
 

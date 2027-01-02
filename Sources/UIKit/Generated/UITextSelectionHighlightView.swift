@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextSelectionHighlightView: UICoordinateSpace {
+@preconcurrency @MainActor public protocol UITextSelectionHighlightView: UICoordinateSpace {
     var selectionRects: [UITextSelectionRect] { get set }
 }
 

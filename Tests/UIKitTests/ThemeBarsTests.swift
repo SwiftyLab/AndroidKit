@@ -18,7 +18,7 @@ extension SharedStateTests {
         UIApplication._shared = app
         UITheme.current = theme
         defer {
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             app._windows = windows
             UIApplication._shared = savedShared
         }
@@ -67,6 +67,34 @@ extension SharedStateTests {
             add.tintColor = .red
             window.layoutIfNeeded()
             #expect((add._view as? UIButton)?.imageView?.tintColor == .red)
+        }
+    }
+
+    /// A cancel item in a top app bar is the close icon, as a full-screen dialog's, and still reads "Cancel". In a toolbar,
+    /// and in the iOS theme before iOS 26, it keeps its title.
+    @Test func cancelItemsInATopAppBarAreTheCloseIcon() throws {
+        func items() -> (UIViewController, UIBarButtonItem, UIBarButtonItem) {
+            let root = screen("Root")
+            let cancel = UIBarButtonItem(barButtonSystemItem: .cancel, target: nil, action: nil)
+            let inToolbar = UIBarButtonItem(barButtonSystemItem: .cancel, target: nil, action: nil)
+            root.navigationItem.leftBarButtonItem = cancel
+            root.toolbarItems = [inToolbar]
+            return (root, cancel, inToolbar)
+        }
+        let (root, cancel, inToolbar) = items()
+        let nav = UINavigationController(rootViewController: root)
+        nav.isToolbarHidden = false
+        try withWindow(nav) { _ in
+            let button = try #require(cancel._view as? _BarButton)
+            #expect(button._isImageItem && button.currentImage === _BarGlyphs.image(for: .stop) && button.currentTitle == nil)
+            #expect(button.accessibilityLabel == "Cancel")
+            let toolbarButton = try #require(inToolbar._view as? _BarButton)
+            #expect(!toolbarButton._isImageItem && toolbarButton.currentTitle == "Cancel")
+        }
+        let (compatibleRoot, compatibleCancel, _) = items()
+        try withWindow(UINavigationController(rootViewController: compatibleRoot), .iOSCompatible) { _ in
+            let button = try #require(compatibleCancel._view as? _BarButton)
+            #expect(!button._isImageItem && button.currentTitle == "Cancel")
         }
     }
 
@@ -130,7 +158,7 @@ extension SharedStateTests {
         nav.isToolbarHidden = false
         let tabs = UITabBarController()
         tabs.viewControllers = [nav]
-        withWindow(tabs, .iOS) { window in
+        withWindow(tabs, .iOSCompatible) { window in
             scroll.contentSize = CGSize(width: 400, height: 3000)
             window.layoutIfNeeded()
             @MainActor func expect(top: CGFloat, toolbar: CGFloat, tabBar: CGFloat) {
@@ -146,8 +174,11 @@ extension SharedStateTests {
             expect(top: 44, toolbar: 44, tabBar: 49)
             UITheme.current = .material
             expect(top: 64, toolbar: 64, tabBar: 64)
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             expect(top: 44, toolbar: 44, tabBar: 49)
+            // iOS 26's: a 54-point bar, and a floating tab bar 62 points high and 21 from the bottom.
+            UITheme.current = .iOS
+            expect(top: 54, toolbar: 44, tabBar: 83)
             // On one controller rather than the app.
             tabs.traitOverrides.theme = .material
             expect(top: 64, toolbar: 64, tabBar: 64)
@@ -160,7 +191,7 @@ extension SharedStateTests {
         second.navigationItem.largeTitleDisplayMode = .never
         let nav = UINavigationController(rootViewController: first), bar = nav.navigationBar
         bar.prefersLargeTitles = true
-        withWindow(nav, .iOS) { window in
+        withWindow(nav, .iOSCompatible) { window in
             scroll.contentSize = CGSize(width: 400, height: 3000)
             window.layoutIfNeeded()
             scroll.contentOffset.y = 500
@@ -289,7 +320,7 @@ extension SharedStateTests {
             #expect(bar.subviews[0].backgroundColor == .yellow && button.imageView.tintColor == .blue && button.subviews[0].backgroundColor == .purple)
             appearance.selectionIndicatorImage = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { _ in }
             bar.standardAppearance = appearance
-            #expect(button.imageView.tintColor == .blue && !bar.subviews[3].isHidden)
+            #expect(button.imageView.tintColor == .blue && !bar.subviews[5].isHidden)
         }
     }
 
@@ -317,7 +348,7 @@ extension SharedStateTests {
             let icon = try #require(field.leftView)
             #expect(icon.frame == CGRect(x: 16, y: 16, width: 24, height: 24) && field.textRect(forBounds: field.bounds).minX == 56)
 
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             window.layoutIfNeeded()
             #expect(field.frame.height == 36 && field.layer.cornerRadius == 10 && field.font?.pointSize == 17 && icon.frame.width == 20)
             #expect(nav.navigationBar.frame.height == 96)

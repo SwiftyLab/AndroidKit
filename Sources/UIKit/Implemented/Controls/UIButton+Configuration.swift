@@ -89,10 +89,25 @@ extension UIButton {
         }
         if background.superview !== self { insertSubview(background, at: 0) }
         _assign(colors.fill?.resolvedColor(with: traits), to: \.backgroundColor, of: background)
-        if background.layer.borderWidth != c.background.strokeWidth { background.layer.borderWidth = c.background.strokeWidth }
-        let stroke = c.background.strokeWidth > 0
-            ? c.background.resolvedStrokeColor(for: colors.outline).resolvedColor(with: traits).cgColor : nil
-        if background.layer.borderColor != stroke { background.layer.borderColor = stroke }
+        // Glass blurs what's behind it under its tint, with a light rim and a soft shadow; a fill, image or view
+        // of the app's replaces the glass, and a stroke of the app's the rim. Prominent glass keeps its tint's
+        // fill, with the rim and shadow. A theme without glass (`UITheme.Controls.glass`) draws its own buttons instead.
+        let isGlass = c._style.isGlass && traits.theme._control(\.glass) == nil
+            && c.background.backgroundColor == nil && c.background.image == nil
+            && c.background.customView == nil && !(c._state?.isDisabled ?? false)
+        let blurs = isGlass && !c._style.isProminent, clear = c._style == .clearGlass || c._style == .prominentClearGlass
+        let blur = blurs ? UIGlassEffect._blurRadius(clear: clear) : 0, saturation = blurs ? UIGlassEffect._saturation : 1
+        if background.layer._backdropBlurRadius != blur { background.layer._backdropBlurRadius = blur }
+        if background.layer._backdropSaturation != saturation { background.layer._backdropSaturation = saturation }
+        if isGlass && c.background.strokeWidth == 0 {
+            UIGlassEffect._setEdge(on: background.layer, clear: clear, traits: traits)
+        } else {
+            if background.layer.shadowOpacity != 0 { background.layer.shadowOpacity = 0 }
+            if background.layer.borderWidth != c.background.strokeWidth { background.layer.borderWidth = c.background.strokeWidth }
+            let stroke = c.background.strokeWidth > 0
+                ? c.background.resolvedStrokeColor(for: colors.outline).resolvedColor(with: traits).cgColor : nil
+            if background.layer.borderColor != stroke { background.layer.borderColor = stroke }
+        }
         if !background.clipsToBounds { background.clipsToBounds = true }
         if let image = c.background.image {
             let view = _configBackgroundImageView ?? UIImageView()

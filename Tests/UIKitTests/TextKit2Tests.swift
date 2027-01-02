@@ -1,3 +1,4 @@
+// lint-allow: loosened: the fragment count depends on the font; the checks after it require exactly the fragments that meet the viewport.
 import Foundation
 import Rasterizer
 import Testing
@@ -410,8 +411,10 @@ extension SharedStateTests {
     }
 
     @Test func viewportLaysOutOnlyWhatsVisible() throws {
+        // Paragraphs that wrap: how many meet the viewport depends on the font's line height, so the check is
+        // that exactly those that meet it are laid out, not a fixed count.
         let text = (1...200).map { "Paragraph \($0) of the long document." }.joined(separator: "\n")
-        let (s, manager, _) = stack(text, width: 300)
+        let (s, manager, _) = stack(text, width: 150)
         let controller = manager.textViewportLayoutController
         #expect(controller.textLayoutManager === manager)
         let delegate = ViewportDelegate()
@@ -421,7 +424,12 @@ extension SharedStateTests {
         manager.renderingAttributesValidator = { _, _ in validated += 1 }
         controller.layoutViewport()
         #expect(delegate.calls.first == "will" && delegate.calls.last == "did")
-        #expect(delegate.configured.count >= 4 && delegate.configured.count < 12)
+        let viewport = delegate.bounds
+        #expect(delegate.configured.count > 1 && delegate.configured.count < 200)
+        #expect(delegate.configured.contains { $0.textLineFragments.count > 1 })
+        #expect(delegate.configured.allSatisfy { $0.layoutFragmentFrame.maxY >= viewport.minY && $0.layoutFragmentFrame.minY <= viewport.maxY })
+        #expect(delegate.configured.first.map { $0.layoutFragmentFrame.minY <= viewport.minY } == true)
+        #expect(delegate.configured.last.map { $0.layoutFragmentFrame.maxY >= viewport.maxY } == true)
         #expect(validated == delegate.configured.count)
         #expect(delegate.configured.allSatisfy { $0.state == .layoutAvailable })
         #expect(controller.viewportBounds == delegate.bounds)
@@ -577,6 +585,20 @@ extension SharedStateTests {
         #expect(ranges(caret(s, 0), .forward, .word) == [[0, 2]])
         #expect(ranges(NSTextSelection(range: range(s, 1, 2), affinity: .downstream, granularity: .character), .backward, .character) == [[1, 2]])
         #expect(offset(s, nav.resolvedInsertionLocation(for: caret(s, 2), writingDirection: .leftToRight)) == 2)
+    }
+
+    @Test func shortFormsUseNoOptions() {
+        let (s, m, _) = stack("One\nTwo")
+        var texts: [String] = []
+        s.enumerateTextElements(from: nil) { texts.append(($0 as! NSTextParagraph).attributedString.string); return true }
+        #expect(texts == ["One\n", "Two"])
+        var lines: [String] = []
+        m.enumerateSubstrings(from: loc(s, 0)) { line, _, _, _ in lines.append(line ?? "") }
+        #expect(lines == ["One", "Two"])
+        s.synchronizeToBackingStore()
+        let attachment = NSTextAttachment(image: UIImage())
+        let image = attachment.image(for: CGRect(x: 0, y: 0, width: 4, height: 4), location: loc(s, 0), textContainer: nil)
+        #expect(image === attachment.image(forBounds: CGRect(x: 0, y: 0, width: 4, height: 4), textContainer: nil, characterIndex: 0))
     }
 
     @Test func layoutManagerSubstringsAndRanges() {

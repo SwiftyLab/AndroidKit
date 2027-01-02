@@ -1,0 +1,71 @@
+# StoreKit API with no Android counterpart: App Store-only services and programs.
+AdvancedCommerceProduct	the App Store's Advanced Commerce API
+Transaction/AdvancedCommerceInfo	the App Store's Advanced Commerce API
+Transaction/advancedCommerceInfo	the App Store's Advanced Commerce API
+Product/SubscriptionInfo/RenewalInfo/AdvancedCommerceInfo	the App Store's Advanced Commerce API
+Product/SubscriptionInfo/RenewalInfo/advancedCommerceInfo	the App Store's Advanced Commerce API
+AppStore/presentMerchandising(_:from:)	App Store merchandising sheets
+AppStoreMerchandisingKind	App Store merchandising sheets
+AppStore/presentMultiSeatDataSharingConsentSheet(from:originalTransactionID:)	Apple-managed multi-seat subscriptions
+AppStore/presentMultiSeatInvitationSheet(from:originalTransactionID:)	Apple-managed multi-seat subscriptions
+Product/SubscriptionInfo/MultiSeatDataSharingConsentEligibility	Apple-managed multi-seat subscriptions
+Product/SubscriptionInfo/multiSeatDataSharingConsentEligibility(originalTransactionID:)	Apple-managed multi-seat subscriptions
+ExternalPurchase	App Store external purchase entitlements
+ExternalPurchaseLink	App Store external purchase entitlements
+ExternalPurchaseCustomLink	App Store external purchase entitlements
+ExternalLinkAccount	App Store external purchase entitlements
+PaymentMethodBinding	App Store payment method binding
+PurchaseIntent	App Store promoted purchases; Google Play never starts a purchase inside the app
+Product/PromotionInfo	App Store promoted in-app purchases
+SKProductStorePromotionController	App Store promoted in-app purchases
+SKProductStorePromotionVisibility	App Store promoted in-app purchases
+StoreDownloaderExtension	App Store-hosted asset packs
+SKDownload	App Store-hosted content
+SKDownloadState	App Store-hosted content
+SKDownloadTimeRemainingUnknown	App Store-hosted content
+SKPaymentQueue/start(_:)	App Store-hosted content
+SKPaymentQueue/pause(_:)	App Store-hosted content
+SKPaymentQueue/resume(_:)	App Store-hosted content
+SKPaymentQueue/cancel(_:)	App Store-hosted content
+SKPaymentTransaction/downloads	App Store-hosted content
+SKPaymentTransactionObserver/paymentQueue(_:updatedDownloads:)	App Store-hosted content
+SKAdNetwork	App Store ad attribution
+SKAdImpression	App Store ad attribution
+SKANError	App Store ad attribution
+SKANErrorDomain	App Store ad attribution
+SKArcadeService	Apple Arcade
+SKCloudServiceController	Apple Music
+SKCloudServiceSetupViewController	Apple Music
+SKCloudServiceSetupViewControllerDelegate	Apple Music
+SKCloudServiceSetupOptionsKey	Apple Music
+SKCloudServiceSetupMessageIdentifier	Apple Music
+SKCloudServiceSetupAction	Apple Music
+SKCloudServiceAuthorizationStatus	Apple Music
+SKCloudServiceCapability	Apple Music
+NSNotification/Name/SKCloudServiceCapabilitiesDidChange	Apple Music
+SKOverlay	App Store overlays
+SKOverlayDelegate	App Store overlays
+SKStoreProductViewController	App Store product pages, which take App Store IDs
+SKStoreProductViewControllerDelegate	App Store product pages, which take App Store IDs
+SKStoreProductParameterAdNetworkAttributionSignature	App Store product pages, which take App Store IDs
+SKStoreProductParameterAdNetworkCampaignIdentifier	App Store product pages, which take App Store IDs
+SKStoreProductParameterAdNetworkIdentifier	App Store product pages, which take App Store IDs
+SKStoreProductParameterAdNetworkNonce	App Store product pages, which take App Store IDs
+SKStoreProductParameterAdNetworkSourceAppStoreIdentifier	App Store product pages, which take App Store IDs
+SKStoreProductParameterAdNetworkSourceIdentifier	App Store product pages, which take App Store IDs
+SKStoreProductParameterAdNetworkTimestamp	App Store product pages, which take App Store IDs
+SKStoreProductParameterAdNetworkVersion	App Store product pages, which take App Store IDs
+SKStoreProductParameterAdvertisingPartnerToken	App Store product pages, which take App Store IDs
+SKStoreProductParameterAffiliateToken	App Store product pages, which take App Store IDs
+SKStoreProductParameterCampaignToken	App Store product pages, which take App Store IDs
+SKStoreProductParameterCustomProductPageIdentifier	App Store product pages, which take App Store IDs
+SKStoreProductParameterITunesItemIdentifier	App Store product pages, which take App Store IDs
+SKStoreProductParameterProductIdentifier	App Store product pages, which take App Store IDs
+SKStoreProductParameterProviderToken	App Store product pages, which take App Store IDs
+SKReceiptRefreshRequest	App Store receipts
+SKReceiptPropertyIsExpired	App Store receipts
+SKReceiptPropertyIsRevoked	App Store receipts
+SKReceiptPropertyIsVolumePurchase	App Store receipts
+SKTerminateForInvalidReceipt()	App Store receipts
+# The BackgroundAssets protocol StoreDownloaderExtension refines.
+ManagedDownloaderExtension	App Store-hosted asset packs

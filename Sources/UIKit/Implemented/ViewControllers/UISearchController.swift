@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 // and the content below dims, or shows the results controller once there's text. Unlike iOS, it isn't
 // presented modally: its view sits in the navigation controller's view, just below the bar.
 
-@MainActor open class UISearchController: UIViewController, UIViewControllerTransitioningDelegate, UIViewControllerAnimatedTransitioning {
+@preconcurrency @MainActor open class UISearchController: UIViewController, UIViewControllerTransitioningDelegate, UIViewControllerAnimatedTransitioning {
     private let _searchResultsController: UIViewController?
     private var _searchBar: UISearchBar?
     private var _active = false

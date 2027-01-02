@@ -26,6 +26,7 @@ extension SharedStateTests {
     @Test func readMarginsSolveAgain() {
         let root = autoLayoutRoot()
         let a = autoLayoutChild(of: root), b = autoLayoutChild(of: root)
+        for v in [root, a] { v.layoutMargins = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8) }
         NSLayoutConstraint.activate([
             a.leadingAnchor.constraint(equalTo: root.layoutMarginsGuide.leadingAnchor),
             a.topAnchor.constraint(equalTo: root.topAnchor),

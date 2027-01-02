@@ -7,7 +7,7 @@ import UIKitPlatform
 /// The system pickers, MediaStore, file viewing and sharing, printing, local notifications and web views,
 /// through AndroidKit's Java helpers (Android/java: DocumentsBridge, NotificationBridge, WebViewBridge,
 /// UIKitFileProvider, UIKitNotificationReceiver). The helpers are in the APK unless it's built with
-/// `hasCode="false"`; the provider and receiver also need declaring in the manifest (see the README).
+/// `hasCode="false"`; the provider and receiver also need declaring in the manifest (see docs/uikit/services.md).
 /// Without the classes, `forActivity` returns nil and UIKit treats these features as unavailable.
 public final class JNIDocuments: DocumentServices, LocalNotificationService, WebViewService {
     private let context: ActivityContext
@@ -33,22 +33,26 @@ public final class JNIDocuments: DocumentServices, LocalNotificationService, Web
         guard let jni = JNI.current() else { return nil }
         if Self.loaded == nil {
             guard let documents = jni.loadAppClass("com.soumyamahunt.androidkit.DocumentsBridge", activity: object),
-                  Self.register(jni, documents, [("nativeResult", "(JILjava/lang/String;)V", unsafeBitCast(Self.result, to: UnsafeMutableRawPointer.self))])
+                  jni.registerNatives(documents, [("nativeResult", "(JILjava/lang/String;)V", unsafeBitCast(Self.result, to: UnsafeMutableRawPointer.self))])
             else {
                 log(.info, "No DocumentsBridge in the APK (hasCode=\"false\"?): no pickers, photos, printing or file sharing")
                 return nil
             }
             var notifications = jni.loadAppClass("com.soumyamahunt.androidkit.NotificationBridge", activity: object)
             if let n = notifications,
-               !Self.register(jni, n, [("nativeDeliver", "(Ljava/lang/String;)V", unsafeBitCast(Self.deliver, to: UnsafeMutableRawPointer.self))]) {
+               !jni.registerNatives(n, [("nativeDeliver", "(Ljava/lang/String;)V", unsafeBitCast(Self.deliver, to: UnsafeMutableRawPointer.self))]) {
                 notifications = nil
             }
             var webViews = jni.loadAppClass("com.soumyamahunt.androidkit.WebViewBridge", activity: object)
-            if let w = webViews, !Self.register(jni, w, [
+            if let w = webViews, !jni.registerNatives(w, [
                 ("nativeShouldStart", "(JLjava/lang/String;I)Z", unsafeBitCast(JNIWebView.shouldStart, to: UnsafeMutableRawPointer.self)),
                 ("nativeEvent", "(JILjava/lang/String;ILjava/lang/String;)V", unsafeBitCast(JNIWebView.event, to: UnsafeMutableRawPointer.self)),
                 ("nativeScriptResult", "(JLjava/lang/String;)V", unsafeBitCast(JNIWebView.scriptResult, to: UnsafeMutableRawPointer.self)),
                 ("nativeBack", "(J)Z", unsafeBitCast(JNIWebView.back, to: UnsafeMutableRawPointer.self)),
+                ("nativeMessage", "(JLjava/lang/String;Ljava/lang/String;)V", unsafeBitCast(JNIWebView.message, to: UnsafeMutableRawPointer.self)),
+                ("nativeDialog", "(JILjava/lang/String;Ljava/lang/String;J)Z", unsafeBitCast(JNIWebView.dialog, to: UnsafeMutableRawPointer.self)),
+                ("nativeSchemeRequest", "(JJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                 unsafeBitCast(JNIWebView.schemeRequest, to: UnsafeMutableRawPointer.self)),
             ]) {
                 webViews = nil
             }
@@ -76,20 +80,6 @@ public final class JNIDocuments: DocumentServices, LocalNotificationService, Web
     private static let deliver: @convention(c) (Env, jclass?, jstring?) -> Void = { env, _, payload in
         guard let env, let text = JNI(env: env).string(payload) else { return }
         JNIDocuments.notificationsInstance?.onDeliverWhileActive?(text)
-    }
-
-    private static func register(_ jni: JNI, _ cls: JavaClass, _ methods: [(String, String, UnsafeMutableRawPointer)]) -> Bool {
-        guard let ref = cls.ref(jni) else { return false }
-        // The names stay allocated: the VM may keep pointing at them.
-        let table = methods.map { name, signature, fn in
-            JNINativeMethod(name: UnsafePointer(strdup(name)), signature: UnsafePointer(strdup(signature)), fnPtr: fn)
-        }
-        let status = table.withUnsafeBufferPointer { jni.fns.RegisterNatives(jni.env, ref, $0.baseAddress, jint($0.count)) }
-        if status != JNI_OK || jni.check("RegisterNatives(\(cls.name))") {
-            log(.error, "Couldn't register \(cls.name)'s native methods")
-            return false
-        }
-        return true
     }
 
     static func token(_ completion: @escaping (Int32, String) -> Void) -> Int64 {
@@ -297,8 +287,52 @@ public final class JNIDocuments: DocumentServices, LocalNotificationService, Web
     }
 }
 
+// The cookies and site data every web view of the app shares: CookieManager and WebStorage, through WebViewBridge.
+extension JNIDocuments: WebSiteDataService {
+    private func staticVoid(_ name: String, _ signature: String, _ strings: [String?], _ extra: [jvalue] = []) {
+        guard let webViewClass, let jni = JNI.current() else { return }
+        _ = jni.withLocalFrame { () -> Bool? in
+            let args = strings.map { jvalue(object: $0.flatMap { jni.string($0) }) } + extra
+            jni.callStatic(webViewClass, name, signature, args, returning: .void)
+            return true
+        }
+    }
+
+    public func cookies(for url: String) -> String? {
+        guard let webViewClass, let jni = JNI.current() else { return nil }
+        return jni.withLocalFrame {
+            guard let text = jni.string(url) else { return nil }
+            return jni.string(jni.callStatic(webViewClass, "cookies", "(Ljava/lang/String;)Ljava/lang/String;", [jvalue(object: text)],
+                                             returning: .object)?.l)
+        }
+    }
+
+    public func setCookie(_ setCookieHeader: String, for url: String) {
+        staticVoid("setCookie", "(Ljava/lang/String;Ljava/lang/String;)V", [url, setCookieHeader])
+    }
+
+    public func removeAllCookies() { staticVoid("removeAllCookies", "()V", []) }
+
+    public var acceptsCookies: Bool {
+        get {
+            guard let webViewClass, let jni = JNI.current() else { return true }
+            return jni.callStatic(webViewClass, "acceptsCookies", "()Z", returning: .boolean)?.z != 0
+        }
+        set { staticVoid("setAcceptsCookies", "(Z)V", [], [jvalue(bool: newValue)]) }
+    }
+
+    public func removeWebStorage(origin: String?) {
+        staticVoid("deleteWebStorage", "(Ljava/lang/String;)V", [origin])
+    }
+
+    public func clearCache() {
+        guard let webViewClass, let jni = JNI.current() else { return }
+        jni.callStatic(webViewClass, "clearCache", "(Landroid/app/Activity;)V", [jvalue(object: context.activity)], returning: .void)
+    }
+}
+
 /// One `WebViewBridge`.
-final class JNIWebView: WebViewHandle {
+final class JNIWebView: ExtendedWebViewHandle, SettingsWebViewHandle {
     private let cls: JavaClass
     private let object: jobject
     private let id: Int64
@@ -311,6 +345,12 @@ final class JNIWebView: WebViewHandle {
     var didFinishLoad: ((String) -> Void)?
     var didFailLoad: ((String, Int, String) -> Void)?
     var goBackInApp: (() -> Bool)?
+    var didReceiveMessage: ((String, String) -> Void)?
+    var runDialog: ((WebDialogKind, String, String?, @escaping (Bool, String?) -> Void) -> Bool)?
+    var didClose: (() -> Void)?
+    var didCommitLoad: ((String) -> Void)?
+    var renderProcessGone: (() -> Void)?
+    var startSchemeTask: ((Int64, WebSchemeRequest) -> Void)?
 
     init?(context: ActivityContext, cls: JavaClass) {
         guard let jni = JNI.current() else { return nil }
@@ -382,6 +422,10 @@ final class JNIWebView: WebViewHandle {
 
     func setScalesPageToFit(_ scales: Bool) { void("setScalesPageToFit", "(Z)V", [jvalue(bool: scales)]) }
     func setMediaPlaybackRequiresUserGesture(_ requires: Bool) { void("setMediaPlaybackRequiresUserGesture", "(Z)V", [jvalue(bool: requires)]) }
+    func applySettings(_ settings: WebPageSettings) {
+        void("applySettings", "(ZIZ)V", [jvalue(bool: settings.javaScriptEnabled), jvalue(int: Int32(clamping: settings.minimumFontSize)),
+                                          jvalue(bool: settings.safeBrowsingEnabled)])
+    }
 
     var canGoBack: Bool { JNI.current().flatMap { $0.call(object, cls, "canGoBack", "()Z", returning: .boolean)?.z } == 1 }
     var canGoForward: Bool { JNI.current().flatMap { $0.call(object, cls, "canGoForward", "()Z", returning: .boolean)?.z } == 1 }
@@ -394,6 +438,82 @@ final class JNIWebView: WebViewHandle {
     func destroy() {
         void("destroy")
         Self.live[id] = nil
+    }
+
+    // MARK: Scripting (WKWebView)
+
+    func enableScripting() { void("enableScripting") }
+
+    func setUserScripts(atStart: [String], atEnd: [String]) {
+        withStrings([JNIDocuments.json(atStart), JNIDocuments.json(atEnd)]) { jni, s in
+            jni.call(object, cls, "setUserScripts", "(Ljava/lang/String;Ljava/lang/String;)V", [jvalue(object: s[0]), jvalue(object: s[1])],
+                     returning: .void)
+        }
+    }
+
+    var title: String? {
+        guard let jni = JNI.current() else { return nil }
+        return jni.withLocalFrame { jni.string(jni.call(object, cls, "title", "()Ljava/lang/String;", returning: .object)?.l) }
+    }
+
+    func setUserAgent(_ userAgent: String?) {
+        withStrings([userAgent]) { jni, s in
+            jni.call(object, cls, "setUserAgent", "(Ljava/lang/String;)V", [jvalue(object: s[0])], returning: .void)
+        }
+    }
+
+    func setAllowsFileAccess(_ allows: Bool) { void("setAllowsFileAccess", "(Z)V", [jvalue(bool: allows)]) }
+
+    func setInspectable(_ inspectable: Bool) {
+        JNI.current()?.callStatic(cls, "setInspectable", "(Z)V", [jvalue(bool: inspectable)], returning: .void)
+    }
+
+    // MARK: History, pictures and the app's schemes (WebKit)
+
+    var history: WebHistory {
+        guard let jni = JNI.current(),
+              let json = jni.withLocalFrame({ jni.string(jni.call(object, cls, "history", "()Ljava/lang/String;", returning: .object)?.l) }) else { return WebHistory() }
+        return Self.history(json)
+    }
+
+    static func history(_ json: String) -> WebHistory {
+        guard let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+        else { return WebHistory() }
+        let entries = ((o["items"] as? [[String: Any]]) ?? []).map { item -> WebHistoryEntry in
+            let url = (item["url"] as? String) ?? ""
+            return WebHistoryEntry(url: url, originalURL: (item["original"] as? String) ?? url, title: item["title"] as? String)
+        }
+        return WebHistory(entries: entries, currentIndex: (o["index"] as? Int) ?? -1)
+    }
+
+    func goBackOrForward(_ steps: Int) { void("goBackOrForward", "(I)V", [jvalue(int: Int32(clamping: steps))]) }
+
+    func capture(pdf: Bool) -> Data? {
+        guard let jni = JNI.current() else { return nil }
+        let text = jni.withLocalFrame { jni.string(jni.call(object, cls, "capture", "(Z)Ljava/lang/String;", [jvalue(bool: pdf)], returning: .object)?.l) }
+        return text.flatMap { Data(base64Encoded: $0) }
+    }
+
+    func setInterceptedSchemes(_ schemes: [String]) {
+        withStrings([JNIDocuments.json(schemes)]) { jni, s in
+            jni.call(object, cls, "setInterceptedSchemes", "(Ljava/lang/String;)V", [jvalue(object: s[0])], returning: .void)
+        }
+    }
+
+    func respondToSchemeTask(_ task: Int64, status: Int, mimeType: String, encoding: String?, headers: [String: String], body: Data) {
+        withStrings([mimeType, encoding, JNIDocuments.json(headers), body.base64EncodedString()]) { jni, s in
+            jni.call(object, cls, "respondToSchemeTask", "(JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                     [jvalue(long: task), jvalue(int: Int32(clamping: status))] + s.map { jvalue(object: $0) }, returning: .void)
+        }
+    }
+
+    func failSchemeTask(_ task: Int64) { void("failSchemeTask", "(J)V", [jvalue(long: task)]) }
+
+    private func resolveDialog(_ token: Int64, accepted: Bool, text: String?) {
+        withStrings([text]) { jni, s in
+            jni.call(object, cls, "resolveDialog", "(JZLjava/lang/String;)V", [jvalue(long: token), jvalue(bool: accepted), jvalue(object: s[0])],
+                     returning: .void)
+        }
     }
 
     // MARK: From Java
@@ -411,12 +531,49 @@ final class JNIWebView: WebViewHandle {
         switch kind {
         case 0: view.didStartLoad?(link)
         case 1: view.didFinishLoad?(link)
-        default: view.didFailLoad?(link, Int(code), jni.string(message) ?? "")
+        case 2: view.didFailLoad?(link, Int(code), jni.string(message) ?? "")
+        case 3: view.didCommitLoad?(link)
+        case 4: view.renderProcessGone?()
+        case 5: view.didClose?()
+        default: break
         }
     }
 
     static let back: @convention(c) (JNIDocuments.Env, jclass?, jlong) -> jboolean = { _, _, id in
         JNIWebView.live[id]?.goBackInApp?() == true ? 1 : 0
+    }
+
+    static let message: @convention(c) (JNIDocuments.Env, jclass?, jlong, jstring?, jstring?) -> Void = { env, _, id, name, json in
+        guard let env, let view = JNIWebView.live[id] else { return }
+        let jni = JNI(env: env)
+        guard let name = jni.string(name) else { return }
+        view.didReceiveMessage?(name, jni.string(json) ?? "null")
+    }
+
+    static let dialog: @convention(c) (JNIDocuments.Env, jclass?, jlong, jint, jstring?, jstring?, jlong) -> jboolean = {
+        env, _, id, kind, message, defaultText, token in
+        guard let env, let view = JNIWebView.live[id], let run = view.runDialog else { return 0 }
+        let jni = JNI(env: env)
+        let kind = WebDialogKind(rawValue: Int(kind)) ?? .alert
+        var answered = false
+        let handled = run(kind, jni.string(message) ?? "", jni.string(defaultText)) { [weak view] accepted, text in
+            guard !answered else { return }
+            answered = true
+            view?.resolveDialog(token, accepted: accepted, text: text)
+        }
+        return handled ? 1 : 0
+    }
+
+    static let schemeRequest: @convention(c) (JNIDocuments.Env, jclass?, jlong, jlong, jstring?, jstring?, jstring?) -> Void = {
+        env, _, id, task, url, method, headers in
+        guard let env else { return }
+        let jni = JNI(env: env)
+        guard let view = JNIWebView.live[id], let start = view.startSchemeTask, let link = jni.string(url) else {
+            JNIWebView.live[id]?.failSchemeTask(task)
+            return
+        }
+        let fields = (try? JSONSerialization.jsonObject(with: Data((jni.string(headers) ?? "{}").utf8))) as? [String: String] ?? [:]
+        start(task, WebSchemeRequest(url: link, method: jni.string(method) ?? "GET", headers: fields))
     }
 
     static let scriptResult: @convention(c) (JNIDocuments.Env, jclass?, jlong, jstring?) -> Void = { env, _, token, json in

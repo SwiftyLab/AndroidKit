@@ -1,6 +1,6 @@
 // Foundation's UndoManager, which swift-corelibs-foundation lacks: undo and redo stacks of groups of
 // registered actions. Registering by selector only works for targets adopting `SelectorPerforming`, and
-// `prepare(withInvocationTarget:)` (an NSInvocation proxy) has no Android equivalent and traps; use
+// `prepare(withInvocationTarget:)` (an NSInvocation proxy) has no Android equivalent and is unavailable there; use
 // `registerUndo(withTarget:handler:)`.
 import Foundation
 
@@ -118,10 +118,11 @@ open class UndoManager: NSObject, @unchecked Sendable {
         register(Action(target: object) { t in (t as? SelectorPerforming)?.perform(selector, with: anObject) })
     }
 
-    /// Unsupported, and traps: the proxy it returns records the messages sent to it through the Objective-C
+    /// Unavailable on Android: the proxy it returns records the messages sent to it through the Objective-C
     /// runtime's message forwarding, which Android lacks. Returning the target instead would run the undo
     /// action at once, and returning an inert object would silently record nothing. Use
-    /// `registerUndo(withTarget:handler:)`.
+    /// `registerUndo(withTarget:handler:)`. (On Linux, where tests run, it compiles and traps.)
+    @available(Android, unavailable, message: "Not available on Android: needs Objective-C message forwarding; use registerUndo(withTarget:handler:)")
     open func prepare(withInvocationTarget target: Any) -> Any {
         fatalError("UndoManager.prepare(withInvocationTarget:) needs Objective-C message forwarding, which Android lacks; use registerUndo(withTarget:handler:)")
     }

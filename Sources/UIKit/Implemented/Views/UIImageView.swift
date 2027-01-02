@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 /// Shows its image as the layer's contents (no drawing pass). Template images (and symbols) are tinted with
 /// the view's tint color; images with appearance variants show the one for the view's traits; resizable images
 /// are drawn to the view's size (nine slices) when the content mode scales to fill; animated images play.
-@MainActor open class UIImageView: UIView, UIAccessibilityContentSizeCategoryImageAdjusting {
+@preconcurrency @MainActor open class UIImageView: UIView, UIAccessibilityContentSizeCategoryImageAdjusting {
     private var _image: UIImage?
     private var _highlightedImage: UIImage?
     private var _animationTimer: DispatchSourceTimer?
@@ -257,16 +257,37 @@ import DeveloperToolsSupport
 
     // MARK: Symbol effects
 
-    // Symbols are drawn as still images here: effects don't animate. Adding or removing one does nothing (its
-    // completion isn't called, as nothing ran), and a content transition swaps the image at once.
-    @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {}
-    @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {}
-    @MainActor public func addSymbolEffect(_ effect: some IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {}
-    @MainActor public func removeAllSymbolEffects(options: SymbolEffectOptions = .default, animated: Bool = true) {}
-    @MainActor public func removeSymbolEffect(ofType effect: some DiscreteSymbolEffect & IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {}
-    @MainActor public func removeSymbolEffect(ofType effect: some DiscreteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {}
-    @MainActor public func removeSymbolEffect(ofType effect: some IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {}
-    @MainActor public func setSymbolImage(_ image: UIImage, contentTransition: some ContentTransitionSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, completion: UISymbolEffectCompletion? = nil) {
+    // Effects play as view animations of the whole symbol (see UIImageView+SymbolEffects.swift).
+    var _symbolEffectRun: _SymbolEffectRun?
+    var _symbolBaseAlpha: CGFloat?
+
+    @preconcurrency @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {
+        _addSymbolEffect(effect, options: options, animated: animated, completion: completion)
+    }
+    @preconcurrency @MainActor public func addSymbolEffect(_ effect: some DiscreteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {
+        _addSymbolEffect(effect, options: options, animated: animated, completion: completion)
+    }
+    @preconcurrency @MainActor public func addSymbolEffect(_ effect: some IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {
+        _addSymbolEffect(effect, options: options, animated: animated, completion: completion)
+    }
+    @preconcurrency @MainActor public func removeAllSymbolEffects(options: SymbolEffectOptions = .default, animated: Bool = true) {
+        _removeSymbolEffects(animated: animated, completion: nil)
+    }
+    @preconcurrency @MainActor public func removeSymbolEffect(ofType effect: some DiscreteSymbolEffect & IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {
+        _removeSymbolEffect(ofType: effect, animated: animated, completion: completion)
+    }
+    @preconcurrency @MainActor public func removeSymbolEffect(ofType effect: some DiscreteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {
+        _removeSymbolEffect(ofType: effect, animated: animated, completion: completion)
+    }
+    @preconcurrency @MainActor public func removeSymbolEffect(ofType effect: some IndefiniteSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, animated: Bool = true, completion: UISymbolEffectCompletion? = nil) {
+        _removeSymbolEffect(ofType: effect, animated: animated, completion: completion)
+    }
+
+    private func _removeSymbolEffect(ofType effect: some SymbolEffect, animated: Bool, completion: UISymbolEffectCompletion?) {
+        guard let playing = _symbolEffectRun?.effect, type(of: playing) == type(of: effect) else { return }
+        _removeSymbolEffects(animated: animated, completion: completion)
+    }
+    @preconcurrency @MainActor public func setSymbolImage(_ image: UIImage, contentTransition: some ContentTransitionSymbolEffect & SymbolEffect, options: SymbolEffectOptions = .default, completion: UISymbolEffectCompletion? = nil) {
         self.image = image
     }
 

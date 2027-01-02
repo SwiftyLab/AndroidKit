@@ -18,7 +18,7 @@ extension SharedStateTests {
         UIApplication._shared = app
         UITheme.current = theme
         defer {
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             app._windows = windows
             UIApplication._shared = savedShared
         }
@@ -114,7 +114,7 @@ extension SharedStateTests {
             window.insertSubview(other, belowSubview: s)
             other.frame = CGRect(x: 100, y: 134, width: 52, height: 32)
             #expect(window.hitTest(CGPoint(x: 120, y: 136), with: nil) === other)
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             #expect(window.hitTest(CGPoint(x: 120, y: 98), with: nil) !== s)
         }
     }
@@ -144,7 +144,7 @@ extension SharedStateTests {
             UITheme.current = .material
             #expect(sizes() == [52, 44, 40, 32, 52])
             #expect(s.subviews[0].backgroundColor == color(\.primary) && spinner._ring?.isSpinning == true)
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             #expect(sizes() == [51, 31, 37, 26, 51])
             #expect(s.subviews.count == 2 && s.subviews[0].backgroundColor == UIColor.systemGreen.resolvedColor(with: traits))
             #expect(s.subviews[1].frame == CGRect(x: 22, y: 2, width: 27, height: 27) && s.subviews[1].layer.shadowOpacity == 0.2)
@@ -361,7 +361,7 @@ extension SharedStateTests {
             let disc = try #require(refresh._container)
             #expect(disc.frame.size == CGSize(width: 40, height: 40) && disc.backgroundColor == color(\.surfaceContainerHigh))
             #expect(refresh._spinner._ring?.frame == CGRect(x: 12, y: 12, width: 16, height: 16) && refresh._spinner._ring?.color == color(\.onSurfaceVariant))
-            UITheme.current = .iOS
+            UITheme.current = .iOSCompatible
             window.layoutIfNeeded()
             #expect(refresh._container == nil && refresh._spinner._ring == nil && refresh._spinner.frame.width == 28)
             refresh.endRefreshing()
@@ -392,6 +392,13 @@ extension SharedStateTests {
             "progress": {"height": 1e300, "gap": "wide", "track": "nope", "bar": {"light": "#00FF00", "dark": "#008000"}}}}
         """
         let theme = try JSONDecoder().decode(UITheme.self, from: Data(file.utf8))
+        let expected = expectedStyles(checking: theme)
+        #expect(theme == expected)
+        #expect(try JSONDecoder().decode(UITheme.self, from: JSONEncoder().encode(theme)) == theme)
+    }
+
+    // Release the large Controls temporaries before comparing entire themes on Android's small worker stack.
+    private func expectedStyles(checking theme: UITheme) -> UITheme {
         var expected = UITheme.material
         expected.shapes.medium = 14
         expected.controls.minimumTouchTarget = 44
@@ -411,8 +418,7 @@ extension SharedStateTests {
         #expect(theme.controls.switch == expected.controls.switch)
         #expect(theme.controls.slider == expected.controls.slider)
         #expect(theme.controls.progress == expected.controls.progress)
-        #expect(theme == expected)
-        #expect(try JSONDecoder().decode(UITheme.self, from: JSONEncoder().encode(theme)) == theme)
+        return expected
     }
 
     @Test func everyColorHasItsName() {

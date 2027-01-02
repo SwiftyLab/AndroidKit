@@ -19,7 +19,7 @@ import DeveloperToolsSupport
 /// asks the data source for the ones that come in. Row heights are fixed (`rowHeight`,
 /// `heightForRowAt`) or self-sizing (`automaticDimension`, measured as each row first appears, with
 /// `estimatedRowHeight` standing in until then).
-@MainActor open class UITableView: UIScrollView, UIDataSourceTranslating, UISpringLoadedInteractionSupporting {
+@preconcurrency @MainActor open class UITableView: UIScrollView, UIDataSourceTranslating, UISpringLoadedInteractionSupporting {
 
     // MARK: Init
 
@@ -36,7 +36,7 @@ import DeveloperToolsSupport
     }
 
     public required init?(coder: NSCoder) {
-        _style = .plain
+        _style = coder._interfaceBuilderValue("style") ?? .plain
         super.init(coder: coder)
         _tableSetup()
     }
@@ -107,11 +107,19 @@ import DeveloperToolsSupport
     open var separatorEffect: UIVisualEffect? { didSet { _appearanceDidSet(.tableSeparatorEffect, \UITableView.separatorEffect) } }
     open var separatorInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 0) {
         didSet {
+            _hasOwnSeparatorInset = true
             _restyleVisibleCells()
             _appearanceDidSet(.tableSeparatorInset, \UITableView.separatorInset)
         }
     }
-    open var separatorInsetReference: UITableView.SeparatorInsetReference = .fromCellEdges
+    /// Whether the app set `separatorInset`: with `.fromAutomaticInsets`, the default adds nothing to the
+    /// automatic insets.
+    private(set) var _hasOwnSeparatorInset = false
+    /// With `.fromAutomaticInsets`, `separatorInset` (the table's or a cell's) adds to the automatic insets,
+    /// the cell content's layout margins on both sides; with `.fromCellEdges`, it's from the cell's edges.
+    open var separatorInsetReference: UITableView.SeparatorInsetReference = .fromCellEdges {
+        didSet { if separatorInsetReference != oldValue { _restyleVisibleCells() } }
+    }
 
     /// Whether the app chose the separators' style or color. Then they show in every theme.
     private var _hasOwnSeparators = false
@@ -164,7 +172,7 @@ import DeveloperToolsSupport
     lazy var _dragDrop = _ListDragDropState()
     /// Space opened between rows for a drop, by the index path it opens before.
     var _dropGaps: [IndexPath: CGFloat] = [:]
-    /// Stored: section headers always span the table's width here (see README's Limits).
+    /// Stored: section headers always span the table's width here (see docs/uikit/limits.md).
     open var contentHuggingElements: UITableViewContentHuggingElements = []
     open var isSpringLoaded = false
     open var selfSizingInvalidation: UITableView.SelfSizingInvalidation = .enabled
@@ -212,9 +220,17 @@ import DeveloperToolsSupport
     private var _headerFooterPool: [String: [UITableViewHeaderFooterView]] = [:]
     /// Cells being reconfigured: dequeuing for their index path hands back the cell itself.
     private var _reconfiguring: [IndexPath: UITableViewCell] = [:]
+    /// The row (the data source's index path) and frame the table is asking its data source for a cell for: as
+    /// on iOS, the cell dequeued for it already has the row's frame and is in the table when it's configured.
+    private var _dequeueRow: (indexPath: IndexPath, frame: CGRect)?
     private static let titleHeaderIdentifier = "_UITableViewTitleHeaderFooter"
 
+    /// Cells registered as nibs or prototypes: how to build each.
+    private var _cellMakers: [String: () -> UITableViewCell] = [:]
+    private var _headerFooterMakers: [String: () -> UITableViewHeaderFooterView] = [:]
+
     open func register(_ cellClass: AnyClass?, forCellReuseIdentifier identifier: String) {
+        _cellMakers[identifier] = nil
         guard let cellClass else { _cellClasses[identifier] = nil; return }
         guard let type = cellClass as? UITableViewCell.Type else {
             preconditionFailure("UIKit: \(cellClass) registered for \(identifier) isn't a UITableViewCell subclass")
@@ -222,7 +238,36 @@ import DeveloperToolsSupport
         _cellClasses[identifier] = type
     }
 
+    /// Registers a nib whose one top-level object is the cell (see `UINib` for how nibs load on Android).
+    open func register(_ nib: UINib?, forCellReuseIdentifier identifier: String) {
+        _cellClasses[identifier] = nil
+        guard let nib else { _cellMakers[identifier] = nil; return }
+        _cellMakers[identifier] = { UITableView._loadReusable(nib, identifier, as: UITableViewCell.self) }
+    }
+
+    open func register(_ nib: UINib?, forHeaderFooterViewReuseIdentifier identifier: String) {
+        _headerFooterClasses[identifier] = nil
+        guard let nib else { _headerFooterMakers[identifier] = nil; return }
+        _headerFooterMakers[identifier] = { UITableView._loadReusable(nib, identifier, as: UITableViewHeaderFooterView.self) }
+    }
+
+    /// A storyboard prototype cell (see InterfaceBuilder.swift).
+    func _registerCellMaker(_ identifier: String, _ make: @escaping () -> UITableViewCell) {
+        _cellClasses[identifier] = nil
+        _cellMakers[identifier] = make
+    }
+
+    /// The one top-level object of a registered nib, which must be a `T`, as iOS requires.
+    static func _loadReusable<T: UIView>(_ nib: UINib, _ identifier: String, as type: T.Type) -> T {
+        let objects = nib.instantiate(withOwner: nil, options: nil)
+        guard objects.count == 1, let view = objects[0] as? T else {
+            preconditionFailure("UIKit: invalid nib registered for identifier (\(identifier)) - nib must contain exactly one top level object which must be a \(T.self) instance")
+        }
+        return view
+    }
+
     open func register(_ aClass: AnyClass?, forHeaderFooterViewReuseIdentifier identifier: String) {
+        _headerFooterMakers[identifier] = nil
         guard let aClass else { _headerFooterClasses[identifier] = nil; return }
         guard let type = aClass as? UITableViewHeaderFooterView.Type else {
             preconditionFailure("UIKit: \(aClass) registered for \(identifier) isn't a UITableViewHeaderFooterView subclass")
@@ -238,6 +283,16 @@ import DeveloperToolsSupport
             cell.prepareForReuse()
             return cell
         }
+        if let make = _cellMakers[identifier] {
+            _cellsCreated += 1
+            let cell = make()
+            // A nib without a reuse identifier (nil or empty) takes the registered one, as on iOS.
+            if let own = cell._reuseIdentifier, !own.isEmpty, own != identifier {
+                preconditionFailure("UIKit: cell reuse identifier in nib (\(own)) does not match the identifier used to register the nib (\(identifier))")
+            }
+            cell._reuseIdentifier = identifier
+            return cell
+        }
         guard let type = _cellClasses[identifier] else { return nil }
         _cellsCreated += 1
         return type.init(_reuseIdentifier: identifier)
@@ -251,6 +306,12 @@ import DeveloperToolsSupport
         guard let cell = dequeueReusableCell(withIdentifier: identifier) else {
             preconditionFailure("UIKit: unable to dequeue a cell with identifier \(identifier) - register a class for it first")
         }
+        if let row = _dequeueRow, row.indexPath == indexPath {
+            if cell.superview !== self { _insertCell(cell) }
+            let old = cell.bounds.size
+            if cell.frame != row.frame { cell.frame = row.frame }
+            cell._contentViewFollowSize(from: old)
+        }
         return cell
     }
 
@@ -258,6 +319,11 @@ import DeveloperToolsSupport
         if var pool = _headerFooterPool[identifier], let view = pool.popLast() {
             _headerFooterPool[identifier] = pool
             view.prepareForReuse()
+            return view
+        }
+        if let make = _headerFooterMakers[identifier] {
+            let view = make()
+            view._reuseIdentifier = identifier
             return view
         }
         guard let type = _headerFooterClasses[identifier] else { return nil }
@@ -442,7 +508,9 @@ import DeveloperToolsSupport
                 hf._isFooter = footer
                 return hf._preferredHeight(forWidth: width)
             }
-            if !view.constraints.isEmpty || view.subviews.contains(where: { !$0.translatesAutoresizingMaskIntoConstraints }) {
+            // A cell as the header (dequeued from the table, say) has its constraints in its content view.
+            if !view.constraints.isEmpty || view.subviews.contains(where: { !$0.translatesAutoresizingMaskIntoConstraints })
+                || (view as? UITableViewCell)?._contentUsesAutoLayout == true {
                 return ceil(view.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required,
                                                          verticalFittingPriority: .fittingSizeLevel).height)
             }
@@ -616,6 +684,8 @@ import DeveloperToolsSupport
         let animation = animated ? _beginRowAnimation() : nil
         // Self-sizing rows on screen are measured again, as on iOS, so an empty `beginUpdates()` /
         // `endUpdates()` pair resizes a cell whose content changed.
+        // Sections whose rows come from the data source afterwards (inserted or reloaded), kept in step with `rows`.
+        var fromDataSource = [Bool](repeating: false, count: _sections.count)
         var rows: [[_RowState]] = _sections.enumerated().map { s, section in
             (0..<section.rowCount).map { r in
                 let ip = IndexPath(row: r, section: s)
@@ -641,6 +711,7 @@ import DeveloperToolsSupport
                 for s in set where s < rows.count {
                     discarded += rows[s].compactMap(\.cell)
                     rows[s] = []
+                    fromDataSource[s] = true
                 }
             default: break
             }
@@ -664,7 +735,10 @@ import DeveloperToolsSupport
             removedRows[ip] = rows[ip.section].remove(at: ip.row)
         }
         var removedSections: [Int: [_RowState]] = [:]
-        for s in sectionDeletes.reversed() where s < rows.count { removedSections[s] = rows.remove(at: s) }
+        for s in sectionDeletes.reversed() where s < rows.count {
+            removedSections[s] = rows.remove(at: s)
+            fromDataSource.remove(at: s)
+        }
         for update in updates {
             if case .moveRow(let from, let to) = update, let state = removedRows.removeValue(forKey: from) { movedRows.append((to, state)) }
             if case .moveSection(let from, let to) = update, let state = removedSections.removeValue(forKey: from) { movedSections.append((to, state)) }
@@ -681,14 +755,26 @@ import DeveloperToolsSupport
             default: break
             }
         }
-        for (s, states) in sectionInserts.sorted(by: { $0.0 < $1.0 }) { rows.insert(states, at: min(s, rows.count)) }
+        let moved = Set(movedSections.map(\.0))
+        for (s, states) in sectionInserts.sorted(by: { $0.0 < $1.0 }) {
+            let at = min(s, rows.count)
+            rows.insert(states, at: at)
+            fromDataSource.insert(!moved.contains(s), at: at)
+        }
         for (ip, state) in rowInserts.sorted(by: { $0.0 < $1.0 }) where ip.section < rows.count {
             rows[ip.section].insert(state, at: min(ip.row, rows[ip.section].count))
         }
         // Sections that were reloaded or inserted empty take the data source's rows, as new ones.
         let sectionCount = dataSource.map { ds in _OptionalRequirement.probe({ ds.numberOfSections(in: self) }) ?? 1 } ?? 0
-        if rows.count != sectionCount {
-            Platforms.current?.log(.warning, "UIKit: invalid table update: the data source has \(sectionCount) sections, but the update leaves \(rows.count)")
+        // As on iOS, an update that leaves other counts than the data source's ends the app.
+        if let ds = dataSource {
+            precondition(rows.count == sectionCount,
+                         "UIKit: invalid table update: the data source has \(sectionCount) sections, but the update leaves \(rows.count)")
+            for s in 0..<rows.count where !fromDataSource[s] {
+                let n = max(0, ds.tableView(self, numberOfRowsInSection: s))
+                precondition(rows[s].count == n,
+                             "UIKit: invalid table update: section \(s) of the data source has \(n) rows, but the update leaves \(rows[s].count)")
+            }
         }
         while rows.count < sectionCount { rows.append([]) }
         if rows.count > sectionCount {
@@ -805,7 +891,10 @@ import DeveloperToolsSupport
 
     open func scrollToRow(at indexPath: IndexPath, at scrollPosition: UITableView.ScrollPosition, animated: Bool) {
         _ensureModel()
-        guard _isValid(indexPath) else { return }
+        guard _isValid(indexPath) else {
+            let rows = indexPath.count == 2 ? numberOfRows(inSection: indexPath.section) : 0
+            preconditionFailure("UIKit: can't scroll the table view to \(indexPath): section \(indexPath.count == 2 ? indexPath.section : -1) has \(rows) rows")
+        }
         layoutIfNeeded()
         var rect = rectForRow(at: indexPath)
         // A pinned header covers the top of the visible area in plain tables.
@@ -866,7 +955,8 @@ import DeveloperToolsSupport
     open func selectRow(at indexPath: IndexPath?, animated: Bool, scrollPosition: UITableView.ScrollPosition) {
         _ensureModel()
         guard let indexPath else { _deselectAll(animated: animated); return }
-        guard _isValid(indexPath), allowsSelection else { return }
+        // As on iOS, a row the table doesn't have is selected all the same; scrolling to it ends the app.
+        guard indexPath.count == 2, allowsSelection else { return }
         if !_multipleSelectionAllowed { _deselectAll(animated: animated, except: indexPath) }
         _selected.insert(indexPath)
         _visibleCells[indexPath]?.setSelected(true, animated: animated)
@@ -1003,7 +1093,10 @@ import DeveloperToolsSupport
 
     open override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil, _ListLook.of(self) !== _look { setNeedsLayout() }
+        guard window != nil else { return }
+        // As on iOS, a table reads its counts when it comes on screen: updates from then on must match them.
+        _ensureModel()
+        if _ListLook.of(self) !== _look { setNeedsLayout() }
     }
 
     private var _remeasure = false
@@ -1085,7 +1178,10 @@ import DeveloperToolsSupport
                 if cell.superview !== self { _insertCell(cell) }
             } else {
                 guard let ds = dataSource else { continue }
-                cell = ds.tableView(self, cellForRowAt: _dataIndexPath(ip))
+                let dataIP = _dataIndexPath(ip)
+                _dequeueRow = (dataIP, CGRect(x: rowX, y: section.rowTops[ip.row], width: rowWidth, height: section.rowHeights[ip.row]))
+                cell = ds.tableView(self, cellForRowAt: dataIP)
+                _dequeueRow = nil
                 _adopt(cell, at: ip)
             }
             _style(cell, at: ip)
@@ -1120,7 +1216,9 @@ import DeveloperToolsSupport
     private func _adopt(_ cell: UITableViewCell, at ip: IndexPath) {
         _visibleCells[ip] = cell
         cell._tableView = self
-        _insertCell(cell)
+        // Indexed dequeue may already have inserted the cell below a pinned header or footer.
+        // Inserting it again at the section view's index would move it above that view.
+        if cell.superview !== self { _insertCell(cell) }
         UIView.performWithoutAnimation {
             cell.setSelected(_selected.contains(ip), animated: false)
             cell.setHighlighted(false, animated: false)

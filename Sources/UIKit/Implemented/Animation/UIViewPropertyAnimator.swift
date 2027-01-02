@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 // MARK: - Timing parameters
 
 /// A cubic Bézier timing curve, built in or custom.
-@MainActor open class UICubicTimingParameters: NSObject, UITimingCurveProvider {
+@preconcurrency @MainActor open class UICubicTimingParameters: NSObject, UITimingCurveProvider {
     private var _curve: UIView.AnimationCurve = .easeInOut
     private var _c1 = CGPoint(x: 0.42, y: 0)
     private var _c2 = CGPoint(x: 0.58, y: 1)
@@ -61,7 +61,7 @@ import DeveloperToolsSupport
 
 /// A spring timing curve: a damping ratio fitted to the animation's duration, iOS 17's duration and
 /// bounce, or a physical mass, stiffness and damping (which set the duration themselves).
-@MainActor open class UISpringTimingParameters: NSObject, UITimingCurveProvider {
+@preconcurrency @MainActor open class UISpringTimingParameters: NSObject, UITimingCurveProvider {
     enum Mode {
         case ratio(CGFloat)
         case physical(_SpringSolver)
@@ -119,7 +119,7 @@ import DeveloperToolsSupport
 /// Animates the changes its blocks make, with a curve or spring, under control: it can be paused, scrubbed
 /// through `fractionComplete`, reversed, continued with new timing and stopped. Its animations follow the
 /// progress it sets each frame (`CAAnimation._progressOverride`), from a display link while it runs.
-@MainActor open class UIViewPropertyAnimator: NSObject, UIViewImplicitlyAnimating, UIViewAnimating {
+@preconcurrency @MainActor open class UIViewPropertyAnimator: NSObject, UIViewImplicitlyAnimating, UIViewAnimating {
     private var _duration: TimeInterval = 0
     private var _delay: TimeInterval = 0
     private var _timing: any UITimingCurveProvider = UICubicTimingParameters()

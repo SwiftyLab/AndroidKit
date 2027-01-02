@@ -36,12 +36,14 @@ extension UITheme.Controls {
             title: .init(size: 13),
             selectedTitle: .init(size: 13, weight: .semibold),
             track: .init(.init(\.tertiarySystemFill)),
-            trackCorner: .radius(8.91),
+            // iOS 26: a capsule track and selection, with no dividers (measured on an iOS 27 simulator).
+            trackCorner: .full,
             selection: .init(.init(UITheme.Color(._raisedControlFill))),
-            selectionCorner: .radius(6.93),
+            selectionCorner: .full,
             content: .init(.init(\.label), disabled: .init(\.tertiaryLabel)),
             selectedContent: .init(.init(\.label), disabled: .init(\.tertiaryLabel)),
-            disabledSelectionOpacity: 0.5
+            disabledSelectionOpacity: 0.5,
+            showsDividers: false
         ),
         stepper: Stepper(
             size: CGSize(width: 94, height: 32),

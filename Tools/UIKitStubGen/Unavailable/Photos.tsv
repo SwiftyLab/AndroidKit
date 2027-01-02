@@ -1,0 +1,27 @@
+# Photos API Android has no counterpart for. Lines: <iOS path>\t<reason>; a type's path covers its members.
+# Background resource upload: an app extension the system runs to upload the library's resources.
+PHAssetResourceUploadJob	background upload extensions are an iCloud Photos service
+PHAssetResourceUploadJobChangeRequest	background upload extensions are an iCloud Photos service
+PHAssetResourceUploadJobOptions	background upload extensions are an iCloud Photos service
+PHBackgroundResourceUploadExtension	background upload extensions are an iCloud Photos service
+PHBackgroundResourceUploadJobExtension	background upload extensions are an iCloud Photos service
+PHBackgroundResourceUploadProcessingResult	background upload extensions are an iCloud Photos service
+PHAssetResource/assetResource(forUploadJob:)	background upload extensions are an iCloud Photos service
+PHPhotoLibrary/uploadJobExtensionEnabled	background upload extensions are an iCloud Photos service
+PHPhotoLibrary/uploadJobExtensionOptions	background upload extensions are an iCloud Photos service
+PHPhotoLibrary/enableUploadJobExtension(with:)	background upload extensions are an iCloud Photos service
+PHPhotoLibrary/disableUploadJobExtension()	background upload extensions are an iCloud Photos service
+PHPhotoLibrary/setUploadJobExtensionOptions(_:)	background upload extensions are an iCloud Photos service
+PHPhotoLibrary/setUploadJobExtensionEnabled(_:)	background upload extensions are an iCloud Photos service
+# iCloud Photos.
+PHCloudIdentifier	iCloud Photos identifiers; Android's library isn't synced with iCloud
+PHPhotoLibrary/cloudIdentifierMappings(forLocalIdentifiers:)	iCloud Photos identifiers; Android's library isn't synced with iCloud
+PHPhotoLibrary/localIdentifierMappings(for:)	iCloud Photos identifiers; Android's library isn't synced with iCloud
+PHPhotoLibrary/localIdentifierMappings(forSynced:)	iCloud Photos identifiers; Android's library isn't synced with iCloud
+PHAssetResourceManager/exportedAssetID(for:)	shared asset IDs come from iCloud Photos
+# The old Assets Library.
+PHAsset/fetchAssets(withALAssetURLs:options:)	ALAssetsLibrary URLs exist only on Apple platforms
+PHAssetCollection/fetchAssetCollections(withALAssetGroupURLs:options:)	ALAssetsLibrary URLs exist only on Apple platforms
+# Other frameworks' types the API above names: an app extension point, and CloudKit's assets.
+AppExtension	app extensions the system runs on its own are an iOS mechanism
+CKAsset	CloudKit assets are an iCloud service

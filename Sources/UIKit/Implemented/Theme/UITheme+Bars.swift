@@ -87,6 +87,37 @@ extension UITheme.Controls {
         public var buttons: BarButtons
         /// The room for a search controller's search bar.
         public var searchHeight: CGFloat
+        /// Bar button items and the back button in glass capsules, as on iOS 26. Without, they're plain.
+        public var glass: GlassButtons? = nil
+        /// Whether cancel items (`.cancel`) show the close icon, as a full-screen dialog's top app bar does. Without, they
+        /// show their title. Glass bars always show the icon, as iOS 26 does.
+        public var showsCancelAsClose: Bool = false
+    }
+
+    /// iOS 26's bar button items: the back button a circle with the chevron alone, image items side by side in one
+    /// capsule, and each titled or prominent item in its own. The capsules sit at the top of the bar's row, which is
+    /// `size` high; the rest of the row is below them.
+    public struct GlassButtons: Sendable, Hashable, Codable {
+        /// The capsules' height, and the narrowest one: a lone image item is a circle.
+        public var size: CGFloat
+        /// From the bar's sides to the first and last capsules.
+        public var margin: CGFloat
+        /// From a capsule's ends to the images in it, and to the titles.
+        public var imageInset: CGFloat
+        public var titleInset: CGFloat
+        /// Between two images in one capsule, and between two capsules.
+        public var imageSpacing: CGFloat
+        public var spacing: CGFloat
+        /// The touch area inside a capsule: it's this much shorter than the capsule, and at least this wide.
+        public var touchInset: CGFloat
+        public var minimumTouchWidth: CGFloat
+        /// From the back button's circle to the title beside it.
+        public var titleSpacing: CGFloat
+        public var background: UITheme.StyleColor
+        public var outline: UITheme.StyleColor
+        public var shadow: UITheme.Shadow
+        /// A prominent item's capsule is the tint, with its title in this color.
+        public var prominentContent: UITheme.StyleColor
     }
 
     /// `UIToolbar`.
@@ -127,6 +158,30 @@ extension UITheme.Controls {
         /// Between an icon and the title beside it.
         public var inlineTitleSpacing: CGFloat
         public var badge: Badge
+        /// A capsule floating over the content, as on iOS 26. Without, the bar is as wide as the screen.
+        public var floating: FloatingTabBar? = nil
+    }
+
+    /// iOS 26's tab bar: a capsule inset from the screen's sides and bottom, over the content, with a lens behind the
+    /// selected item. Items are stacked (the icon above the title) in it.
+    public struct FloatingTabBar: Sendable, Hashable, Codable {
+        /// From the screen's sides to the capsule, and from its bottom edge.
+        public var margin: CGFloat
+        public var height: CGFloat
+        /// From the capsule's edges to the items, which are as high as the capsule less two of these.
+        public var padding: CGFloat
+        /// The capsule's width for each item, unless the screen is narrower. Items reach this much past their share of
+        /// it, into their neighbors'.
+        public var itemWidth: CGFloat
+        public var itemOverlap: CGFloat
+        /// The icon's center and the title's top, from the item's top.
+        public var iconCenter: CGFloat
+        public var titleTop: CGFloat
+        public var background: UITheme.StyleColor
+        public var outline: UITheme.StyleColor
+        public var shadow: UITheme.Shadow
+        /// The lens behind the selected item.
+        public var selection: UITheme.StyleColor
     }
 
     /// `UISearchBar` and `UISearchTextField`. The scope bar is like the theme's segmented control.
@@ -162,6 +217,8 @@ extension UITheme.Controls.NavigationBar: _CodableThemePart {}
 extension UITheme.Controls.Toolbar: _CodableThemePart {}
 extension UITheme.Controls.TabBar: _CodableThemePart {}
 extension UITheme.Controls.SearchBar: _CodableThemePart {}
+extension UITheme.Controls.GlassButtons: _CodableThemePart {}
+extension UITheme.Controls.FloatingTabBar: _CodableThemePart {}
 
 // MARK: - iOS
 
@@ -188,9 +245,32 @@ extension UITheme.Controls {
         badge: Badge(height: 18, padding: 5, dotSize: 10, title: .init(size: 13, weight: .semibold), color: fixed(.systemRed), content: fixed(.white))
     )
 
+    /// iOS 26's glass, which blurs what's behind it, is a nearly opaque color here.
+    private static let iOSGlass = UITheme.StyleColor(UITheme.Color(light: UIColor(red: 0.98, green: 0.98, blue: 0.98, alpha: 0.92),
+                                                                   dark: UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.92)))
+    private static let iOSGlassOutline = UITheme.StyleColor(UITheme.Color(light: UIColor(white: 0, alpha: 0.08), dark: UIColor(white: 1, alpha: 0.14)))
+    private static let iOSGlassShadow = UITheme.Shadow(opacity: 0.12, offset: 4, radius: 12)
+
+    // Measured on iOS 26: the bar is 54 points high, with 44-point capsules at its top, 16 points from its sides.
+    static let iOSGlassButtons = GlassButtons(
+        size: 44,
+        margin: 16,
+        imageInset: 10,
+        titleInset: 16,
+        imageSpacing: 28,
+        spacing: 12,
+        touchInset: 4,
+        minimumTouchWidth: 36,
+        titleSpacing: 12,
+        background: iOSGlass,
+        outline: iOSGlassOutline,
+        shadow: iOSGlassShadow,
+        prominentContent: fixed(.white)
+    )
+
     static let iOSNavigationBar = NavigationBar(
         background: iOSBarBackground,
-        height: 44,
+        height: 54,
         compactHeight: 32,
         titleAlignment: .center,
         title: .init(size: 17, weight: .semibold),
@@ -204,13 +284,14 @@ extension UITheme.Controls {
         largeTitleLineHeight: 41,
         largeSubtitleTop: 40,
         backIndicator: .chevron,
-        showsBackTitle: true,
-        backMargin: 8,
+        showsBackTitle: false,
+        backMargin: 16,
         backPadding: 0,
         backSpacing: 14,
         leadingIcon: .tint,
         buttons: iOSBarButtons,
-        searchHeight: 52
+        searchHeight: 52,
+        glass: iOSGlassButtons
     )
 
     static let iOSToolbar = Toolbar(background: iOSBarBackground, height: 44, compactHeight: 32, buttons: iOSBarButtons)
@@ -224,9 +305,9 @@ extension UITheme.Controls {
         inlineTitle: .init(size: 13, weight: .medium),
         iconSize: 30,
         compactIconSize: 22,
-        icon: fixed(.systemGray),
+        icon: .init(\.label),
         selectedIcon: .tint,
-        content: fixed(.systemGray),
+        content: .init(\.label),
         selectedContent: .tint,
         selectedInlineContent: .tint,
         disabledOpacity: 0.4,
@@ -236,7 +317,21 @@ extension UITheme.Controls {
         inlineIndicatorPadding: 8,
         titleSpacing: 2,
         inlineTitleSpacing: 6,
-        badge: iOSBadge
+        badge: iOSBadge,
+        // Measured on iOS 26: a capsule 21 points from the screen's sides and bottom, and items 4 points inside it.
+        floating: FloatingTabBar(
+            margin: 21,
+            height: 62,
+            padding: 4,
+            itemWidth: 100,
+            itemOverlap: 10,
+            iconCenter: 20,
+            titleTop: 35,
+            background: iOSGlass,
+            outline: iOSGlassOutline,
+            shadow: iOSGlassShadow,
+            selection: .init(UITheme.Color(light: UIColor(white: 0, alpha: 0.07), dark: UIColor(white: 1, alpha: 0.12)))
+        )
     )
 
     static let iOSSearchBar = SearchBar(
@@ -324,7 +419,9 @@ extension UITheme.Controls {
         backSpacing: 4, // TopAppBarHorizontalPadding in AppBar.kt
         leadingIcon: .init(\.onSurface), // LeadingIconColor
         buttons: materialBarButtons,
-        searchHeight: 64
+        searchHeight: 64,
+        // A full-screen dialog's top app bar closes with an icon (FullScreenDialog in the Material 3 guidelines).
+        showsCancelAsClose: true
     )
 
     /// DockedToolbarTokens, with BottomAppBarTokens' ContainerColor.

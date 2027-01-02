@@ -35,6 +35,24 @@ private let emojiFontPath = [ProcessInfo.processInfo.environment["TEXTENGINE_EMO
     }
 
     @Test(.enabled(if: emojiFontPath != nil))
+    func adjacentColorRunsCastSeparateShadows() throws {
+        let face = try #require(FontFace(path: emojiFontPath ?? ""))
+        let layout = TextLayout.make([0, 1].map { TextSpan(text: "\u{1F44B}", face: face, size: 32, tag: $0) })
+        let styles = [45, 95].map { offset -> _TextStyle in
+            let shadow = NSShadow()
+            shadow.shadowColor = UIColor.red
+            shadow.shadowOffset = CGSize(width: 0, height: CGFloat(offset))
+            return _TextStyle(color: .black, backgroundColor: nil, underline: false, strikethrough: false, shadow: shadow)
+        }
+        let ctx = CGContext(bitmap: Bitmap(width: 120, height: 160))
+        ctx.translateBy(x: 0, y: 160)
+        ctx.scaleBy(x: 1, y: -1)
+        _Text.draw(_TextBlock(layout: layout, styles: styles), at: CGPoint(x: 5, y: 5), in: ctx)
+        #expect(redPixels(ctx.bitmap, rows: 50..<95) > 100)
+        #expect(redPixels(ctx.bitmap, rows: 100..<155) > 100)
+    }
+
+    @Test(.enabled(if: emojiFontPath != nil))
     func colorGlyphsCastTheTextShadow() throws {
         let shadow = NSShadow()
         shadow.shadowColor = UIColor.red

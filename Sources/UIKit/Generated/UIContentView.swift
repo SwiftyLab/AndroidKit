@@ -16,8 +16,8 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIContentView: NSObjectProtocol {
-    @MainActor var configuration: any UIContentConfiguration { get set }
-    @MainActor func supports(_ configuration: any UIContentConfiguration) -> Bool
+@preconcurrency @MainActor public protocol UIContentView: NSObjectProtocol {
+    @preconcurrency @MainActor var configuration: any UIContentConfiguration { get set }
+    @preconcurrency @MainActor func supports(_ configuration: any UIContentConfiguration) -> Bool
 }
 

@@ -25,7 +25,7 @@ import DeveloperToolsSupport
 /// Material's: a connected button group, where each segment is a button with a small gap to the next. The selected one is
 /// a capsule in another color, the pressed one has smaller inner corners and a state layer, and nothing slides. A momentary
 /// control's segments only look pressed.
-@MainActor open class UISegmentedControl: UIControl, UISpringLoadedInteractionSupporting {
+@preconcurrency @MainActor open class UISegmentedControl: UIControl, UISpringLoadedInteractionSupporting {
     private static let _indicatorInset: CGFloat = 2
     private static let _dividerHeight: CGFloat = 16
 
@@ -164,13 +164,21 @@ import DeveloperToolsSupport
     }
 
     open func setTitle(_ title: String?, forSegmentAt segment: Int) {
-        guard _segments.indices.contains(segment) else { return }
+        _requireSegment(segment)
         _segments[segment].title = title
         _segments[segment].image = nil
         _rebuild()
     }
 
-    open func titleForSegment(at segment: Int) -> String? { _segments.indices.contains(segment) ? _segments[segment].title : nil }
+    open func titleForSegment(at segment: Int) -> String? {
+        _requireSegment(segment)
+        return _segments[segment].title
+    }
+
+    /// As on iOS, these segment accessors end the app for a segment the control doesn't have.
+    private func _requireSegment(_ segment: Int) {
+        precondition(_segments.indices.contains(segment), "UIKit: segment \(segment) is out of bounds: the control has \(_segments.count)")
+    }
 
     open func setImage(_ image: UIImage?, forSegmentAt segment: Int) {
         guard _segments.indices.contains(segment) else { return }
@@ -201,7 +209,10 @@ import DeveloperToolsSupport
         _updateAppearance()
     }
 
-    open func isEnabledForSegment(at segment: Int) -> Bool { _segments.indices.contains(segment) ? _segments[segment].isEnabled : false }
+    open func isEnabledForSegment(at segment: Int) -> Bool {
+        _requireSegment(segment)
+        return _segments[segment].isEnabled
+    }
 
     open func setWidth(_ width: CGFloat, forSegmentAt segment: Int) {
         guard _segments.indices.contains(segment) else { return }
@@ -426,7 +437,7 @@ import DeveloperToolsSupport
                 divider.backgroundColor = UIColor.separator.resolvedColor(with: traits)
                 // Dividers next to the indicator or a pressed segment fade out.
                 let near = [i, i + 1].contains { _shownIndex == $0 || (_highlightedIndex == $0 && _pressedInside && !_draggingSelection) }
-                divider.alpha = near || _style.buttons != nil ? 0 : 1
+                divider.alpha = near || _style.buttons != nil || _style.showsDividers == false ? 0 : 1
             }
         }
         setNeedsLayout()

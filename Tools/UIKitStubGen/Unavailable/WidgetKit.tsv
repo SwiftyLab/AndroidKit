@@ -1,0 +1,19 @@
+# WidgetKit API with no Android counterpart. <iOS path><TAB><reason>; a type's path covers its members.
+DynamicIsland	Android has no Dynamic Island
+DynamicIslandExpandedContent	Android has no Dynamic Island
+DynamicIslandExpandedContentBuilder	Android has no Dynamic Island
+DynamicIslandExpandedRegion	Android has no Dynamic Island
+DynamicIslandExpandedRegionPosition	Android has no Dynamic Island
+DynamicIslandExpandedRegionVerticalPlacement	Android has no Dynamic Island
+DynamicIslandMode	Android has no Dynamic Island
+View/dynamicIsland(verticalPlacement:)	Android has no Dynamic Island
+ActivityConfiguration/init(for:content:dynamicIsland:)	it takes a Dynamic Island presentation, and Android has no Dynamic Island
+# Controls (Control Center and Lock Screen buttons and toggles), as SwiftUI's ControlWidget: Android's Quick Settings
+# tiles are services the app declares in its manifest, not views a widget extension describes.
+ControlWidget/main()	Control Center controls have no Android counterpart
+ControlWidgetButton	Control Center controls have no Android counterpart
+ControlWidgetButtonDefaultActionLabel	Control Center controls have no Android counterpart
+ControlWidgetToggle	Control Center controls have no Android counterpart
+ControlWidgetToggleDefaultLabel	Control Center controls have no Android counterpart
+AppIntentControlConfiguration	Control Center controls have no Android counterpart
+AppIntentControlValueProvider	Control Center controls have no Android counterpart

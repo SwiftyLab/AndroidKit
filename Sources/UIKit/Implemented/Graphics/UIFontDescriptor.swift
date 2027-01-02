@@ -18,7 +18,10 @@ import DeveloperToolsSupport
 /// system font face that matches best; the system font (`.SFUI`) is Roboto on Android, its monospaced design
 /// Roboto Mono (or Droid Sans Mono) and its serif design Noto Serif. Android has no rounded system font, so
 /// `.rounded` keeps Roboto.
-open class UIFontDescriptor: NSObject {
+///
+/// A `CTFontDescriptor`, as on iOS, so `CTFontCreateWithFontDescriptor` and the other `CTFontDescriptor…` functions
+/// take one.
+open class UIFontDescriptor: CTFontDescriptor, @unchecked Sendable {
     /// Keeps CoreFoundation from mistaking this object for a CF type: see `_cfSwiftObjectHeader`.
     private let _cfHeader = _cfSwiftObjectHeader
     let _attributes: [UIFontDescriptor.AttributeName: Any]
@@ -49,6 +52,19 @@ open class UIFontDescriptor: NSObject {
         if size > 0 { attributes[.size] = CGFloat(size) }
         _attributes = attributes
         super.init()
+    }
+
+    /// The attributes by name, with the traits keyed by name too, for Core Text.
+    public override var _ctAttributes: [String: Any] {
+        var out: [String: Any] = [:]
+        for (key, value) in _attributes {
+            if key == .traits, let traits = value as? [UIFontDescriptor.TraitKey: Any] {
+                out[key.rawValue] = Dictionary(uniqueKeysWithValues: traits.map { ($0.key.rawValue, $0.value) })
+            } else {
+                out[key.rawValue] = value
+            }
+        }
+        return out
     }
 
     // MARK: Attributes

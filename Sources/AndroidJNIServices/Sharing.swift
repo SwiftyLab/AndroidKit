@@ -43,6 +43,8 @@ public final class JNISharing: SharingService {
             }
             put("android.intent.extra.TEXT", text)
             if let subject, !subject.isEmpty { put("android.intent.extra.SUBJECT", subject) }
+            // The sharesheet shows the title over the shared text, as iOS's sheet shows a preview's.
+            if let title, !title.isEmpty { put("android.intent.extra.TITLE", title) }
             let chooserTitle = title.flatMap { jni.string($0) }
             guard let chooser = jni.callStatic(.intent, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
                                                [jvalue(object: intent), jvalue(object: chooserTitle)], returning: .object)?.l

@@ -1,0 +1,85 @@
+# WebKit API that Android's web view has no counterpart for. Each line: <iOS path>	<reason>.
+# Web extensions: content scripts and style sheets run (WebExtensions.swift); the rest needs a WebExtension runtime.
+WKWebExtensionControllerDelegate	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionTab	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionWindow	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtension/Action	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtension/Command	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtension/MessagePort	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtension/TabConfiguration	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtension/WindowConfiguration	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtension/WindowState	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtension/WindowType	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtension/TabChangedProperties	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtension/DataRecord	Extension storage is kept by the WebExtension runtime's browser.storage, which Android's web view doesn't have
+WKWebExtension/init(appExtensionBundle:)	Android has no app extension bundles; read the extension's folder with init(resourceBaseURL:)
+WKWebExtensionContext/action(for:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/clearUserGesture(in:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/commands	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didActivateTab(_:previousActiveTab:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didChangeTabProperties(_:for:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didCloseTab(_:windowIsClosing:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didCloseWindow(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didDeselectTabs(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didFocusWindow(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didMoveTab(_:from:in:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didOpenTab(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didOpenWindow(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didReplaceTab(_:with:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/didSelectTabs(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/focusedWindow	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/hasAccess(to:in:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/hasActiveUserGesture(in:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/hasPermission(_:in:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/menuItems(for:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/openTabs	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/openWindows	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/performAction(for:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/performCommand(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/performCommand(for:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/permissionStatus(for:in:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/userGesturePerformed(in:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/loadBackgroundContent()	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionContext/loadBackgroundContent(completionHandler:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/delegate	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didActivateTab(_:previousActiveTab:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didChangeTabProperties(_:for:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didCloseTab(_:windowIsClosing:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didCloseWindow(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didDeselectTabs(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didFocusWindow(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didMoveTab(_:from:in:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didOpenTab(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didOpenWindow(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didReplaceTab(_:with:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/didSelectTabs(_:)	Android's web view has no WebExtension runtime: only content scripts and style sheets run, so extension pages, popups, the browser.* APIs and their tabs and windows don't exist
+WKWebExtensionController/dataRecord(ofTypes:for:)	Extension storage is kept by the WebExtension runtime's browser.storage, which Android's web view doesn't have
+WKWebExtensionController/dataRecords(ofTypes:)	Extension storage is kept by the WebExtension runtime's browser.storage, which Android's web view doesn't have
+WKWebExtensionController/fetchDataRecord(ofTypes:for:completionHandler:)	Extension storage is kept by the WebExtension runtime's browser.storage, which Android's web view doesn't have
+WKWebExtensionController/fetchDataRecords(ofTypes:completionHandler:)	Extension storage is kept by the WebExtension runtime's browser.storage, which Android's web view doesn't have
+WKWebExtensionController/removeData(ofTypes:from:)	Extension storage is kept by the WebExtension runtime's browser.storage, which Android's web view doesn't have
+WKWebExtensionController/removeData(ofTypes:from:completionHandler:)	Extension storage is kept by the WebExtension runtime's browser.storage, which Android's web view doesn't have
+# Peek and pop link previews (3D Touch).
+WKPreviewActionItem	Android has no peek and pop previews
+WKPreviewElementInfo	Android has no peek and pop previews
+WKPreviewActionItemIdentifierAddToReadingList	Android has no peek and pop previews
+WKPreviewActionItemIdentifierCopy	Android has no peek and pop previews
+WKPreviewActionItemIdentifierOpen	Android has no peek and pop previews
+WKPreviewActionItemIdentifierShare	Android has no peek and pop previews
+WKUIDelegate/webView(_:shouldPreviewElement:)	Android has no peek and pop previews
+WKUIDelegate/webView(_:previewingViewControllerForElement:defaultActions:)	Android has no peek and pop previews
+WKUIDelegate/webView(_:commitPreviewingViewController:)	Android has no peek and pop previews
+# Apple system features.
+WKWebView/conversationContext	Writing Tools are an Apple Intelligence feature
+WKWebView/isWritingToolsActive	Writing Tools are an Apple Intelligence feature
+WKWebViewConfiguration/writingToolsBehavior	Writing Tools are an Apple Intelligence feature
+WebPage/isWritingToolsActive	Writing Tools are an Apple Intelligence feature
+WKWebView/isBlockedByScreenTime	Screen Time is an Apple system feature
+WKWebViewConfiguration/showsSystemScreenTimeBlockingView	Screen Time is an Apple system feature
+WebPage/isBlockedByScreenTime	Screen Time is an Apple system feature
+WebPage/Configuration/showsSystemScreenTimeBlockingView	Screen Time is an Apple system feature
+# Separate data stores: android.webkit keeps one data directory per process (WebView.setDataDirectorySuffix, set
+# once before the first web view); profiles in one process need the AndroidX WebKit library. The identifier
+# listing, removal and `identifier` are hand-written: there are never identified stores to list or remove.
+# `proxyConfigurations` is hand-written, unavailable: android.webkit has no proxy setting (ProxyController is AndroidX).
+WKWebsiteDataStore/init(forIdentifier:)	android.webkit keeps one data store per process (WebView.setDataDirectorySuffix sets it once, before the first web view), and separate profiles need the AndroidX WebKit library

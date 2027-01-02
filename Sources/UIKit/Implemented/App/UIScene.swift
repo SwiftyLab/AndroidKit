@@ -14,7 +14,7 @@ import UIKitPlatform
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor open class UIScene: UIResponder {
+@preconcurrency @MainActor open class UIScene: UIResponder {
     open private(set) var session: UISceneSession
     open var activationState: UIScene.ActivationState = .unattached
     private var _delegate: (any UISceneDelegate)?
@@ -45,7 +45,7 @@ import DeveloperToolsSupport
     open override var next: UIResponder? { UIApplication.shared }
 
     open var activationConditions = UISceneActivationConditions()
-    @MainActor public var destructionConditions: Set<UIScene.DestructionCondition> = []
+    @preconcurrency @MainActor public var destructionConditions: Set<UIScene.DestructionCondition> = []
     open var pointerLockState: UIPointerLockState? { nil }
     open var systemProtectionManager: UIScene.SystemProtectionManager? { nil }
     open func completeStateRestoration() {}
@@ -69,8 +69,13 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIWindowScene: UIScene, UITraitChangeObservable, UITraitEnvironment {
-    var _windows: [UIWindow] = []
+@preconcurrency @MainActor open class UIWindowScene: UIScene, UITraitChangeObservable, UITraitEnvironment {
+    /// Held weakly, as on iOS (see UIApplication's).
+    var _windows: [UIWindow] {
+        get { _windowRefs.compactMap(\.window) }
+        set { _windowRefs = newValue.map(_WeakWindow.init) }
+    }
+    private var _windowRefs: [_WeakWindow] = []
     open var windows: [UIWindow] { _windows }
     open var keyWindow: UIWindow? { _windows.first { $0.isKeyWindow } }
     open var screen: UIScreen { UIScreen.main }
@@ -138,7 +143,7 @@ import DeveloperToolsSupport
 
     // MARK: Traits
 
-    @MainActor public var traitOverrides: UITraitOverrides {
+    @preconcurrency @MainActor public var traitOverrides: UITraitOverrides {
         get { _traitState?.overrides ?? UITraitOverrides() }
         set {
             _madeTraitState.overrides = newValue
@@ -146,22 +151,22 @@ import DeveloperToolsSupport
         }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges(_ traits: [UITrait], action: Selector) -> any UITraitChangeRegistration {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges(_ traits: [UITrait], action: Selector) -> any UITraitChangeRegistration {
         _madeTraitState.register(traits) { [weak self] previous in (self as? SelectorPerforming)?.perform(action, with: previous) }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges<TraitEnvironment>(_ traits: [UITrait], handler: @escaping UIWindowScene.TraitChangeHandler<TraitEnvironment>) -> any UITraitChangeRegistration where TraitEnvironment : UITraitEnvironment {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges<TraitEnvironment>(_ traits: [UITrait], handler: @escaping UIWindowScene.TraitChangeHandler<TraitEnvironment>) -> any UITraitChangeRegistration where TraitEnvironment : UITraitEnvironment {
         _madeTraitState.register(traits) { [weak self] previous in
             if let environment = self as? TraitEnvironment { handler(environment, previous) }
         }
     }
 
-    @discardableResult @MainActor public func registerForTraitChanges(_ traits: [UITrait], target: Any, action: Selector) -> any UITraitChangeRegistration {
+    @discardableResult @preconcurrency @MainActor public func registerForTraitChanges(_ traits: [UITrait], target: Any, action: Selector) -> any UITraitChangeRegistration {
         let target = target as AnyObject
         return _madeTraitState.register(traits) { [weak target] previous in (target as? SelectorPerforming)?.perform(action, with: previous) }
     }
 
-    @MainActor public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
+    @preconcurrency @MainActor public func unregisterForTraitChanges(_ registration: any UITraitChangeRegistration) {
         _traitState?.unregister(registration)
     }
 
@@ -180,7 +185,7 @@ import DeveloperToolsSupport
 
     // MARK: Display links
 
-    @MainActor public func displayLink(action: @escaping @Sendable (CADisplayLink) -> Void) -> CADisplayLink? {
+    @preconcurrency @MainActor public func displayLink(action: @escaping @Sendable (CADisplayLink) -> Void) -> CADisplayLink? {
         CADisplayLink(handler: action)
     }
 
@@ -239,7 +244,7 @@ extension UIWindowScene.GeometryPreferences {
 }
 
 /// The status bar, as UIKit sees it: Android's status bar inset, which the app draws under.
-@MainActor open class UIStatusBarManager: NSObject {
+@preconcurrency @MainActor open class UIStatusBarManager: NSObject {
     private weak var _scene: UIWindowScene?
 
     init(_scene scene: UIWindowScene) {
@@ -270,7 +275,7 @@ extension UIWindowScene.GeometryPreferences {
 }
 
 /// Size limits for a resizable scene. Android sizes the app's window itself, so these are kept but not applied.
-@MainActor open class UISceneSizeRestrictions: NSObject {
+@preconcurrency @MainActor open class UISceneSizeRestrictions: NSObject {
     open var minimumSize: CGSize = .zero
     open var maximumSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     open var allowsFullScreen = true
@@ -279,7 +284,7 @@ extension UIWindowScene.GeometryPreferences {
 extension UIScene {
     /// What the scene was connected with: the URL that launched the app, the shortcut chosen, the activity to
     /// restore.
-    @MainActor open class ConnectionOptions: NSObject {
+    @preconcurrency @MainActor open class ConnectionOptions: NSObject {
         var _urlContexts: Set<UIOpenURLContext> = []
         var _shortcutItem: UIApplicationShortcutItem?
         var _userActivities: Set<NSUserActivity> = []
@@ -297,7 +302,7 @@ extension UIScene {
     }
 
     /// How a URL reached the app.
-    @MainActor open class OpenURLOptions: NSObject {
+    @preconcurrency @MainActor open class OpenURLOptions: NSObject {
         let _sourceApplication: String?
 
         init(_sourceApplication: String?) {
@@ -311,14 +316,14 @@ extension UIScene {
         open var eventAttribution: UIEventAttribution? { nil }
     }
 
-    @MainActor open class OpenExternalURLOptions: NSObject {
+    @preconcurrency @MainActor open class OpenExternalURLOptions: NSObject {
         open var universalLinksOnly = false
         open var eventAttribution: UIEventAttribution?
     }
 }
 
 /// A URL the app was asked to open, with how it came.
-@MainActor open class UIOpenURLContext: NSObject {
+@preconcurrency @MainActor open class UIOpenURLContext: NSObject {
     private let _url: URL
     private let _options: UIScene.OpenURLOptions
 
@@ -504,7 +509,7 @@ open class UIMutableApplicationShortcutItem: UIApplicationShortcutItem {
     }
 }
 
-@MainActor open class UISceneSession: NSObject {
+@preconcurrency @MainActor open class UISceneSession: NSObject {
     open private(set) var role: UISceneSession.Role
     open private(set) var configuration: UISceneConfiguration
     open internal(set) var persistentIdentifier = UUID().uuidString
@@ -536,7 +541,7 @@ open class UIMutableApplicationShortcutItem: UIApplicationShortcutItem {
     // MARK: @generated stubs end
 }
 
-@MainActor open class UISceneConfiguration: NSObject {
+@preconcurrency @MainActor open class UISceneConfiguration: NSObject {
     open private(set) var name: String?
     open private(set) var role: UISceneSession.Role
     open var delegateClass: AnyClass?
@@ -556,7 +561,7 @@ open class UIMutableApplicationShortcutItem: UIApplicationShortcutItem {
         super.init()
     }
 
-    /// Kept, but not loaded: scenes get their interface from the scene delegate.
+    /// The storyboard whose initial view controller becomes the scene delegate's window at connection.
     open var storyboard: UIStoryboard?
 
     // MARK: @generated stubs begin UISceneConfiguration

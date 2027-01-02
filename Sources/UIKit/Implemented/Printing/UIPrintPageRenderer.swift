@@ -1,4 +1,5 @@
 import Foundation
+import UIKitPlatform
 import UIKitFoundationShims
 import FoundationNetworking
 import CoreGraphics
@@ -89,8 +90,8 @@ open class UIPrintPaper: NSObject {
 
 // MARK: - Print info
 
-@MainActor open class UIPrintInfo: NSObject, NSCopying {
-    open var jobName: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? ProcessInfo.processInfo.processName
+@preconcurrency @MainActor open class UIPrintInfo: NSObject, NSCopying {
+    open var jobName: String = (MainBundle.infoValue("CFBundleName") as? String) ?? ProcessInfo.processInfo.processName
     open var orientation: UIPrintInfo.Orientation = .portrait
     open var outputType: UIPrintInfo.OutputType = .general
     open var duplex: UIPrintInfo.Duplex = .none

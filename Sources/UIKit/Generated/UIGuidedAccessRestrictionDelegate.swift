@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIGuidedAccessRestrictionDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIGuidedAccessRestrictionDelegate: NSObjectProtocol {
     func detailTextForGuidedAccessRestriction(withIdentifier restrictionIdentifier: String) -> String?
     func guidedAccessRestriction(withIdentifier restrictionIdentifier: String, didChange newRestrictionState: UIAccessibility.GuidedAccessRestrictionState)
     var guidedAccessRestrictionIdentifiers: [String]? { get }

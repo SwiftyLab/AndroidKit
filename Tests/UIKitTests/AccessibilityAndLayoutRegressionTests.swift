@@ -550,6 +550,265 @@ extension SharedStateTests {
         w.isHidden = true
     }
 
+    @Test func anIconBesideAStretchingButtonKeepsItsImagesSize() {
+        // A search box as Interface Builder makes them: an icon sized by its image, a button after it that
+        // takes the rest, and a stack of two labels over the button.
+        let w = window()
+        let box = UIView(frame: CGRect(x: 0, y: 0, width: 380, height: 40))
+        w.addSubview(box)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in }
+        let icon = UIImageView(image: image)
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.setContentHuggingPriority(UILayoutPriority(253), for: .horizontal)
+        icon.setContentCompressionResistancePriority(UILayoutPriority(752), for: .horizontal)
+        let button = UIButton(type: .system)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.contentHorizontalAlignment = .left
+        let title = UILabel(), detail = UILabel()
+        title.text = "Search"
+        detail.text = "Current Location"
+        title.setContentHuggingPriority(UILayoutPriority(252), for: .horizontal)
+        detail.setContentHuggingPriority(UILayoutPriority(251), for: .horizontal)
+        let stack = UIStackView(arrangedSubviews: [title, detail])
+        stack.spacing = 8
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        for v in [icon, stack, button] as [UIView] { box.addSubview(v) }
+        NSLayoutConstraint.activate([
+            title.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor, multiplier: 0.5),
+            icon.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 7),
+            icon.centerYAnchor.constraint(equalTo: box.centerYAnchor),
+            button.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
+            button.topAnchor.constraint(equalTo: box.topAnchor),
+            button.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+            box.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: 40),
+            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor),
+            stack.topAnchor.constraint(equalTo: button.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: button.bottomAnchor),
+            box.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
+        ])
+        box.layoutIfNeeded()
+        #expect(icon.frame.size == CGSize(width: 24, height: 24))
+        #expect(button.frame.minX == 39)
+        w.isHidden = true
+    }
+
+    @Test func constraintsToAScrollViewsEdgesSizeItsContent() {
+        // As Interface Builder makes them: a stack view pinned to the scroll view's own edges, with its width
+        // tied to the view outside. On iOS the edges are the content's, so the content is as tall as the stack.
+        let w = window()
+        let root = UIView(frame: w.bounds)
+        w.addSubview(root)
+        let scrollView = UIScrollView()
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(scrollView)
+        // The middle view has nothing sizing it, as an empty container view.
+        let first = UIView(), empty = UIView(), second = UIView()
+        let stack = UIStackView(arrangedSubviews: [first, empty, second])
+        stack.axis = .vertical
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(stack)
+        let bottom = scrollView.bottomAnchor.constraint(equalTo: stack.bottomAnchor)
+        bottom.priority = UILayoutPriority(750)
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: root.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            stack.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
+            scrollView.bottomAnchor.constraint(greaterThanOrEqualTo: stack.bottomAnchor),
+            bottom,
+            stack.widthAnchor.constraint(equalTo: root.widthAnchor),
+            first.heightAnchor.constraint(equalToConstant: 700),
+            second.heightAnchor.constraint(equalToConstant: 600),
+        ])
+        w.layoutIfNeeded()
+        #expect(stack.frame == CGRect(x: 0, y: 0, width: 400, height: 1300))
+        #expect(empty.frame.height == 0)
+        #expect(second.frame.minY == 700)
+        #expect(scrollView.contentSize == CGSize(width: 400, height: 1300))
+        #expect(scrollView.frame.height == 800)
+        // A view in the content pinned to the root (a stretching header) makes each scroll solve again.
+        let header = UIView()
+        header.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(header)
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: root.topAnchor),
+            header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            header.widthAnchor.constraint(equalToConstant: 10),
+            header.heightAnchor.constraint(equalToConstant: 10),
+        ])
+        w.layoutIfNeeded()
+        scrollView.contentOffset.y = 450
+        w.layoutIfNeeded()
+        #expect(scrollView.contentOffset.y == 450)
+        #expect(scrollView.contentSize.height == 1300)
+        w.isHidden = true
+    }
+
+    @Test func aScrollViewsSizeAndCentreInItsContentsConstraintsAreItsFrames() {
+        // As Interface Builder makes them: content pinned to the scroll view's edges, with equal widths to the
+        // scroll view, and a badge centred on it. On iOS only the edges are the content's: the width and the
+        // centre are the scroll view's frame, so the content is as wide as the screen, not as wide as itself.
+        let w = window()
+        let root = UIView(frame: w.bounds)
+        w.addSubview(root)
+        let scrollView = UIScrollView()
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(scrollView)
+        let content = UIView(), badge = UIView()
+        for v in [content, badge] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            scrollView.addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: root.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            content.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            content.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            content.widthAnchor.constraint(equalTo: scrollView.widthAnchor),
+            content.heightAnchor.constraint(equalToConstant: 2000),
+            badge.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
+            badge.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
+            badge.widthAnchor.constraint(equalToConstant: 20),
+            badge.heightAnchor.constraint(equalToConstant: 20),
+        ])
+        w.layoutIfNeeded()
+        #expect(content.frame == CGRect(x: 0, y: 0, width: 400, height: 2000))
+        #expect(scrollView.contentSize == CGSize(width: 400, height: 2000))
+        #expect(badge.frame == CGRect(x: 190, y: 390, width: 20, height: 20))
+        w.isHidden = true
+    }
+
+    @Test func anEmptyViewInAStackThatSizesScrollContentStaysAtZero() {
+        // A stack with an empty container between two fixed views, pinned to the content layout guide: the
+        // empty container, with nothing sizing it, stays at zero height rather than going below it, and the
+        // content shrinks when the stack does.
+        let w = window()
+        let root = UIView(frame: w.bounds)
+        w.addSubview(root)
+        let scrollView = UIScrollView()
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.contentSize = CGSize(width: 400, height: 5000)
+        root.addSubview(scrollView)
+        let first = UIView(), empty = UIView(), second = UIView()
+        let stack = UIStackView(arrangedSubviews: [first, empty, second])
+        stack.axis = .vertical
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(stack)
+        let content = scrollView.contentLayoutGuide
+        let secondHeight = second.heightAnchor.constraint(equalToConstant: 3000)
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: root.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            content.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
+            stack.topAnchor.constraint(equalTo: content.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            first.heightAnchor.constraint(equalToConstant: 700),
+            secondHeight,
+        ])
+        w.layoutIfNeeded()
+        #expect(empty.frame.height == 0)
+        #expect(scrollView.contentSize == CGSize(width: 400, height: 3700))
+        secondHeight.constant = 600
+        w.layoutIfNeeded()
+        #expect(empty.frame.height == 0)
+        #expect(second.frame.minY == 700)
+        #expect(scrollView.contentSize == CGSize(width: 400, height: 1300))
+        w.isHidden = true
+    }
+
+    @Test(arguments: [false, true]) func aMinimumHeightInContentSizedByConstraintsIsntStretchedToTheSizeSetInCode(scrollViewEdges: Bool) {
+        // A view with only a minimum height between two fixed views, chained from the content's top to its
+        // bottom (through the content layout guide, or the scroll view's own edges as Interface Builder makes
+        // them): the constraints size the content, so neither a content size set in code nor the one from the
+        // last layout stretches the view past its minimum to keep that size.
+        let w = window()
+        let root = UIView(frame: w.bounds)
+        w.addSubview(root)
+        let scrollView = UIScrollView()
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.contentSize = CGSize(width: 400, height: 5000)
+        root.addSubview(scrollView)
+        let first = UIView(), middle = UIView(), second = UIView()
+        for v in [first, middle, second] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            scrollView.addSubview(v)
+        }
+        let guide = scrollView.contentLayoutGuide
+        let top = scrollViewEdges ? scrollView.topAnchor : guide.topAnchor
+        let bottom = scrollViewEdges ? scrollView.bottomAnchor : guide.bottomAnchor
+        let leading = scrollViewEdges ? scrollView.leadingAnchor : guide.leadingAnchor
+        let trailing = scrollViewEdges ? scrollView.trailingAnchor : guide.trailingAnchor
+        let secondHeight = second.heightAnchor.constraint(equalToConstant: 3000)
+        var constraints = [
+            scrollView.topAnchor.constraint(equalTo: root.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            first.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
+            first.topAnchor.constraint(equalTo: top),
+            middle.topAnchor.constraint(equalTo: first.bottomAnchor),
+            second.topAnchor.constraint(equalTo: middle.bottomAnchor),
+            bottom.constraint(equalTo: second.bottomAnchor),
+            first.heightAnchor.constraint(equalToConstant: 700),
+            middle.heightAnchor.constraint(greaterThanOrEqualToConstant: 100),
+            secondHeight,
+        ]
+        for v in [first, middle, second] {
+            constraints += [
+                v.leadingAnchor.constraint(equalTo: leading),
+                trailing.constraint(equalTo: v.trailingAnchor),
+            ]
+        }
+        NSLayoutConstraint.activate(constraints)
+        w.layoutIfNeeded()
+        #expect(middle.frame.height == 100)
+        #expect(scrollView.contentSize == CGSize(width: 400, height: 3800))
+        secondHeight.constant = 600
+        w.layoutIfNeeded()
+        #expect(middle.frame.height == 100)
+        #expect(second.frame.minY == 800)
+        #expect(scrollView.contentSize == CGSize(width: 400, height: 1400))
+        w.isHidden = true
+    }
+
+    @Test func aScrollViewsConstraintsBetweenItsOwnEdgesAreItsFrames() {
+        // Only constraints to a view inside it mean the content's edges: one between the scroll view's own
+        // edges sizes its frame, and a content size set in code stays.
+        let w = window()
+        let root = UIView(frame: w.bounds)
+        w.addSubview(root)
+        let scrollView = UIScrollView()
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.contentSize = CGSize(width: 400, height: 3000)
+        root.addSubview(scrollView)
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: root.topAnchor, constant: 10),
+            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.widthAnchor.constraint(equalTo: root.widthAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: scrollView.topAnchor, constant: 300),
+        ])
+        w.layoutIfNeeded()
+        #expect(scrollView.frame == CGRect(x: 0, y: 10, width: 400, height: 300))
+        #expect(scrollView.contentSize == CGSize(width: 400, height: 3000))
+        w.isHidden = true
+    }
+
     @Test func aTransformedRootViewKeepsItsLayout() {
         // A navigation transition slides the outgoing controller's view with a transform; what's laid out
         // inside it, through a scroll view's guides, mustn't move or shrink when the layout is solved again.

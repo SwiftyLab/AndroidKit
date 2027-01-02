@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 /// scroll view, `interPageSpacing` apart; `.pageCurl` slides too (there's no curl), and also turns pages with
 /// taps near the edges. With a data source that gives a presentation count and index, a horizontal scrolling
 /// page view controller shows page dots under its pages, as on iOS.
-@MainActor open class UIPageViewController: UIViewController {
+@preconcurrency @MainActor open class UIPageViewController: UIViewController {
     private var _transitionStyle: UIPageViewController.TransitionStyle = .pageCurl
     private var _navigationOrientation: UIPageViewController.NavigationOrientation = .horizontal
     private var _interPageSpacing: CGFloat = 0
@@ -45,7 +45,14 @@ import DeveloperToolsSupport
         _pageSetup()
     }
 
+    /// From a storyboard, with the scene's transition style, navigation orientation and spine location (a
+    /// page curl, horizontal, when it has none).
     public required init?(coder: NSCoder) {
+        if let style: UIPageViewController.TransitionStyle = coder._interfaceBuilderValue("transitionStyle") { _transitionStyle = style }
+        if let orientation: UIPageViewController.NavigationOrientation = coder._interfaceBuilderValue("navigationOrientation") {
+            _navigationOrientation = orientation
+        }
+        _spineOption = coder._interfaceBuilderValue("spineLocation")
         super.init(coder: coder)
         _pageSetup()
     }
@@ -133,11 +140,11 @@ import DeveloperToolsSupport
 
     open func setViewControllers(_ viewControllers: [UIViewController]?, direction: UIPageViewController.NavigationDirection,
                                  animated: Bool, completion: ((Bool) -> Void)? = nil) {
-        guard let next = viewControllers?.first else {
-            Platforms.current?.log(.error, "UIKit: UIPageViewController.setViewControllers(_:direction:animated:completion:) needs a view controller")
-            completion?(false)
-            return
-        }
+        // As on iOS, the count must be what the transition shows: two for a page curl with the spine in the middle.
+        let required = _transitionStyle == .pageCurl && spineLocation == .mid ? 2 : 1
+        precondition((viewControllers?.count ?? 0) == required,
+                     "UIKit: the page view controller needs \(required) view controller\(required == 1 ? "" : "s") for this transition, not \(viewControllers?.count ?? 0)")
+        guard let next = viewControllers?.first else { return }
         _finishMotionNow()
         guard next !== _current else {
             _neighborsLoaded = false
@@ -275,7 +282,9 @@ import DeveloperToolsSupport
 
     /// The pages showing moved: neighbors coming into view join as the pending page.
     func _didScroll() {
-        guard !_settling, !_slots.isEmpty, _current != nil else { return }
+        // Resizing the scroll view can clamp its offset before the pages have their
+        // new frames. That is not a turn and must not silently install a pending page.
+        guard !_settling, _userTurn || _programmaticCompletion != nil, !_slots.isEmpty, _current != nil else { return }
         let o = _navigationOrientation == .horizontal ? _scrollView.contentOffset.x : _scrollView.contentOffset.y
         let rest = _navigationOrientation == .horizontal ? _slotOrigin(_currentSlot).x : _slotOrigin(_currentSlot).y
         guard abs(o - rest) > 0.5 else { return }

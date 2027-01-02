@@ -16,14 +16,14 @@ import DeveloperToolsSupport
 // Find and replace, as on iOS: `UIFindInteraction` shows the find navigator (a bar above the keyboard, or at
 // the bottom of the screen, with a search field, the result count, previous and next, Done, and optionally a
 // replace field), and asks its delegate for a `UIFindSession` to search with. `UITextSearchingFindSession`
-// searches any `UITextSearching` object (UITextView is one, see UITextView+TextServices.swift): it collects
+// searches any `UITextSearching` object (UITextView is one, see UITextView.swift): it collects
 // the found ranges through a `UITextSearchAggregator`, orders them, decorates them (`.found`, and
 // `.highlighted` for the current one) and scrolls to the current one. Android's back gesture closes the
 // navigator.
 
 // MARK: - Search options
 
-@MainActor open class UITextSearchOptions: NSObject {
+@preconcurrency @MainActor open class UITextSearchOptions: NSObject {
     private let _wordMatchMethod: UITextSearchOptions.WordMatchMethod
     private let _compareOptions: NSString.CompareOptions
 
@@ -150,7 +150,7 @@ extension UITextSearching {
 // MARK: - Find sessions
 
 /// A search in progress, driven by the find navigator. The base class finds nothing; subclasses search.
-@MainActor open class UIFindSession: NSObject {
+@preconcurrency @MainActor open class UIFindSession: NSObject {
     public override init() { super.init() }
 
     open var resultCount: Int { 0 }
@@ -174,7 +174,7 @@ extension UITextSearching {
 }
 
 /// A find session over a `UITextSearching` object.
-@MainActor open class UITextSearchingFindSession: UIFindSession {
+@preconcurrency @MainActor open class UITextSearchingFindSession: UIFindSession {
     /// The searchable object's methods, with its document type erased.
     private struct Searchable {
         var exists: () -> Bool
@@ -200,7 +200,7 @@ extension UITextSearching {
 
     public override init() { super.init() }
 
-    @MainActor public convenience init<SearchableObject>(searchableObject: SearchableObject) where SearchableObject: UITextSearching {
+    @preconcurrency @MainActor public convenience init<SearchableObject>(searchableObject: SearchableObject) where SearchableObject: UITextSearching {
         self.init()
         weak let object = searchableObject
         func doc(_ d: AnyHashable?) -> SearchableObject.DocumentIdentifier? { d?.base as? SearchableObject.DocumentIdentifier }
@@ -360,7 +360,7 @@ extension UITextSearching {
 
 // MARK: - Find interaction
 
-@MainActor open class UIFindInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIFindInteraction: NSObject, UIInteraction {
     private weak var _delegate: (any UIFindInteractionDelegate)?
     private weak var _view: UIView?
     private var _session: UIFindSession?

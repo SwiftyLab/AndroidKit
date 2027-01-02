@@ -15,7 +15,7 @@ import DeveloperToolsSupport
 
 /// When in the frame an update link's action runs. Android has one update pass per vsync, so the phases
 /// only order the actions within it.
-@MainActor open class UIUpdateActionPhase: NSObject {
+@preconcurrency @MainActor open class UIUpdateActionPhase: NSObject {
     let _order: Int
     init(_ order: Int) {
         _order = order
@@ -41,7 +41,7 @@ import DeveloperToolsSupport
 }
 
 /// Timing of the frame being updated.
-@MainActor open class UIUpdateInfo: NSObject {
+@preconcurrency @MainActor open class UIUpdateInfo: NSObject {
     let _modelTime: TimeInterval
     let _deadline: TimeInterval
     let _presentation: TimeInterval
@@ -71,7 +71,7 @@ import DeveloperToolsSupport
 
 /// Calls its actions once per frame while enabled (and while its view is in a window), on top of a display
 /// link. Actions run in phase order.
-@MainActor open class UIUpdateLink: NSObject {
+@preconcurrency @MainActor open class UIUpdateLink: NSObject {
     private weak var _view: UIView?
     private var _actions: [(phase: Int, run: (UIUpdateLink, UIUpdateInfo) -> Void)] = []
     private var _link: CADisplayLink?

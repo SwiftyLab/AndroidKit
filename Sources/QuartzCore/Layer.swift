@@ -3,6 +3,23 @@ import CoreGraphics
 import Foundation
 import UIKitFoundationShims
 
+/// A filter on a layer's flattened drawing (`CALayer._filters`), an Android addition behind SwiftUI's color filters
+/// and blur.
+public typealias _CALayerFilter = LayerFilter
+/// The color matrix of a `_CALayerFilter`, on straight colors.
+public typealias _CAColorMatrix = ColorMatrix
+
+/// The pixel format a layer's backing store asks for. Layers here always draw 8-bit RGBA, whatever the format says.
+public struct CALayerContentsFormat: RawRepresentable, Hashable, Sendable {
+    public var rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let RGBA8Uint = Self(rawValue: "RGBA8")
+    public static let RGBA16Float = Self(rawValue: "RGBAh")
+    public static let gray8Uint = Self(rawValue: "Gray8")
+    /// Deep color when the screen can show it: on iOS, `RGBA16Float` on wide-color displays.
+    public static let automatic = Self(rawValue: "Automatic")
+}
+
 public struct CALayerContentsGravity: RawRepresentable, Hashable, Sendable {
     public var rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
@@ -200,6 +217,12 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
     /// Separate radii for the corners (top-left, top-right, bottom-right, bottom-left), which UIKit's
     /// `cornerConfiguration` sets; nil uses `cornerRadius` and `maskedCorners`.
     public var _cornerRadii: SIMD4<Float>? { didSet { CALayer.markDirty() } }
+    /// Draws with the superlayer's corners (its presented `cornerRadius`, `maskedCorners` and `_cornerRadii`) in
+    /// place of its own: UIKit's visual effect view shapes its tint and glass rim to the effect view's corners.
+    public var _usesSuperlayerCorners = false { didSet { CALayer.markDirty() } }
+    /// Draws the shadow only outside the layer's shape, so it doesn't darken a translucent background: UIKit's
+    /// glass, whose shadow on iOS never shows through the material.
+    public var _shadowExcludesShape = false { didSet { CALayer.markDirty() } }
     /// Motion-effect values added to the presented ones (UIKit's UIMotionEffect; Presentation.swift).
     public var _motionOffsets: [String: Any]? { didSet { CALayer.markDirty() } }
     open var cornerCurve: CALayerCornerCurve = .circular
@@ -242,16 +265,19 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
     open var contentsCenter = CGRect(x: 0, y: 0, width: 1, height: 1) { didSet { CALayer.markDirty() } }
     open var contentsGravity: CALayerContentsGravity = .resize { didSet { CALayer.markDirty() } }
     open var contentsScale: CGFloat = 1 { didSet { CALayer.markDirty() } }
-    open var contentsFormat: String = "RGBA8Uint"
+    open var contentsFormat: CALayerContentsFormat = .RGBA8Uint
     open var needsDisplayOnBoundsChange = false
     /// Bumped whenever `contents` changes, so the compositor knows to re-upload its texture.
     public private(set) var contentsVersion = 0
 
     private var _needsDisplay = false
+    private var _isDisplaying = false
     private var _needsLayout = false
 
+    /// As on iOS, asking a layer to display again while it draws (a view that changes its own text or colours
+    /// in `draw(_:)`) does nothing: the drawing under way is the update.
     open func setNeedsDisplay() {
-        guard !_needsDisplay else { return }
+        guard !_needsDisplay, !_isDisplaying else { return }
         _needsDisplay = true
         CALayer.pendingDisplay.append(Weak(self))
         CALayer.markDirty()
@@ -259,7 +285,13 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
     open func setNeedsDisplay(_ r: CGRect) { setNeedsDisplay() }
     open func needsDisplay() -> Bool { _needsDisplay }
     open class func needsDisplay(forKey key: String) -> Bool { false }
-    open func displayIfNeeded() { if _needsDisplay { _needsDisplay = false; display() } }
+    open func displayIfNeeded() {
+        guard _needsDisplay else { return }
+        _needsDisplay = false
+        _isDisplaying = true
+        defer { _isDisplaying = false }
+        display()
+    }
 
     /// Fills `contents`: the delegate's `display(_:)` if it has one (its default draws), else `draw(in:)`.
     open func display() {
@@ -333,18 +365,22 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
     private var _isLayingOut = false
     open func needsLayout() -> Bool { _needsLayout }
     open func layoutIfNeeded() {
-        // Lay out from the topmost ancestor that needs it, then down.
+        // Lay out from the topmost ancestor that needs it, then down. As on iOS, an ancestor in the middle of its own
+        // layout isn't laid out again from inside it (a collection view's data source laying out the cell it was
+        // asked for, while adding that cell marked the collection view again): it finishes first, and the next
+        // pass picks up what it still needs.
         var root = self
-        while let s = root.superlayer, s.needsLayout() { root = s }
+        while let s = root.superlayer, s.needsLayout(), !s._isLayingOut { root = s }
         root._layoutTree()
     }
     func _layoutTree() {
-        if _needsLayout {
+        // As on iOS, a layer isn't laid out again from inside its own layout: the mark waits for the next pass. (An app
+        // can, in `viewDidLayoutSubviews`, lay out an ancestor at once that marks this layer again, without end.)
+        if _needsLayout, !_isLayingOut {
             _needsLayout = false
-            let wasLayingOut = _isLayingOut
             _isLayingOut = true
             layoutSublayers()
-            _isLayingOut = wasLayingOut
+            _isLayingOut = false
         }
         for s in _sublayers { s._layoutTree() }
     }
@@ -558,6 +594,9 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
         shadowRadius = l.shadowRadius; shadowPath = l.shadowPath; isDoubleSided = l.isDoubleSided
         name = l.name; style = l.style; actions = l.actions; _otherValues = l._otherValues
         _backdropBlurRadius = l._backdropBlurRadius; _backdropSaturation = l._backdropSaturation
+        _filters = l._filters; _isolatesGroup = l._isolatesGroup
+        _usesSuperlayerCorners = l._usesSuperlayerCorners
+        _shadowExcludesShape = l._shadowExcludesShape
         beginTime = l.beginTime; duration = l.duration; speed = l.speed; timeOffset = l.timeOffset
     }
     /// Puts a subclass's presented animatable values on a presentation copy.
@@ -572,6 +611,9 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
     }
     /// Contents the layer makes itself (shape and gradient layers draw their own), or nil to use `contents`.
     func _dynamicContents(at time: CFTimeInterval, bounds: CGRect) -> RenderNode.Contents? { nil }
+
+    /// Whether the layer draws its `mask` into its own contents, so the render tree needn't clip to the mask.
+    var _drawsMaskItself: Bool { false }
 
     /// Key-value coding for layers: the animatable properties by name (and key path, e.g.
     /// `transform.rotation.z`), and any other key as stored data, as on iOS.
@@ -592,6 +634,19 @@ open class CALayer: NSObject, CAMediaTiming, @unchecked Sendable {
     /// and scales its saturation, before the layer's own background and contents draw over it.
     public var _backdropBlurRadius: CGFloat = 0 { didSet { CALayer._willAnimate(self, "backdropBlurRadius", oldValue); CALayer.markDirty() } }
     public var _backdropSaturation: CGFloat = 1 { didSet { CALayer._willAnimate(self, "backdropSaturation", oldValue); CALayer.markDirty() } }
+    /// Android addition behind SwiftUI's color filters and blur: filters on everything the layer draws (its
+    /// background, contents, sublayers and border), flattened into an image first, in order. The layer's opacity
+    /// applies after them. Animates inside a `UIView` animation when the old and new lists have the same kinds.
+    public var _filters: [_CALayerFilter] = [] {
+        didSet {
+            guard _filters != oldValue else { return }
+            CALayer._willAnimate(self, "_filters", oldValue)
+            CALayer.markDirty()
+        }
+    }
+    /// Android addition behind SwiftUI's `compositingGroup` and `drawingGroup`: the layer and its sublayers are
+    /// flattened before the layer's opacity applies, so overlapping sublayers don't show through each other.
+    public var _isolatesGroup = false { didSet { if _isolatesGroup != oldValue { CALayer.markDirty() } } }
 
     // MARK: CAMediaTiming
 

@@ -1,10 +1,14 @@
 import Foundation
 
+/// The kind of colour space, with the same raw values as on iOS.
+public enum CGColorSpaceModel: Int32, Sendable { case unknown = -1, monochrome = 0, rgb = 1, cmyk = 2, lab = 3, deviceN = 4, indexed = 5, pattern = 6, XYZ = 7 }
+
 public final class CGColorSpace: @unchecked Sendable, Hashable {
-    public enum Model: Int32, Sendable { case unknown = -1, monochrome = 0, rgb = 1, cmyk = 2, lab = 3, deviceN = 4, indexed = 5, pattern = 6, XYZ = 7 }
+    /// The older spelling of ``CGColorSpaceModel``, kept so existing code still builds.
+    public typealias Model = CGColorSpaceModel
 
     public let name: CFString?
-    public let model: Model
+    public let model: CGColorSpaceModel
 
     public init?(name: CFString) {
         self.name = name
@@ -72,7 +76,7 @@ public final class CGColor: @unchecked Sendable, Hashable, CustomStringConvertib
     public var rgba: (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat) {
         guard let c = components else { return (0, 0, 0, 1) }
         switch c.count {
-        case 2: return (c[0], c[0], c[1], c[1])
+        case 2: return (c[0], c[0], c[0], c[1])
         case 4...: return (c[0], c[1], c[2], c[3])
         case 3: return (c[0], c[1], c[2], 1)
         case 1: return (c[0], c[0], c[0], 1)

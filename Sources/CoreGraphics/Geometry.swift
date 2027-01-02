@@ -1,5 +1,5 @@
-// CoreGraphics for Android: the geometry Foundation lacks there (CGVector, CGAffineTransform and the
-// `applying(_:)` family). CGFloat, CGPoint, CGSize and CGRect come from Foundation.
+// CoreGraphics for Android: the geometry Foundation lacks there (CGVector, CGAffineTransform, the
+// `applying(_:)` family and `equalTo(_:)`). CGFloat, CGPoint, CGSize and CGRect come from Foundation.
 @_exported import Foundation
 
 public struct CGVector: Hashable, Codable, Sendable {
@@ -59,18 +59,28 @@ public struct CGAffineTransform: Hashable, Codable, Sendable {
 }
 
 extension CGPoint {
+    /// Whether the points are the same, as `==` (`CGPointEqualToPoint`).
+    public func equalTo(_ point2: CGPoint) -> Bool { self == point2 }
+
     public func applying(_ t: CGAffineTransform) -> CGPoint {
         CGPoint(x: t.a * x + t.c * y + t.tx, y: t.b * x + t.d * y + t.ty)
     }
 }
 
 extension CGSize {
+    /// Whether the sizes are the same, as `==` (`CGSizeEqualToSize`).
+    public func equalTo(_ size2: CGSize) -> Bool { self == size2 }
+
     public func applying(_ t: CGAffineTransform) -> CGSize {
         CGSize(width: t.a * width + t.c * height, height: t.b * width + t.d * height)
     }
 }
 
 extension CGRect {
+    /// Whether the rectangles cover the same area (`CGRectEqualToRect`): as on iOS, both are standardized first, so
+    /// a rectangle with a negative width or height equals its standardized form.
+    public func equalTo(_ rect2: CGRect) -> Bool { standardized == rect2.standardized }
+
     /// The bounding box of the transformed corners.
     public func applying(_ t: CGAffineTransform) -> CGRect {
         if isNull || isInfinite { return self }
@@ -79,10 +89,8 @@ extension CGRect {
         let xs = corners.map(\.x), ys = corners.map(\.y)
         return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
     }
-
-    public func contains(_ rect: CGRect) -> Bool {
-        union(rect) == self
-    }
+    // `contains(_:)` for a rect is Foundation's: declaring it here too made every call outside this module ambiguous.
 }
 
 public typealias CGGlyph = UInt16
+public typealias CGFontIndex = UInt16

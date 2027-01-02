@@ -65,6 +65,8 @@ public struct SoftwareRenderer {
         for item in items {
             if case .backdrop(let sigma, let saturation) = item.fill {
                 drawBackdrop(item, sigma: sigma, saturation: saturation, into: &bitmap)
+            } else if case .group(let group) = item.fill {
+                drawGroup(item, group, into: &bitmap)
             } else if !item.transform.isAffine2D {
                 drawProjective(item, into: &bitmap)
             } else {
@@ -104,7 +106,7 @@ public struct SoftwareRenderer {
         case .color: (texture, uv, nearest, sigma) = (nil, SIMD4(0, 0, 1, 1), false, 0)
         case .texture(let t, let u): (texture, uv, nearest, sigma) = (t.bitmap, u, t.nearest, 0)
         case .shadow(let s): (texture, uv, nearest, sigma) = (nil, SIMD4(0, 0, 1, 1), false, s)
-        case .backdrop: return
+        case .backdrop, .group: return
         }
         // An empty texture has nothing to draw (and no texels to sample).
         if let texture, texture.width <= 0 || texture.height <= 0 || texture.pixels.isEmpty { return }
@@ -122,7 +124,7 @@ public struct SoftwareRenderer {
         let hasClip = clip != nil
         let clipHalf = clip.map { SIMD2(($0.rect.z - $0.rect.x) / 2, ($0.rect.w - $0.rect.y) / 2) } ?? .zero
         let clipCenter = clip.map { SIMD2($0.rect.x, $0.rect.y) + clipHalf } ?? .zero
-        let clipRadii = SIMD4(repeating: clip?.radius ?? 0)
+        let clipRadii = clip?.radii ?? .zero
         let clipInner = clipIsNoOp ? SIMD4(-.infinity, -.infinity, .infinity, .infinity) : clipInnerRect!
         let axisAligned = inv.b == 0 && inv.c == 0 && inv.a != 0 && inv.d != 0
 
@@ -145,7 +147,9 @@ public struct SoftwareRenderer {
         let cornerRadius = min(maxRadius, min(half.x, half.y))
         let inset = cornerRadius + (sigma > 0 ? sigma * 6 : item.borderWidth + 1 / max(scale, 1e-6))
         let inner = SIMD4(center.x - half.x + inset, center.y - half.y + inset, center.x + half.x - inset, center.y + half.y - inset)
-        let spans = usesSpans && axisAligned
+        // A shadow with its shape knocked out isn't constant inside: no spans.
+        let knockout = sigma > 0 ? item.knockout : nil
+        let spans = usesSpans && axisAligned && knockout == nil
         let interiorSpans = spans && inner.x <= inner.z && inner.y <= inner.w
         // Inside a border ring nothing is drawn; elsewhere a solid color is one premultiplied value.
         let interiorEmpty = sigma == 0 && item.borderWidth > 0
@@ -219,6 +223,10 @@ public struct SoftwareRenderer {
                 var coverage: Float
                 if let shadowProfile {
                     coverage = shadowProfile.coverage(d)
+                    if let knockout {
+                        let k = SDF.roundedRect(local - center - knockout, half: half, radii: item.radii)
+                        coverage *= 1 - min(max(0.5 - k * scale, 0), 1)
+                    }
                 } else {
                     coverage = min(max(0.5 - d * scale, 0), 1)
                     if item.borderWidth > 0 {
@@ -332,13 +340,24 @@ public struct SoftwareRenderer {
 }
 
 extension SoftwareRenderer {
+    /// The group's items drawn into an image of their own, filtered, then drawn as a texture.
+    func drawGroup(_ item: DrawItem, _ group: DrawGroup, into bitmap: inout Bitmap) {
+        guard group.width > 0, group.height > 0, item.color.a > 0.001 else { return }
+        var image = Bitmap(width: group.width, height: group.height)
+        render(group.items, into: &image, clear: .clear)
+        for filter in group.filters { GroupFilters.apply(filter, to: &image) }
+        var composite = item
+        composite.fill = .texture(Texture(id: 0, version: 0, bitmap: image, nearest: true), uv: SIMD4(0, 0, 1, 1))
+        if composite.transform.isAffine2D { draw(composite, into: &bitmap) } else { drawProjective(composite, into: &bitmap) }
+    }
+
     /// The coverage of a device pixel center `(dx, dy)` by a clip.
     @inline(__always)
     static func clipCoverage(_ clip: Clip?, _ dx: Float, _ dy: Float) -> Float {
         guard let clip else { return 1 }
         let half = SIMD2((clip.rect.z - clip.rect.x) / 2, (clip.rect.w - clip.rect.y) / 2)
         let center = SIMD2(clip.rect.x, clip.rect.y) + half
-        let cd = SDF.roundedRect(SIMD2(dx, dy) - center, half: half, radii: SIMD4(repeating: clip.radius))
+        let cd = SDF.roundedRect(SIMD2(dx, dy) - center, half: half, radii: clip.radii)
         return min(max(0.5 - cd, 0), 1)
     }
 
@@ -493,6 +512,10 @@ extension SoftwareRenderer {
                     var cov: Float
                     if sigma > 0 {
                         cov = SDF.blurredCoverage(d, sigma: sigma)
+                        if let knockout = item.knockout {
+                            let k = SDF.roundedRect(p - center - knockout, half: half, radii: item.radii)
+                            cov *= 1 - min(max(0.5 - k * scale, 0), 1)
+                        }
                     } else {
                         cov = min(max(0.5 - d * scale, 0), 1)
                         if item.borderWidth > 0 { cov -= min(max(0.5 - (d + item.borderWidth) * scale, 0), 1) }

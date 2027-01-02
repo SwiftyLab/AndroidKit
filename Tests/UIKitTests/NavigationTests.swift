@@ -94,6 +94,29 @@ extension SharedStateTests {
         #expect(nav.popViewController(animated: false) == nil)
     }
 
+    @Test func aPushedViewLoadsBeforeTheTopControllerHearsItWillDisappear() {
+        final class Noting: UIViewController {
+            var note: (String) -> Void = { _ in }
+            override func viewDidLoad() { super.viewDidLoad(); note("\(title ?? "").load") }
+            override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); note("\(title ?? "").willDisappear") }
+        }
+        let w = window()
+        defer { w.isHidden = true }
+        var events: [String] = []
+        let first = Noting(), second = Noting()
+        first.title = "first"
+        second.title = "second"
+        first.note = { events.append($0) }
+        second.note = { events.append($0) }
+        let nav = UINavigationController(rootViewController: first)
+        w.rootViewController = nav
+        w.layoutIfNeeded()
+        events.removeAll()
+        nav.pushViewController(second, animated: false)
+        // As on iOS, the incoming view loads first: the outgoing controller can read it in viewWillDisappear.
+        #expect(events == ["second.load", "first.willDisappear"])
+    }
+
     @Test func popToRootAndPopToReturnWhatTheyRemove() {
         let w = window()
         let a = titled("A"), b = titled("B"), c = titled("C"), d = titled("D")

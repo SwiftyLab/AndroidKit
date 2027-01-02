@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIScribbleInteractionDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIScribbleInteractionDelegate: NSObjectProtocol {
     func scribbleInteraction(_ interaction: UIScribbleInteraction, shouldBeginAt location: CGPoint) -> Bool
     func scribbleInteractionDidFinishWriting(_ interaction: UIScribbleInteraction)
     func scribbleInteractionShouldDelayFocus(_ interaction: UIScribbleInteraction) -> Bool

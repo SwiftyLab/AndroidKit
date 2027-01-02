@@ -67,6 +67,9 @@ open class CAGradientLayer: CALayer, @unchecked Sendable {
     struct _Gradient: Equatable {
         var colors: [CGColor], locations: [CGFloat]?, start: CGPoint, end: CGPoint, type: CAGradientLayerType
         var size: CGSize, scale: CGFloat
+        /// A shape layer mask and where its coordinates start in the layer's: the gradient shows only inside it.
+        var mask: CAShapeLayer._Shape?
+        var maskOrigin: CGPoint = .zero
     }
 
     func _presentedGradient(at time: CFTimeInterval, bounds: CGRect) -> _Gradient {
@@ -83,8 +86,18 @@ open class CAGradientLayer: CALayer, @unchecked Sendable {
 
     private var _cache: (gradient: _Gradient, contents: RenderNode.Contents?)?
 
+    override var _drawsMaskItself: Bool {
+        guard let shape = mask as? CAShapeLayer else { return false }
+        return CATransform3DIsIdentity(shape.transform)
+    }
+
     override func _dynamicContents(at time: CFTimeInterval, bounds: CGRect) -> RenderNode.Contents? {
         var g = _presentedGradient(at: time, bounds: bounds)
+        // The compositor clips to a mask's frame and corners only; a shape's outline masks the pixels here.
+        if _drawsMaskItself, let shape = mask as? CAShapeLayer {
+            g.mask = shape._presentedShape(at: time)
+            g.maskOrigin = CGPoint(x: shape.frame.minX - shape.bounds.minX, y: shape.frame.minY - shape.bounds.minY)
+        }
         // While animating, the gradient is redrawn every frame: a point per pixel is plenty for a smooth fill.
         if !animationsByKey.isEmpty { g.scale = min(g.scale, 1) }
         if let cache = _cache, cache.gradient == g {
@@ -162,10 +175,31 @@ open class CAGradientLayer: CALayer, @unchecked Sendable {
                 }
             }
         }
+        if let mask = g.mask { _apply(mask, origin: g.maskOrigin, to: &bitmap, size: g.size) }
         let image = CGImage(bitmap: bitmap)
         var contents = RenderNode.Contents(texture: Texture(id: UInt64(image.identifier), version: 0, bitmap: bitmap), frame: .zero)
         contents.rounded = true
         return contents
+    }
+
+    /// Keeps the gradient's pixels only where `mask` draws, scaled by its coverage.
+    static func _apply(_ mask: CAShapeLayer._Shape, origin: CGPoint, to bitmap: inout Bitmap, size: CGSize) {
+        let w = bitmap.width, h = bitmap.height
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: 0) else { return }
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: CGFloat(w) / size.width, y: -CGFloat(h) / size.height)
+        ctx.translateBy(x: origin.x, y: origin.y)
+        CAShapeLayer._draw(mask, in: ctx)
+        guard let coverage = ctx.makeImage()?.bitmap, coverage.width == w, coverage.height == h else { return }
+        coverage.pixels.withUnsafeBufferPointer { m in
+            bitmap.pixels.withUnsafeMutableBufferPointer { px in
+                for p in 0..<(w * h) {
+                    let a = UInt16(m[p * 4 + 3])
+                    for k in 0..<4 { px[p * 4 + k] = UInt8((UInt16(px[p * 4 + k]) * a + 127) / 255) }
+                }
+            }
+        }
     }
 }
 

@@ -256,6 +256,7 @@ extension CALayer {
         case "masksToBounds": return masksToBounds
         case "backdropBlurRadius": return _backdropBlurRadius
         case "backdropSaturation": return _backdropSaturation
+        case "_filters": return _filters
         default: return _otherValues[key]
         }
     }
@@ -295,6 +296,7 @@ extension CALayer {
         case "masksToBounds": if let b = value as? Bool { masksToBounds = b }
         case "backdropBlurRadius": if let x = _cgScalar(value) { _backdropBlurRadius = x }
         case "backdropSaturation": if let x = _cgScalar(value) { _backdropSaturation = x }
+        case "_filters": if let f = value as? [_CALayerFilter] { _filters = f }
         default:
             _otherValues[key] = value
             CALayer.markDirty()
@@ -691,7 +693,9 @@ func _cgScalar(_ v: Any?) -> CGFloat? {
 }
 
 private func _isNSValueOf(_ v: NSValue, _ kind: String) -> Bool {
-    String(cString: v.objCType).contains(kind)
+    // A CGRect encoding also contains the names of its CGPoint and CGSize fields.
+    let tag = String(cString: v.objCType).prefix { $0 != "=" }
+    return tag == "{CG\(kind)" || tag == "{_NS\(kind)" || tag == "{NS\(kind)"
 }
 
 func _cgPoint(_ v: Any?) -> CGPoint? {
@@ -739,7 +743,8 @@ func _vector(_ v: Any?) -> [Double]? {
     switch v {
     case let p as CGPoint: return [Double(p.x), Double(p.y)]
     case let s as CGSize: return [Double(s.width), Double(s.height)]
-    case let r as CGRect: return [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height)]
+    // The raw fields: a difference of rects can have a negative size, which minX and width would standardize away.
+    case let r as CGRect: return [Double(r.origin.x), Double(r.origin.y), Double(r.size.width), Double(r.size.height)]
     case let c as CGColor:
         let x = c.rgba
         return [Double(x.r), Double(x.g), Double(x.b), Double(x.a)]
@@ -795,6 +800,7 @@ func _interpolate(_ a: Any?, _ b: Any?, _ t: CGFloat) -> Any? {
     let a = _unwrap(a), b = _unwrap(b)
     switch (a, b) {
     case let (x as CATransform3D, y as CATransform3D): return _interpolateTransform(x, y, t)
+    case let (x as [_CALayerFilter], y as [_CALayerFilter]): return _interpolateFilters(x, y, t)
     case let (x as CGPath, y as CGPath): return _interpolatePath(x, y, t)
     case (nil, let y as CGColor):
         let q = y.rgba
@@ -809,6 +815,27 @@ func _interpolate(_ a: Any?, _ b: Any?, _ t: CGFloat) -> Any? {
         }
         return t < 0.5 ? a : b
     }
+}
+
+/// Filter lists of the same kinds interpolate filter by filter (radii, and the matrices entry by entry); others
+/// switch halfway.
+func _interpolateFilters(_ a: [_CALayerFilter], _ b: [_CALayerFilter], _ t: CGFloat) -> [_CALayerFilter] {
+    guard a.count == b.count else { return t < 0.5 ? a : b }
+    let f = Float(t)
+    var out: [_CALayerFilter] = []
+    for (x, y) in zip(a, b) {
+        switch (x, y) {
+        case let (.colorMatrix(p), .colorMatrix(q)):
+            func mix(_ u: SIMD4<Float>, _ v: SIMD4<Float>) -> SIMD4<Float> { u + (v - u) * f }
+            out.append(.colorMatrix(ColorMatrix(r: mix(p.r, q.r), g: mix(p.g, q.g), b: mix(p.b, q.b), a: mix(p.a, q.a),
+                                                offset: mix(p.offset, q.offset))))
+        case let (.blur(r, o), .blur(s, p)) where o == p:
+            out.append(.blur(radius: r + (s - r) * f, opaque: o))
+        default:
+            return t < 0.5 ? a : b
+        }
+    }
+    return out
 }
 
 /// Paths with the same elements interpolate point by point; others switch halfway.
@@ -1016,9 +1043,18 @@ extension CALayer {
         node.cornerRadius = Float(s.cornerRadius)
         node.maskedCorners = UInt8(truncatingIfNeeded: maskedCorners.rawValue)
         if let radii = _cornerRadii { node.cornerRadii = radii; node.cornerRadius = radii.max() }
+        if _usesSuperlayerCorners, let parent = superlayer {
+            // `parentTime` is the superlayer's own time, so its corner radius animates in step.
+            node.cornerRadius = Float(parent._presentedValues(at: parentTime).cornerRadius)
+            node.maskedCorners = UInt8(truncatingIfNeeded: parent.maskedCorners.rawValue)
+            node.cornerRadii = parent._cornerRadii
+            if let radii = parent._cornerRadii { node.cornerRadius = radii.max() }
+        }
         node.borderWidth = Float(s.borderWidth)
         node.borderColor = s.borderColor?._premultiplied ?? .black
         node.masksToBounds = masksToBounds
+        node.filters = animationsByKey.isEmpty ? _filters : (_applyAnimations("_filters", to: _filters, at: time) as? [_CALayerFilter] ?? _filters)
+        node.isolatesGroup = _isolatesGroup
         if s.backdropBlurRadius > 0.01 || abs(s.backdropSaturation - 1) > 0.001 {
             node.backdrop = RenderNode.Backdrop(radius: Float(s.backdropBlurRadius), saturation: Float(s.backdropSaturation))
         }
@@ -1029,7 +1065,8 @@ extension CALayer {
             node.shadow = RenderNode.Shadow(color: color._premultiplied.scaled(s.shadowOpacity), radius: Float(s.shadowRadius),
                                             offset: SIMD2(Float(offset.width), Float(offset.height)),
                                             rect: SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height)),
-                                            cornerRadius: s.shadowPath == nil ? node.cornerRadius : Float(_shadowPathRadius(s.shadowPath!)))
+                                            cornerRadius: s.shadowPath == nil ? node.cornerRadius : Float(_shadowPathRadius(s.shadowPath!)),
+                                            excludesShape: _shadowExcludesShape)
         }
 
         if let dynamic = _dynamicContents(at: time, bounds: bounds) {
@@ -1062,16 +1099,25 @@ extension CALayer {
         }
         node.children = children
 
-        if let mask, let maskNode = mask._renderNode(at: time) {
-            // Masks are drawn as clips: the mask layer's frame (and corner radius) bounds what shows.
+        if let mask, !_drawsMaskItself, let maskNode = mask._renderNode(at: time) {
+            // Masks are drawn as clips: the mask layer's frame (and corner radius) bounds what shows. A shape layer
+            // masks with its path, which (as on iOS) counts outside the shape layer's own bounds: its bounding box,
+            // with the corners of a rounded rect or an ellipse.
             node.masksToBounds = true
             let m = maskNode.transform
-            let r = m.bounds(of: maskNode.bounds)
-            if m.isAxisAligned, r.x > node.bounds.x || r.y > node.bounds.y || r.z < node.bounds.x + node.bounds.z || r.w < node.bounds.y + node.bounds.w {
-                // A mask smaller than the layer: draw the content in a clipping child the size of the mask.
+            var shape = maskNode.bounds, shapeRadius = maskNode.cornerRadius
+            if let shapeLayer = mask as? CAShapeLayer, let path = shapeLayer.path, !path.isEmpty, shapeLayer.fillColor != nil {
+                let box = path.boundingBox
+                shape = SIMD4(Float(box.minX), Float(box.minY), Float(box.width), Float(box.height))
+                shapeRadius = Float(_cornerRadius(of: path))
+            }
+            let r = m.bounds(of: shape)
+            if m.isAxisAligned, r.x != node.bounds.x || r.y != node.bounds.y || r.z != node.bounds.x + node.bounds.z || r.w != node.bounds.y + node.bounds.w {
+                // A mask that isn't the layer's bounds: draw the content in a clipping child the size of the mask. A
+                // larger mask shows sublayers outside the bounds, as a layer that doesn't mask to its bounds does.
                 var clipper = RenderNode()
                 clipper.bounds = SIMD4(r.x, r.y, r.z - r.x, r.w - r.y)
-                clipper.cornerRadius = maskNode.cornerRadius * m.approximateScale
+                clipper.cornerRadius = shapeRadius * m.approximateScale
                 clipper.masksToBounds = true
                 clipper.transform = Matrix4.translation(0, 0)
                 // The layer's own background and contents go inside the clip too.
@@ -1084,10 +1130,10 @@ extension CALayer {
                 clipper.children = [holder] + node.children
                 node.contents = nil
                 node.backgroundColor = nil
-                node.masksToBounds = false
+                node.masksToBounds = masksToBounds
                 node.children = [clipper]
-            } else if maskNode.cornerRadius > 0 {
-                node.cornerRadius = max(node.cornerRadius, maskNode.cornerRadius)
+            } else if shapeRadius > 0 {
+                node.cornerRadius = max(node.cornerRadius, shapeRadius)
             }
         }
 
@@ -1106,6 +1152,24 @@ extension CALayer {
             if let m = sublayerMatrix { child.transform = child.transform.concat(m) }
             children.append(child)
         }
+    }
+
+    /// The corner radius of a rounded rect, capsule, circle or ellipse path: the smallest span of its corner curves
+    /// (0 for a path without curves that turn a corner).
+    private func _cornerRadius(of path: CGPath) -> CGFloat {
+        var current = CGPoint.zero, start = CGPoint.zero, radius = CGFloat.infinity
+        for element in path.elements {
+            switch element {
+            case .moveToPoint(let p): current = p; start = p
+            case .addLineToPoint(let p): current = p
+            case .addQuadCurveToPoint(_, let p), .addCurveToPoint(_, _, let p):
+                let span = min(abs(p.x - current.x), abs(p.y - current.y))
+                if span > 0.001 { radius = min(radius, span) }
+                current = p
+            case .closeSubpath: current = start
+            }
+        }
+        return radius.isFinite ? radius : 0
     }
 
     private func _shadowPathRadius(_ path: CGPath) -> CGFloat {

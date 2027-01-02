@@ -19,7 +19,7 @@ import DeveloperToolsSupport
 /// over the contents controller's view below the bar, reloaded when the delegate's
 /// `searchDisplayController(_:shouldReloadTableForSearch:)` agrees (or doesn't say), and Cancel or
 /// `setActive(false, animated:)` ends the search. The search bar's own delegate stays the app's.
-@MainActor open class UISearchDisplayController: NSObject {
+@preconcurrency @MainActor open class UISearchDisplayController: NSObject {
     private let _searchBar: UISearchBar
     private weak var _contents: UIViewController?
     private var _table: UITableView?
@@ -165,7 +165,7 @@ import DeveloperToolsSupport
 
 /// A container for a search controller (tvOS's search screen; on iOS it embeds one anywhere): the search bar
 /// across the top and the results controller below it, with the search active while it shows.
-@MainActor open class UISearchContainerViewController: UIViewController {
+@preconcurrency @MainActor open class UISearchContainerViewController: UIViewController {
     private let _searchController: UISearchController
 
     public init(searchController: UISearchController) {

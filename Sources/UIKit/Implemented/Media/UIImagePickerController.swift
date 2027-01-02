@@ -22,7 +22,7 @@ import UIKitPlatform
 /// itself, then calls the delegate (`delegate` as a `UIImagePickerControllerDelegate`). The camera app has its
 /// own controls, so there's no overlay, custom controls or programmatic capture, and the front camera is
 /// a hint the camera app may ignore. There's no crop UI: with `allowsEditing` the edited image is the original.
-@MainActor open class UIImagePickerController: UINavigationController {
+@preconcurrency @MainActor open class UIImagePickerController: UINavigationController {
     private var _sourceType: SourceType = .photoLibrary
 
     public override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {

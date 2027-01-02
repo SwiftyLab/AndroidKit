@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 /// selection band. Each wheel lays its rows out on a cylinder: rows shrink vertically and fade with their
 /// angle from the centre, as iOS draws them. A drag decelerates as any scroll view does and the target is
 /// moved to the nearest row, so the wheel always comes to rest on one.
-@MainActor open class UIPickerView: UIView {
+@preconcurrency @MainActor open class UIPickerView: UIView {
     /// iOS's default size, which `sizeThatFits` and the intrinsic size give.
     static let _defaultSize = CGSize(width: 320, height: 216)
     /// The default row height (iOS 14 and later).
@@ -79,8 +79,13 @@ import DeveloperToolsSupport
 
     @discardableResult open func numberOfRows(inComponent component: Int) -> Int {
         _reloadIfNeeded()
-        guard _wheels.indices.contains(component) else { return 0 }
+        _requireComponent(component)
         return _wheels[component].rowCount
+    }
+
+    /// As on iOS, asking about a component the picker doesn't have ends the app.
+    private func _requireComponent(_ component: Int) {
+        precondition(_wheels.indices.contains(component), "UIKit: component \(component) is out of bounds: the picker has \(_wheels.count)")
     }
 
     open func reloadAllComponents() {
@@ -148,18 +153,27 @@ import DeveloperToolsSupport
 
     open func selectRow(_ row: Int, inComponent component: Int, animated: Bool) {
         _reloadIfNeeded()
-        guard _wheels.indices.contains(component) else { return }
+        _requireComponent(component)
+        precondition(row >= 0, "UIKit: row \(row) can't be selected: rows start at 0")
         let wheel = _wheels[component]
-        guard wheel.rowCount > 0 else { return }
-        let row = min(max(row, 0), wheel.rowCount - 1)
+        // As on iOS, a row past the end leaves the selection as it was.
+        guard row < wheel.rowCount else { return }
         _selected[component] = row
         wheel.scroll(toRow: row, animated: animated && window != nil)
         _AccessibilityTree.setNeedsUpdate()
     }
 
+    /// Selects the nearest row there is: for UIKit's own pickers, which work out rows from dates.
+    func _selectClamped(_ row: Int, inComponent component: Int, animated: Bool) {
+        _reloadIfNeeded()
+        guard _wheels.indices.contains(component), _wheels[component].rowCount > 0 else { return }
+        selectRow(min(max(row, 0), _wheels[component].rowCount - 1), inComponent: component, animated: animated)
+    }
+
     @discardableResult open func selectedRow(inComponent component: Int) -> Int {
         _reloadIfNeeded()
-        guard _wheels.indices.contains(component), _wheels[component].rowCount > 0 else { return -1 }
+        _requireComponent(component)
+        guard _wheels[component].rowCount > 0 else { return -1 }
         return _selected[component]
     }
 

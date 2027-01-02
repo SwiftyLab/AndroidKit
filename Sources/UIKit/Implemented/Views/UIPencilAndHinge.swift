@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 // iOS device without them: the interactions keep their settings and never fire. Stylus touches still arrive
 // as `UITouch.TouchType.pencil` with force, altitude and azimuth.
 
-@MainActor open class UIPencilInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIPencilInteraction: NSObject, UIInteraction {
     open weak var delegate: (any UIPencilInteractionDelegate)?
     open var isEnabled = true
     private weak var _view: UIView?
@@ -46,14 +46,14 @@ import DeveloperToolsSupport
 
 extension UIPencilInteraction {
     /// A squeeze; never delivered here.
-    @MainActor open class Squeeze: NSObject {
+    @preconcurrency @MainActor open class Squeeze: NSObject {
         open var hoverPose: UIPencilHoverPose? { nil }
         open var phase: UIPencilInteraction.Phase { .ended }
         open var timestamp: TimeInterval { 0 }
     }
 
     /// A double tap; never delivered here.
-    @MainActor open class Tap: NSObject {
+    @preconcurrency @MainActor open class Tap: NSObject {
         open var hoverPose: UIPencilHoverPose? { nil }
         open var timestamp: TimeInterval { 0 }
     }
@@ -61,7 +61,7 @@ extension UIPencilInteraction {
 
 /// Where a hovering pencil was when tapped or squeezed; never made here. A pose reads as a pen upright at
 /// the origin.
-@MainActor open class UIPencilHoverPose: NSObject {
+@preconcurrency @MainActor open class UIPencilHoverPose: NSObject {
     open var altitudeAngle: CGFloat { .pi / 2 }
     open var azimuthAngle: CGFloat { 0 }
     open var azimuthUnitVector: CGVector { CGVector(dx: 1, dy: 0) }
@@ -71,13 +71,13 @@ extension UIPencilInteraction {
 }
 
 /// A foldable's hinge; none is reported here (`status` `.unknown`).
-@MainActor open class UIHinge: NSObject {
+@preconcurrency @MainActor open class UIHinge: NSObject {
     open var angle: CGFloat { 0 }
     open var status: UIHinge.Status { .unknown }
 }
 
 /// Reports hinge changes; with no hinge reported on Android, its handler never runs.
-@MainActor open class UIHingeInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIHingeInteraction: NSObject, UIInteraction {
     let _updateHandler: ((UIHingeInteraction, UIHingeInteraction.Update) -> Void)?
     open var isEnabled = true
     private weak var _view: UIView?
@@ -101,7 +101,7 @@ extension UIPencilInteraction {
 }
 
 extension UIHingeInteraction {
-    @MainActor open class Update: NSObject {
+    @preconcurrency @MainActor open class Update: NSObject {
         open var hinge: UIHinge? { nil }
     }
 }

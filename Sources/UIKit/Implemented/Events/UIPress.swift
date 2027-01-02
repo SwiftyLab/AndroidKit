@@ -42,7 +42,7 @@ open class UIPress: NSObject {
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIPressesEvent: UIEvent {
+@preconcurrency @MainActor open class UIPressesEvent: UIEvent {
     var _presses: Set<UIPress> = []
     var _modifierFlags: UIKeyModifierFlags = []
 
@@ -59,7 +59,7 @@ open class UIPress: NSObject {
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIKey: NSObject {
+@preconcurrency @MainActor open class UIKey: NSObject {
     open internal(set) var characters: String = ""
     open internal(set) var charactersIgnoringModifiers: String = ""
     open internal(set) var keyCode: UIKeyboardHIDUsage = .keyboardErrorUndefined

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIPreviewActionItem: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIPreviewActionItem: NSObjectProtocol {
     var title: String { get }
 }
 

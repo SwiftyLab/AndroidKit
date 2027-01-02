@@ -18,7 +18,7 @@ import DeveloperToolsSupport
 /// once a second. The spokes are drawn once; turning only changes the layer's transform, so spinning redraws nothing.
 /// Material's is a turning arc (`_IndeterminateRing`). It's hidden while stopped when
 /// `hidesWhenStopped` is true, the default.
-@MainActor open class UIActivityIndicatorView: UIView {
+@preconcurrency @MainActor open class UIActivityIndicatorView: UIView {
     private var _theme: UITheme.Controls.ActivityIndicator { traitCollection.theme._control(\.activityIndicator) }
     private var _appliedTheme = UITheme.current._control(\.activityIndicator)
     private let _spokes = _ControlDrawingView()
@@ -45,6 +45,7 @@ import DeveloperToolsSupport
     }
 
     public required init(coder: NSCoder) {
+        if let style = coder._interfaceBuilderValue("style", as: UIActivityIndicatorView.Style.self) { _style = style }
         super.init(coder: coder)!
         _setUp()
     }

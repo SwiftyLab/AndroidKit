@@ -1,4 +1,6 @@
 *.xcodeproj
+# The made-up app Tools/AppSetup's tests read.
+!/Tools/AppSetup/Fixtures/*/*.xcodeproj/
 *.xcworkspace
 Derived/
 .build/
@@ -20,3 +22,10 @@ Docker/cache/
 # Core dumps from crashed host or container runs.
 /core
 /core.[0-9]*
+
+# Swift compiler plugins can create an empty host profile during an instrumented Android build.
+/default.profraw
+/Examples/EmulatorTests/default.profraw
+
+# Per-machine agent settings.
+.claude/settings.local.json

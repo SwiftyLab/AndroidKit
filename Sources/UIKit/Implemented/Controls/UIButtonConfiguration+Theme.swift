@@ -35,7 +35,10 @@ extension UIButton.Configuration {
         }
 
         // A tint or background of the app's has no pair in the palette. The button then shows shades of it, as on iOS.
-        let isOwn = baseBackgroundColor != nil || background.backgroundColor != nil || !isDestructive && tint !== UIColor.tintColor
+        // Glass doesn't take the tint on iOS (its content is the label color), so it keeps the palette's colors.
+        let takesTint = _style != .glass && _style != .clearGlass
+        let isOwn = baseBackgroundColor != nil || background.backgroundColor != nil
+            || !isDestructive && takesTint && tint !== UIColor.tintColor
         var plainState = self
         plainState._state?.isHighlighted = false // the state layer shows it
         plainState._state?.isDisabled = false

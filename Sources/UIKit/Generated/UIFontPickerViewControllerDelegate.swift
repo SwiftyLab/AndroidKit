@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIFontPickerViewControllerDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIFontPickerViewControllerDelegate: NSObjectProtocol {
     func fontPickerViewControllerDidCancel(_ viewController: UIFontPickerViewController)
     func fontPickerViewControllerDidPickFont(_ viewController: UIFontPickerViewController)
 }

@@ -13,7 +13,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor open class UIWindow: UIView {
+@preconcurrency @MainActor open class UIWindow: UIView {
     public override init(frame: CGRect) {
         super.init(frame: frame)
         _windowSetup()

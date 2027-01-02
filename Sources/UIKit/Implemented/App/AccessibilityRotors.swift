@@ -21,7 +21,7 @@ import DeveloperToolsSupport
 
 /// A way to move through related items (headings, misspellings, search results) that VoiceOver offers in
 /// its rotor.
-@MainActor open class UIAccessibilityCustomRotor: NSObject {
+@preconcurrency @MainActor open class UIAccessibilityCustomRotor: NSObject {
     private var _name: String
     private var _attributedName: NSAttributedString?
     private var _systemType: UIAccessibilityCustomRotor.SystemRotorType = .none
@@ -110,7 +110,7 @@ import DeveloperToolsSupport
 }
 
 /// What a rotor's search found: an element, and optionally a range of its text.
-@MainActor open class UIAccessibilityCustomRotorItemResult: NSObject {
+@preconcurrency @MainActor open class UIAccessibilityCustomRotorItemResult: NSObject {
     open weak var targetElement: (any NSObjectProtocol)?
     open var targetRange: UITextRange?
 
@@ -127,7 +127,7 @@ import DeveloperToolsSupport
 }
 
 /// What a rotor's search starts from: the current item and the direction.
-@MainActor open class UIAccessibilityCustomRotorSearchPredicate: NSObject {
+@preconcurrency @MainActor open class UIAccessibilityCustomRotorSearchPredicate: NSObject {
     open var currentItem = UIAccessibilityCustomRotorItemResult()
     open var searchDirection: UIAccessibilityCustomRotor.Direction = .next
 
@@ -140,7 +140,7 @@ import DeveloperToolsSupport
 /// A named point in a view, for VoiceOver's drag and drop. Android's screen readers have no accessible drag
 /// and drop, so descriptors are kept (`accessibilityDragSourceDescriptors`, `accessibilityDropPointDescriptors`)
 /// without being offered.
-@MainActor open class UIAccessibilityLocationDescriptor: NSObject {
+@preconcurrency @MainActor open class UIAccessibilityLocationDescriptor: NSObject {
     private let _attributedName: NSAttributedString
     private let _point: CGPoint
     private weak var _view: UIView?

@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 /// A toolbar: a row of bar button items, with flexible and fixed spaces, in the theme's measurements
 /// (`UITheme.Controls.Toolbar`): 44 points high on iOS (32 in compact height), 64 in Material.
 /// A navigation controller's toolbar extends its background down behind the home indicator.
-@MainActor open class UIToolbar: UIView, UIBarPositioning, _BarItemHost {
+@preconcurrency @MainActor open class UIToolbar: UIView, UIBarPositioning, _BarItemHost {
     weak var _controller: UINavigationController?
     let _background = _BarBackgroundView()
     /// How far the background reaches below the toolbar (behind the home indicator).

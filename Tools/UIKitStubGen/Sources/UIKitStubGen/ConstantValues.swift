@@ -63,7 +63,7 @@ struct ConstantValues {
         return owner.isOptionSet ? "1 << \(index)" : String(index)
     }
 
-    private func isStringType(_ t: String) -> Bool { t == "String" || t == "NSString" }
+    private func isStringType(_ t: String) -> Bool { t == "String" || t == "NSString" || t == "CFString" }
 
     /// Foundation types that wrap a string constant. UIKit declares constants of these types (and plain
     /// strings) on its own classes and on Foundation's: `UIApplication.didBecomeActiveNotification`,

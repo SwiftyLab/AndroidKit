@@ -18,7 +18,7 @@ import UIKitPlatform
 // UIGraphicsPDFRenderer) that PrintManager's dialog prints or saves. Android picks printers in its own
 // dialog, so there's no printer picker or direct printing to a known printer.
 
-@MainActor open class UIPrintInteractionController: NSObject {
+@preconcurrency @MainActor open class UIPrintInteractionController: NSObject {
     private static let _shared = UIPrintInteractionController()
     private var _completion: CompletionHandler?
     private var _active = false
@@ -226,7 +226,7 @@ import UIKitPlatform
 
 /// A printer at a URL. Android's print services find and talk to printers themselves, inside the print
 /// dialog, so an app can't reach one: `contactPrinter` reports false and the details stay unknown.
-@MainActor open class UIPrinter: NSObject {
+@preconcurrency @MainActor open class UIPrinter: NSObject {
     private let _url: URL
 
     public init(url: URL) {
@@ -258,7 +258,7 @@ import UIKitPlatform
 }
 
 /// A printer a print service extension offers. Kept as data; Android doesn't run print service extensions.
-@MainActor open class UIPrinterDestination: NSObject {
+@preconcurrency @MainActor open class UIPrinterDestination: NSObject {
     open var url: URL
     open var displayName: String?
     open var txtRecord: Data?
@@ -288,7 +288,7 @@ import UIKitPlatform
 /// The printer picker. Android chooses printers inside its print dialog and apps can't list them, so
 /// presenting it finds no printers: the completion gets false (nothing picked) and no error, as when the user
 /// cancels the picker on iOS.
-@MainActor open class UIPrinterPickerController: NSObject {
+@preconcurrency @MainActor open class UIPrinterPickerController: NSObject {
     private var _selected: UIPrinter?
 
     public init(initiallySelectedPrinter printer: UIPrinter?) {
@@ -330,7 +330,7 @@ import UIKitPlatform
 
 /// A print service extension. Android has its own print services (`android.printservice`) and never asks the
 /// app's, so this offers no destinations.
-@MainActor open class UIPrintServiceExtension: NSObject {
+@preconcurrency @MainActor open class UIPrintServiceExtension: NSObject {
     @discardableResult
     open func printerDestinations(for printInfo: UIPrintInfo) -> [UIPrinterDestination] { [] }
 

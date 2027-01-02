@@ -1,0 +1,5 @@
+// Settings shared by every target.
+SWIFT_VERSION = 5.0
+LANTERN_SERVER = https:/$()/api.example.com
+MARKETING_VERSION = 2.3
+CURRENT_PROJECT_VERSION = 41

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="22000" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES">
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22000"/>
+    </dependencies>
+    <objects>
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="IBFixtureNotesViewController" customModule="UIKitTests" customModuleProvider="target">
+            <connections>
+                <outlet property="view" destination="vw-dd-001" id="out-dd-001"/>
+                <outlet property="textView" destination="txt-dd-001" id="out-dd-002"/>
+            </connections>
+        </placeholder>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+        <view contentMode="scaleToFill" id="vw-dd-001">
+            <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
+            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+            <subviews>
+                <textView clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleToFill" text="Notes go here." textAlignment="natural" translatesAutoresizingMaskIntoConstraints="NO" id="txt-dd-001">
+                    <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
+                    <fontDescription key="fontDescription" style="UICTFontTextStyleBody"/>
+                    <textInputTraits key="textInputTraits" autocapitalizationType="sentences"/>
+                </textView>
+            </subviews>
+            <viewLayoutGuide key="safeArea" id="saf-dd-001"/>
+            <constraints>
+                <constraint firstItem="txt-dd-001" firstAttribute="top" secondItem="saf-dd-001" secondAttribute="top" id="cst-dd-001"/>
+                <constraint firstItem="txt-dd-001" firstAttribute="leading" secondItem="saf-dd-001" secondAttribute="leading" id="cst-dd-002"/>
+                <constraint firstItem="saf-dd-001" firstAttribute="trailing" secondItem="txt-dd-001" secondAttribute="trailing" id="cst-dd-003"/>
+                <constraint firstItem="saf-dd-001" firstAttribute="bottom" secondItem="txt-dd-001" secondAttribute="bottom" id="cst-dd-004"/>
+            </constraints>
+        </view>
+    </objects>
+</document>

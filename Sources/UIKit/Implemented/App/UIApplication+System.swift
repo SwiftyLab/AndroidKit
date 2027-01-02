@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 import UIKitFoundationShims
 import UIKitPlatform
+import UserNotifications
 
 /// What `UIApplication` keeps for the members below.
 @MainActor final class _ApplicationExtras {
@@ -169,19 +170,41 @@ extension UIApplication {
 
     // MARK: Remote notifications
 
-    /// Push needs Firebase Cloud Messaging, which isn't part of AndroidKit: the delegate's
+    /// Registers with the push service set in `RemotePush.provider` (UserNotifications; Firebase Cloud Messaging by
+    /// default), whose token goes to the delegate's `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)`.
+    /// When it can't register (no provider, or no FCM library or Firebase project in the app), the delegate's
     /// `application(_:didFailToRegisterForRemoteNotificationsWithError:)` hears why.
     public func registerForRemoteNotifications() {
-        let error = NSError(domain: NSCocoaErrorDomain, code: 3010 /* REMOTE_NOTIFICATION_SIMULATOR_NOT_SUPPORTED_ERROR */, userInfo: [
-            NSLocalizedDescriptionKey: "Remote notifications aren't available: Android delivers push through Firebase Cloud Messaging, which AndroidKit doesn't include.",
-        ])
-        DispatchQueue.main.async { [self] in
-            guard let delegate else { return }
-            _ = _OptionalRequirement.probe { delegate.application(self, didFailToRegisterForRemoteNotificationsWithError: error) }
+        _UserNotificationsBridge.install()
+        guard let provider = RemotePush.provider else {
+            let error = NSError(domain: NSCocoaErrorDomain, code: 3010 /* REMOTE_NOTIFICATION_SIMULATOR_NOT_SUPPORTED_ERROR */, userInfo: [
+                NSLocalizedDescriptionKey: "Remote notifications aren't available: Android delivers push through a push service such as Firebase Cloud Messaging, and no RemotePush.provider is set.",
+            ])
+            DispatchQueue.main.async { [self] in
+                guard let delegate else { return }
+                _ = _OptionalRequirement.probe { delegate.application(self, didFailToRegisterForRemoteNotificationsWithError: error) }
+            }
+            return
+        }
+        provider.register { result in
+            DispatchQueue.main.async { [self] in
+                switch result {
+                case .success(let token):
+                    _UserNotificationsBridge.registeredForRemoteNotifications = true
+                    guard let delegate else { return }
+                    _ = _OptionalRequirement.probe { delegate.application(self, didRegisterForRemoteNotificationsWithDeviceToken: token) }
+                case .failure(let error):
+                    guard let delegate else { return }
+                    _ = _OptionalRequirement.probe { delegate.application(self, didFailToRegisterForRemoteNotificationsWithError: error) }
+                }
+            }
         }
     }
-    public func unregisterForRemoteNotifications() {}
-    public var isRegisteredForRemoteNotifications: Bool { false }
+    public func unregisterForRemoteNotifications() {
+        RemotePush.provider?.unregister()
+        _UserNotificationsBridge.registeredForRemoteNotifications = false
+    }
+    public var isRegisteredForRemoteNotifications: Bool { _UserNotificationsBridge.registeredForRemoteNotifications }
     public func registerForRemoteNotifications(matching types: UIRemoteNotificationType) { registerForRemoteNotifications() }
     @discardableResult public func enabledRemoteNotificationTypes() -> UIRemoteNotificationType { [] }
     /// Asks for permission to post notifications (Android 13's POST_NOTIFICATIONS); see UILocalNotification.swift.
@@ -281,7 +304,7 @@ extension UIApplication {
     // MARK: Scenes
 
     /// Android shows an app in one window: the one scene can't be joined by more.
-    @MainActor public func activateSceneSession(for request: UISceneSessionActivationRequest, errorHandler: ((any Error) -> Void)? = nil) {
+    @preconcurrency @MainActor public func activateSceneSession(for request: UISceneSessionActivationRequest, errorHandler: ((any Error) -> Void)? = nil) {
         errorHandler?(UISceneError(.multipleScenesNotSupported))
     }
 

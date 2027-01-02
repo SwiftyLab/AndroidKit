@@ -105,10 +105,29 @@ private final class OffsetSelectionRect: UITextSelectionRect {
 }
 
 /// A one-line custom text input: 10 pt per character, 20 pt tall, with no text system of UIKit's.
-@MainActor private final class OneLineInput: UIView, UITextInput {
+@MainActor private final class OneLineInput: UIView, LineEditing {
     var text = "hello world"
     var selection = NSRange(location: 0, length: 0)
     override var canBecomeFirstResponder: Bool { true }
+    var markedTextStyle: [NSAttributedString.Key: Any]?
+    weak var inputDelegate: (any UITextInputDelegate)?
+    lazy var tokenizer: any UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
+}
+
+@MainActor private final class LineDocument: UIResponder, LineEditing {
+    var text = "North"
+    var selection = NSRange(location: 1, length: 2)
+    var markedTextStyle: [NSAttributedString.Key: Any]?
+    weak var inputDelegate: (any UITextInputDelegate)?
+    lazy var tokenizer: any UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
+}
+
+@MainActor private protocol LineEditing: UITextInput {
+    var text: String { get set }
+    var selection: NSRange { get set }
+}
+
+private extension LineEditing {
     private func off(_ p: UITextPosition) -> Int { (p as? OffsetPosition)?.offset ?? 0 }
     private func ns(_ r: UITextRange) -> NSRange { (r as? OffsetRange)?.range ?? NSRange(location: 0, length: 0) }
     private var length: Int { (text as NSString).length }
@@ -131,7 +150,6 @@ private final class OffsetSelectionRect: UITextSelectionRect {
         }
     }
     var markedTextRange: UITextRange? { nil }
-    var markedTextStyle: [NSAttributedString.Key: Any]?
     func setMarkedText(_ markedText: String?, selectedRange: NSRange) {}
     func unmarkText() {}
     var beginningOfDocument: UITextPosition { OffsetPosition(0) }
@@ -150,8 +168,6 @@ private final class OffsetSelectionRect: UITextSelectionRect {
         return a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame
     }
     func offset(from: UITextPosition, to toPosition: UITextPosition) -> Int { off(toPosition) - off(from) }
-    weak var inputDelegate: (any UITextInputDelegate)?
-    lazy var tokenizer: any UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
     func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? { range.end }
     func characterRange(byExtending position: UITextPosition, in direction: UITextLayoutDirection) -> UITextRange? { nil }
     func baseWritingDirection(for position: UITextPosition, in direction: UITextStorageDirection) -> NSWritingDirection { .leftToRight }
@@ -177,6 +193,11 @@ extension SharedStateTests {
         _SpellChecking.cache = [:]
         _ = UIResponder._firstResponder?.resignFirstResponder()
         platform.softKeyboardRequests = []
+        // Menus that other suites dismissed stay listed until a frame finishes their animation.
+        for p in _MenuPresentation.active { p.removeFromSuperview() }
+        _MenuPresentation.active = []
+        for m in _EditMenuView.active { m.removeFromSuperview() }
+        _EditMenuView.active = []
     }
 
     private func uninstall() {
@@ -206,6 +227,9 @@ extension SharedStateTests {
         let checker = UITextChecker()
         #expect(UITextChecker.availableLanguages == ["en_US"])
         let text = "the quikc brown fox"
+        let malformed = checker.rangeOfMisspelledWord(in: text, range: NSRange(location: 0, length: 19),
+                                                      startingAt: 0, wrap: false, language: "---")
+        #expect(malformed.location == NSNotFound)
         let range = checker.rangeOfMisspelledWord(in: text, range: NSRange(location: 0, length: 19), startingAt: 0, wrap: false, language: "en_US")
         #expect(range == NSRange(location: 4, length: 5))
         #expect(checker.guesses(forWordRange: range, in: text, language: "en_US") == ["quick"])
@@ -706,7 +730,7 @@ extension SharedStateTests {
         #expect(d.strikethroughPresent)
         #expect(!d.underlinePresent)
         #expect(d.textAlignments == [.natural])
-        let style = UITextFormattingViewController.FormattingStyle(styleKey: "title", title: LocalizedStringResource(), attributes: [.font: font])
+        let style = UITextFormattingViewController.FormattingStyle(styleKey: "title", title: "Title", attributes: [.font: font])
         #expect(style.styleKey == "title")
         #expect(style == style)
         let group = UITextFormattingViewController.ComponentGroup.group([.component(.fontAttributes, .regular)])
@@ -849,4 +873,43 @@ extension SharedStateTests {
         #expect(collation.section(for: "Zoe", collationStringSelector: Selector("self")) == collation.sectionTitles.count - 1)
     }
 }
+}
+
+extension SharedStateTests.TextServicesTests {
+    @Test func connectionExtractsAndReplacesTheSelectionOfACustomSingleLineEditor() throws {
+        install()
+        let input = OneLineInput(frame: CGRect(x: 0, y: 0, width: 200, height: 40))
+        let connection = _InputConnection.shared
+        defer {
+            uninstall()
+            _ = connection.configuration()
+        }
+        input.selection = NSRange(location: 6, length: 5)
+        try #require(input.becomeFirstResponder())
+        try #require(connection.configuration() != nil)
+        #expect(connection.extractedText() == TextInputSnapshot(
+            text: "hello world", selectionStart: 6, selectionEnd: 11, isSingleLine: true))
+        #expect(connection.commitText("again", newCursorPosition: 1))
+        #expect(input.text == "hello again")
+        #expect(connection.extractedText() == TextInputSnapshot(
+            text: "hello again", selectionStart: 11, selectionEnd: 11, isSingleLine: true))
+    }
+}
+
+extension SharedStateTests.TextServicesTests {
+    private final class DisplayDelegate: NSObject, UITextSelectionDisplayInteractionDelegate {}
+
+    @Test func detachedTextDocumentUsesTheInteractionViewsCoordinates() throws {
+        let host = UIView(frame: CGRect(x: 50, y: 120, width: 200, height: 40))
+        let document = LineDocument()
+        let delegate = DisplayDelegate()
+        let display = UITextSelectionDisplayInteraction(textInput: document, delegate: delegate)
+        host.addInteraction(display)
+        defer { host.removeInteraction(display) }
+        let selection = try #require(display.geometry())
+        #expect(selection.rects.first?.rect == CGRect(x: 10, y: 0, width: 20, height: 20))
+        document.selectedTextRange = OffsetRange(NSRange(location: 4, length: 0))
+        #expect(display.geometry()?.caret == CGRect(x: 39, y: 0, width: 2, height: 20))
+        withExtendedLifetime(delegate) {}
+    }
 }

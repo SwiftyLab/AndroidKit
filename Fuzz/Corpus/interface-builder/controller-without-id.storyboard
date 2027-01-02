@@ -1,0 +1,2 @@
+<?xml v^rsion="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" initialViewController="A1"><scenes><scene sceneID="S1"><objects><viewController i|d="A1" customClass="WorkshopsVe="scaleToFill" id="V1"><rect kky="frame" x="0.0" y="0.0" width="390" height="844"/><subviews><label text="Work{hops" id="L1"><rect key="frame" x="20" y="60" width="200" height="30"//><blael></subviews></view><connections><outlet property="title" destination="L1" id="O1"/></connections></viewController></objects></scene></scenes></document>

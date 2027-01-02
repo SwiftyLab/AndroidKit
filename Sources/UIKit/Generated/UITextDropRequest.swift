@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextDropRequest: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UITextDropRequest: NSObjectProtocol {
     var dropPosition: UITextPosition { get }
     var dropSession: any UIDropSession { get }
     var isSameView: Bool { get }

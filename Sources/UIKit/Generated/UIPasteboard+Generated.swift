@@ -35,6 +35,7 @@ extension UIPasteboard {
     public struct OptionsKey: RawRepresentable, Hashable, Sendable {
         public var rawValue: String
         public init(rawValue: String) { self.rawValue = rawValue }
+        public static let concealed: UIPasteboard.OptionsKey = UIPasteboard.OptionsKey(rawValue: "UIPasteboardOptionConcealed")
         public static let expirationDate: UIPasteboard.OptionsKey = UIPasteboard.OptionsKey(rawValue: "expirationDate")
         public static let localOnly: UIPasteboard.OptionsKey = UIPasteboard.OptionsKey(rawValue: "localOnly")
     }

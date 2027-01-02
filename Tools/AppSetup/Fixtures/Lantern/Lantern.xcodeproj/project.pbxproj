@@ -1,0 +1,150 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B0000000000000000000A001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000A001 /* AppDelegate.swift */; };
+		B0000000000000000000A002 /* ShelfViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000A002 /* ShelfViewController.swift */; };
+		B0000000000000000000A003 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = V0000000000000000000A001 /* Main.storyboard */; };
+		B0000000000000000000A004 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = V0000000000000000000A002 /* Localizable.strings */; };
+		B0000000000000000000A005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000A005 /* Assets.xcassets */; };
+		B0000000000000000000B001 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000B001 /* Palette.swift */; };
+		B0000000000000000000B002 /* Collections in Frameworks */ = {isa = PBXBuildFile; productRef = D0000000000000000000B001 /* Collections */; };
+		B0000000000000000000B003 /* VendorAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = D0000000000000000000B002 /* VendorAnalytics */; };
+		B0000000000000000000C001 /* PaletteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000C001 /* PaletteTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		P0000000000000000000A001 = {isa = PBXContainerItemProxy; containerPortal = R0000000000000000000000 /* Project object */; proxyType = 1; remoteGlobalIDString = T0000000000000000000B000; remoteInfo = LanternKit; };
+		P0000000000000000000C001 = {isa = PBXContainerItemProxy; containerPortal = R0000000000000000000000 /* Project object */; proxyType = 1; remoteGlobalIDString = T0000000000000000000B000; remoteInfo = LanternKit; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		F0000000000000000000A001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		F0000000000000000000A002 /* ShelfViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfViewController.swift; sourceTree = "<group>"; };
+		F0000000000000000000A003 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		F0000000000000000000A004 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F0000000000000000000A005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F0000000000000000000A006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F0000000000000000000A0FF /* Lantern.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lantern.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000B001 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
+		F0000000000000000000B0FF /* LanternKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = LanternKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000C001 /* PaletteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteTests.swift; sourceTree = "<group>"; };
+		F0000000000000000000C0FF /* LanternTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LanternTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000D001 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		G0000000000000000000000 = {isa = PBXGroup; children = (G0000000000000000000A00 /* Lantern */, G0000000000000000000B00 /* LanternKit */, G0000000000000000000C00 /* LanternTests */, G0000000000000000000D00 /* Config */, G00000000000000000000FF /* Products */, ); sourceTree = "<group>"; };
+		G0000000000000000000A00 /* Lantern */ = {isa = PBXGroup; children = (F0000000000000000000A001, F0000000000000000000A002, V0000000000000000000A001, V0000000000000000000A002, F0000000000000000000A005, F0000000000000000000A006, ); path = Lantern; sourceTree = "<group>"; };
+		G0000000000000000000B00 /* LanternKit */ = {isa = PBXGroup; children = (F0000000000000000000B001, ); path = LanternKit; sourceTree = "<group>"; };
+		G0000000000000000000C00 /* LanternTests */ = {isa = PBXGroup; children = (F0000000000000000000C001, ); path = LanternTests; sourceTree = "<group>"; };
+		G0000000000000000000D00 /* Config */ = {isa = PBXGroup; children = (F0000000000000000000D001, ); path = Config; sourceTree = "<group>"; };
+		G00000000000000000000FF /* Products */ = {isa = PBXGroup; children = (F0000000000000000000A0FF, F0000000000000000000B0FF, F0000000000000000000C0FF, ); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		T0000000000000000000A000 /* Lantern */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L0000000000000000000A000;
+			buildPhases = (S0000000000000000000A001 /* Sources */, S0000000000000000000A002 /* Resources */, );
+			dependencies = (X0000000000000000000A001, );
+			name = Lantern;
+			productName = Lantern;
+			productReference = F0000000000000000000A0FF /* Lantern.app */;
+			productType = "com.apple.product-type.application";
+		};
+		T0000000000000000000B000 /* LanternKit */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L0000000000000000000B000;
+			buildPhases = (S0000000000000000000B001 /* Sources */, S0000000000000000000B002 /* Frameworks */, );
+			dependencies = ( );
+			name = LanternKit;
+			packageProductDependencies = (D0000000000000000000B001 /* Collections */, D0000000000000000000B002 /* VendorAnalytics */, );
+			productName = LanternKit;
+			productReference = F0000000000000000000B0FF /* LanternKit.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		T0000000000000000000C000 /* LanternTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L0000000000000000000C000;
+			buildPhases = (S0000000000000000000C001 /* Sources */, );
+			dependencies = (X0000000000000000000C001, );
+			name = LanternTests;
+			productName = LanternTests;
+			productReference = F0000000000000000000C0FF /* LanternTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		R0000000000000000000000 /* Project object */ = {
+			isa = PBXProject;
+			buildConfigurationList = L0000000000000000000R000;
+			mainGroup = G0000000000000000000000;
+			packageReferences = (K0000000000000000000B001, K0000000000000000000B002, );
+			productRefGroup = G00000000000000000000FF /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (T0000000000000000000A000 /* Lantern */, T0000000000000000000B000 /* LanternKit */, T0000000000000000000C000 /* LanternTests */, );
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		S0000000000000000000A002 /* Resources */ = {isa = PBXResourcesBuildPhase; files = (B0000000000000000000A003, B0000000000000000000A004, B0000000000000000000A005, ); };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		S0000000000000000000A001 /* Sources */ = {isa = PBXSourcesBuildPhase; files = (B0000000000000000000A001, B0000000000000000000A002, ); };
+		S0000000000000000000B001 /* Sources */ = {isa = PBXSourcesBuildPhase; files = (B0000000000000000000B001, ); };
+		S0000000000000000000C001 /* Sources */ = {isa = PBXSourcesBuildPhase; files = (B0000000000000000000C001, ); };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		S0000000000000000000B002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; files = (B0000000000000000000B002, B0000000000000000000B003, ); };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		X0000000000000000000A001 = {isa = PBXTargetDependency; target = T0000000000000000000B000 /* LanternKit */; targetProxy = P0000000000000000000A001; };
+		X0000000000000000000C001 = {isa = PBXTargetDependency; target = T0000000000000000000B000 /* LanternKit */; targetProxy = P0000000000000000000C001; };
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		V0000000000000000000A001 /* Main.storyboard */ = {isa = PBXVariantGroup; children = (F0000000000000000000A003, ); name = Main.storyboard; sourceTree = "<group>"; };
+		V0000000000000000000A002 /* Localizable.strings */ = {isa = PBXVariantGroup; children = (F0000000000000000000A004, ); name = Localizable.strings; sourceTree = "<group>"; };
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		C0000000000000000000R001 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = F0000000000000000000D001 /* Shared.xcconfig */; buildSettings = {SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)"; }; name = Debug; };
+		C0000000000000000000R002 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = F0000000000000000000D001 /* Shared.xcconfig */; buildSettings = {SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited)"; }; name = Release; };
+		C0000000000000000000A001 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {INFOPLIST_FILE = Lantern/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "com.example.lantern"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG LANTERN_APP"; }; name = Debug; };
+		C0000000000000000000A002 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {INFOPLIST_FILE = "$(SRCROOT)/Lantern/Info.plist"; PRODUCT_BUNDLE_IDENTIFIER = "com.example.lantern"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "LANTERN_APP"; }; name = Release; };
+		C0000000000000000000B001 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = "com.example.lantern.kit"; SWIFT_VERSION = 6.0; }; name = Debug; };
+		C0000000000000000000B002 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = "com.example.lantern.kit"; SWIFT_VERSION = 6.0; }; name = Release; };
+		C0000000000000000000C001 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = "com.example.lantern.tests"; }; name = Debug; };
+		C0000000000000000000C002 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = "com.example.lantern.tests"; }; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		L0000000000000000000R000 = {isa = XCConfigurationList; buildConfigurations = (C0000000000000000000R001, C0000000000000000000R002, ); defaultConfigurationName = Release; };
+		L0000000000000000000A000 = {isa = XCConfigurationList; buildConfigurations = (C0000000000000000000A001, C0000000000000000000A002, ); defaultConfigurationName = Release; };
+		L0000000000000000000B000 = {isa = XCConfigurationList; buildConfigurations = (C0000000000000000000B001, C0000000000000000000B002, ); defaultConfigurationName = Release; };
+		L0000000000000000000C000 = {isa = XCConfigurationList; buildConfigurations = (C0000000000000000000C001, C0000000000000000000C002, ); defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		K0000000000000000000B001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/apple/swift-collections.git"; requirement = {kind = upToNextMajorVersion; minimumVersion = 1.1.0; }; };
+		K0000000000000000000B002 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://example.com/vendor/analytics-ios.git"; requirement = {kind = exactVersion; version = 4.2.0; }; };
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		D0000000000000000000B001 /* Collections */ = {isa = XCSwiftPackageProductDependency; package = K0000000000000000000B001; productName = Collections; };
+		D0000000000000000000B002 /* VendorAnalytics */ = {isa = XCSwiftPackageProductDependency; package = K0000000000000000000B002; productName = VendorAnalytics; };
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = R0000000000000000000000 /* Project object */;
+}

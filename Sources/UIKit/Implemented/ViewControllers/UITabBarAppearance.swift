@@ -15,7 +15,7 @@ import DeveloperToolsSupport
 
 /// A tab bar's look: the bar's background (see `UIBarAppearance`, Bars/UIBarAppearance.swift) and its items'
 /// colors, fonts and badges in each layout. `UITabBar` draws from it (see UITabBar.swift).
-@MainActor open class UITabBarAppearance: UIBarAppearance {
+@preconcurrency @MainActor open class UITabBarAppearance: UIBarAppearance {
     override class var _themeBackground: KeyPath<UITheme.Controls, UITheme.Controls.BarBackground> { \.tabBar.background }
 
     open var stackedLayoutAppearance = UITabBarItemAppearance(style: .stacked) { didSet { _adopt(stackedLayoutAppearance); _didChange() } }
@@ -71,7 +71,7 @@ import DeveloperToolsSupport
 }
 
 /// The look of a tab bar's items in one layout, per state.
-@MainActor open class UITabBarItemAppearance: NSObject {
+@preconcurrency @MainActor open class UITabBarItemAppearance: NSObject {
     private let _cfHeader = _cfSwiftObjectHeader
     private var _style: UITabBarItemAppearance.Style
     private var _normal = UITabBarItemStateAppearance()
@@ -131,7 +131,7 @@ import DeveloperToolsSupport
 }
 
 /// The look of a tab bar item in one state: title attributes and offset, icon color, and the badge.
-@MainActor open class UITabBarItemStateAppearance: NSObject {
+@preconcurrency @MainActor open class UITabBarItemStateAppearance: NSObject {
     private let _cfHeader = _cfSwiftObjectHeader
 
     override init() { super.init() }

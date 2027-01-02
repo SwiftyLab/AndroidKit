@@ -221,9 +221,15 @@ final class _TextTokenizer: NSObject, UITextInputTokenizer {
     /// Replaces `range` with `text` if the host agrees; the caret goes after the new text.
     @discardableResult
     func replace(_ range: NSRange, with text: String, askingHost: Bool = true) -> Bool {
-        let start = max(0, min(range.location, length))
-        let range = NSRange(location: start, length: max(0, min(range.length, length - start)))
+        func clamped(_ range: NSRange) -> NSRange {
+            let start = max(0, min(range.location, length))
+            return NSRange(location: start, length: max(0, min(range.length, length - start)))
+        }
+        var range = clamped(range)
         if askingHost, let host, !host._editorShouldChange(range, replacement: text) { return false }
+        // The host may have changed the text while it was asked (a delegate that sets it itself and allows the
+        // edit): the edit applies to what's there now.
+        range = clamped(range)
         inputDelegate?.textWillChange(nil)
         let attributes = host?._editorTypingAttributes ?? [:]
         // The input method sends the whole word it composes for each letter: only what differs is typed.

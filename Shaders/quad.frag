@@ -14,8 +14,13 @@ layout(location = 5) flat in vec4 vParams;
 layout(location = 6) flat in vec4 vUV;
 layout(location = 7) flat in vec4 vKind;
 layout(location = 8) noperspective in vec2 vDevice; // the pixel's position in the draw list's device space
+layout(location = 9) flat in vec4 vClipRadii;       // the clip's corner radii in device pixels: TL, TR, BR, BL
 
 layout(location = 0) out vec4 outColor;
+
+// After the vertex shader's viewport and rotation (16 bytes): a group filter's color matrix, on straight colors
+// (columns: the r, g, b and a coefficients of each output), and its offset.
+layout(push_constant) uniform Push { layout(offset = 16) mat4 matrix; layout(offset = 80) vec4 offset; } push;
 
 // Signed distance to a rounded rect centered at the origin, radii TL, TR, BR, BL, y down.
 float roundedRect(vec2 p, vec2 halfSize, vec4 radii) {
@@ -37,17 +42,22 @@ void main() {
     vec2 halfSize = vRect.zw * 0.5;
     vec2 center = vRect.xy + halfSize;
     float d = roundedRect(vLocal - center, halfSize, vRadii);
-    float borderWidth = vParams.x, sigma = vParams.y, clipRadius = vParams.z, scale = vParams.w;
+    float borderWidth = vParams.x, sigma = vParams.y, scale = vParams.w;
 
     float coverage;
     if (vKind.x == 2.0) {
         coverage = 0.5 - 0.5 * erf_(d / (sigma * 1.41421356));
+        // Knocked out inside the shape that casts it, the same rect moved by vKind.zw.
+        if (vParams.z > 0.0) {
+            float k = roundedRect(vLocal - center - vKind.zw, halfSize, vRadii);
+            coverage *= 1.0 - clamp(0.5 - k * scale, 0.0, 1.0);
+        }
     } else {
         coverage = clamp(0.5 - d * scale, 0.0, 1.0);
         if (borderWidth > 0.0) coverage -= clamp(0.5 - (d + borderWidth) * scale, 0.0, 1.0);
     }
     vec2 clipHalf = (vClip.zw - vClip.xy) * 0.5;
-    float cd = roundedRect(vDevice - (vClip.xy + clipHalf), clipHalf, vec4(clipRadius));
+    float cd = roundedRect(vDevice - (vClip.xy + clipHalf), clipHalf, vClipRadii);
     coverage *= clamp(0.5 - cd, 0.0, 1.0);
     if (coverage <= 0.001) discard;
 
@@ -73,6 +83,30 @@ void main() {
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = clamp(mix(vec3(luma), c, vUV.z), 0.0, 1.0);
         s = vec4(c, 1.0) * vColor.a;
+    } else if (vKind.x == 4.0) {
+        // A group's color matrix (Compositor's GroupFilters): the texel unpremultiplied, mapped, clamped and
+        // premultiplied again.
+        vec2 uv = mix(vUV.xy, vUV.zw, (vLocal - vRect.xy) / vRect.zw);
+        vec4 t = textureLod(sampler2D(tex, samplers[1]), uv, 0.0);
+        vec4 c = t.a > 0.0 ? vec4(t.rgb / t.a, t.a) : vec4(0.0);
+        c = clamp(push.matrix * c + push.offset, 0.0, 1.0);
+        s = vec4(c.rgb * c.a, c.a);
+    } else if (vKind.x == 5.0) {
+        // One direction of a group's Gaussian blur: taps one texel (vKind.zw, in uv) apart out to 3 sigma, kept
+        // inside the image (vUV's rect), as GroupFilters repeats an opaque blur's edge. vParams.z: make it opaque.
+        vec2 uv = mix(vUV.xy, vUV.zw, (vLocal - vRect.xy) / vRect.zw);
+        vec2 texel = 1.0 / vec2(textureSize(sampler2D(tex, samplers[1]), 0));
+        vec2 lo = vUV.xy + 0.5 * texel, hi = vUV.zw - 0.5 * texel;
+        int reach = max(1, int(ceil(sigma * 3.0)));
+        vec4 sum = vec4(0.0);
+        float total = 0.0;
+        for (int i = -reach; i <= reach; i++) {
+            float w = exp(-float(i * i) / (2.0 * sigma * sigma));
+            sum += w * textureLod(sampler2D(tex, samplers[1]), clamp(uv + vKind.zw * float(i), lo, hi), 0.0);
+            total += w;
+        }
+        s = sum / total;
+        if (vParams.z > 0.0) s.a = 1.0;
     } else if (vKind.x == 1.0) {
         vec2 uv = mix(vUV.xy, vUV.zw, (vLocal - vRect.xy) / vRect.zw);
         vec4 t = vKind.y != 0.0 ? textureLod(sampler2D(tex, samplers[1]), uv, 0.0)

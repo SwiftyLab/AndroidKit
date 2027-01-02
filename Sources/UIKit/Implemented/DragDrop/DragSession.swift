@@ -16,7 +16,7 @@ import DeveloperToolsSupport
 // MARK: - Sessions
 
 /// A drag in progress: what the source's `UIDragInteraction` and its delegate see. The drop side sees the
-/// same drag through `_DropSession`. Drags stay inside the app (see README's Limits).
+/// same drag through `_DropSession`. Drags stay inside the app (see docs/uikit/limits.md).
 @MainActor final class _DragSession: NSObject, UIDragSession {
     /// The drags in progress (one per finger dragging).
     static var active: [_DragSession] = []

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIStateRestoring: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIStateRestoring: NSObjectProtocol {
     func applicationFinishedRestoringState()
     func decodeRestorableState(with coder: NSCoder)
     func encodeRestorableState(with coder: NSCoder)

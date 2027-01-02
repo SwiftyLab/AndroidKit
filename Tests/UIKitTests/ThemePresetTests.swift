@@ -58,7 +58,7 @@ extension SharedStateTests {
     }
 
     @Test func filledButtonsPairTheThemesTintWithItsOnPrimary() {
-        defer { UITheme.current = .iOS }
+        defer { UITheme.current = .iOSCompatible }
         let dark = UITraitCollection(userInterfaceStyle: .dark)
         var filled = UIButton.Configuration.filled()
         func title(tint: UIColor) -> UIColor { filled._foregroundColor(tint: tint).resolvedColor(with: dark) }

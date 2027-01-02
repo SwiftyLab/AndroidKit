@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 
 /// A search suggestion: its text (plain or attributed), an optional description and icon, and an object
 /// the app attaches to it.
-@MainActor open class UISearchSuggestionItem: NSObject, UISearchSuggestion {
+@preconcurrency @MainActor open class UISearchSuggestionItem: NSObject, UISearchSuggestion {
     private let _suggestion: String?
     private let _attributedSuggestion: NSAttributedString?
     private let _description: String?

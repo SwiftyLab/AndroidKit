@@ -202,7 +202,9 @@ extension UIResponder {
 
 extension UIView {
     /// Whether the view reads as one element made of the text inside it: it holds some text, and no
-    /// controls, text inputs, scroll views or other interactive elements that need their own focus.
+    /// controls, text inputs, scroll views, other interactive elements, or views the app made elements of
+    /// their own (a content view given `isAccessibilityElement`), which keep their own focus, label and
+    /// identifier, as on iOS.
     var _axCombinesContents: Bool {
         func interactive(_ v: UIView) -> Bool {
             for s in v.subviews where !s.isHidden && s.alpha >= 0.01 && !s.accessibilityElementsHidden {
@@ -211,6 +213,9 @@ extension UIView {
                 if s is UIControl || s is UIKeyInput || s is UIScrollView { return true }
                 if !(s is UILabel), s.isAccessibilityElement,
                    !s.accessibilityTraits.isDisjoint(with: [.button, .link, .adjustable, .toggleButton]) { return true }
+                // Labels and labelled images are elements by default and read as part of the row; any other
+                // view is one because the app said so.
+                if !(s is UILabel), !(s is UIImageView), s.isAccessibilityElement { return true }
                 if interactive(s) { return true }
             }
             return false
@@ -227,7 +232,7 @@ extension UICollectionReusableView {
 // MARK: - Accessibility elements and custom actions
 
 /// An element that isn't a view, which a container lists in `accessibilityElements`.
-@MainActor open class UIAccessibilityElement: UIResponder, UIAccessibilityIdentification {
+@preconcurrency @MainActor open class UIAccessibilityElement: UIResponder, UIAccessibilityIdentification {
     public init(accessibilityContainer container: Any) {
         accessibilityContainer = container as AnyObject
         super.init()
@@ -272,7 +277,7 @@ extension UICollectionReusableView {
 
 /// An action a screen reader offers for an element besides activating it (TalkBack lists them in its
 /// actions menu).
-@MainActor open class UIAccessibilityCustomAction: NSObject {
+@preconcurrency @MainActor open class UIAccessibilityCustomAction: NSObject {
     public typealias Handler = (UIAccessibilityCustomAction) -> Bool
 
     nonisolated public static let editCategory: String = "UIAccessibilityCustomActionCategoryEdit"
@@ -695,8 +700,12 @@ extension UICollectionReusableView {
         let scrollView = responder as? UIScrollView
         if let view, view.clipsToBounds || scrollView != nil { childClip = clip.intersection(frame) }
         let containerID = scrollView.map { makeID($0) }
+        // A list cell whose contents are its elements is a node holding them when the app gave it an
+        // identifier, so UI tests still find the row by it (XCUITest lists such a cell, with its elements
+        // inside, too).
+        let cellID = scrollView == nil ? view.flatMap { Self.isIdentifiedCell($0) ? makeID($0) : nil } : nil
         var items: [Item] = []
-        for child in children { items += collect(child, parent: containerID ?? parent, clip: childClip, depth: depth) }
+        for child in children { items += collect(child, parent: containerID ?? cellID ?? parent, clip: childClip, depth: depth) }
         let ids = Self.order(items, fixed: fixed)
         guard !ids.isEmpty else { return [] }
 
@@ -704,11 +713,22 @@ extension UICollectionReusableView {
             nodes[containerID] = container(scrollView, id: containerID, parent: parent, children: ids, clip: clip, depth: depth)
             return [Item(ids: [containerID], key: frame)]
         }
+        if let view, let cellID {
+            nodes[cellID] = AccessibilityNode(
+                id: cellID, parent: parent, children: ids, role: .view, identifier: view.accessibilityIdentifier,
+                frame: pixels(frame), isVisible: Self.isVisible(frame, in: clip), isFocusable: false,
+                isSelected: view.accessibilityTraits.contains(.selected), collectionItemInfo: collectionItemInfo(view), depth: depth)
+            return [Item(ids: [cellID], key: frame)]
+        }
         if fixed || responder.shouldGroupAccessibilityChildren {
             let key = frame == .zero ? items.map(\.key).reduce(CGRect.null) { $0.union($1) } : frame
             return [Item(ids: ids, key: key)]
         }
         return items
+    }
+
+    private static func isIdentifiedCell(_ view: UIView) -> Bool {
+        (view is UITableViewCell || view is UICollectionViewCell) && !(view.accessibilityIdentifier ?? "").isEmpty
     }
 
     /// Reading order: as listed for `accessibilityElements`, else top to bottom and, within a row, left to right.
@@ -742,7 +762,12 @@ extension UICollectionReusableView {
     private func element(_ r: UIResponder, parent: Int32, clip: CGRect, depth: Int32) -> AccessibilityNode {
         let id = makeID(r)
         let frame = r.accessibilityFrame
-        let traits = r.accessibilityTraits
+        var traits = r.accessibilityTraits
+        // A button stays a button when the app sets its traits without `.button` (`[.selected]` for a
+        // selected tab), as VoiceOver and XCUITest still treat it.
+        if r is UIButton, traits.isDisjoint(with: [.button, .link, .adjustable, .toggleButton, .searchField, .keyboardKey]) {
+            traits.insert(.button)
+        }
         let label = r._axSpokenLabel.flatMap { $0.isEmpty ? nil : $0 }
         let value = r.accessibilityValue.flatMap { $0.isEmpty ? nil : $0 }
         // A read-only text view is static text, not an edit box.

@@ -17,16 +17,16 @@ import Symbols
 import DeveloperToolsSupport
 
 public protocol UIAccessibilityReadingContent {
-    @MainActor func accessibilityAttributedContent(forLineNumber lineNumber: Int) -> NSAttributedString?
-    @MainActor func accessibilityAttributedPageContent() -> NSAttributedString?
-    @MainActor func accessibilityContent(forLineNumber lineNumber: Int) -> String?
-    @MainActor func accessibilityFrame(forLineNumber lineNumber: Int) -> CGRect
-    @MainActor func accessibilityLineNumber(for point: CGPoint) -> Int
-    @MainActor func accessibilityPageContent() -> String?
+    @preconcurrency @MainActor func accessibilityAttributedContent(forLineNumber lineNumber: Int) -> NSAttributedString?
+    @preconcurrency @MainActor func accessibilityAttributedPageContent() -> NSAttributedString?
+    @preconcurrency @MainActor func accessibilityContent(forLineNumber lineNumber: Int) -> String?
+    @preconcurrency @MainActor func accessibilityFrame(forLineNumber lineNumber: Int) -> CGRect
+    @preconcurrency @MainActor func accessibilityLineNumber(for point: CGPoint) -> Int
+    @preconcurrency @MainActor func accessibilityPageContent() -> String?
 }
 
 extension UIAccessibilityReadingContent {
-    @MainActor public func accessibilityAttributedContent(forLineNumber lineNumber: Int) -> NSAttributedString? { nil }
-    @MainActor public func accessibilityAttributedPageContent() -> NSAttributedString? { nil }
+    @preconcurrency @MainActor public func accessibilityAttributedContent(forLineNumber lineNumber: Int) -> NSAttributedString? { nil }
+    @preconcurrency @MainActor public func accessibilityAttributedPageContent() -> NSAttributedString? { nil }
 }
 

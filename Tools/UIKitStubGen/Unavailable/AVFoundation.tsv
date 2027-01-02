@@ -1,0 +1,127 @@
+# AVFoundation API Android has no counterpart for. Lines: <iOS path>\t<reason>; a type's path covers its members.
+# Assets and playback.
+# SharePlay's coordinated playback: Android has no shared sessions between devices to coordinate over.
+AVPlaybackCoordinator	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVPlayerPlaybackCoordinator	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVPlayerPlaybackCoordinatorDelegate	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVDelegatingPlaybackCoordinator	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVDelegatingPlaybackCoordinatorBufferingCommand	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVDelegatingPlaybackCoordinatorPauseCommand	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVDelegatingPlaybackCoordinatorPlayCommand	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVDelegatingPlaybackCoordinatorPlaybackControlCommand	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVDelegatingPlaybackCoordinatorRateChangeOptions	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVDelegatingPlaybackCoordinatorSeekCommand	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVDelegatingPlaybackCoordinatorSeekOptions	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVPlaybackCoordinatorPlaybackControlDelegate	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVCoordinatedPlaybackParticipant	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVCoordinatedPlaybackSuspension	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVPlaybackCoordinationMedium	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+AVPlayer/playbackCoordinator	Coordinated playback runs over SharePlay (GroupActivities), which Android doesn't have
+# Genlock and timecode sync accessories.
+AVExternalSyncDevice	External sync devices are Apple camera accessories with no Android API
+AVExternalSyncDeviceStatus	External sync devices are Apple camera accessories with no Android API
+AVExternalSyncDeviceDelegate	External sync devices are Apple camera accessories with no Android API
+# AirPlay and the system's caption preview.
+AVRouteDetector	Route detection looks for AirPlay receivers, which Android doesn't have
+# Apple's ProRes storage for writing to external drives.
+AVAssetWriter/isProVideoStorageSupported	Pro video storage is Apple's ProRes recording storage, which Android doesn't have
+AVAssetWriter/usesProVideoStorage	Pro video storage is Apple's ProRes recording storage, which Android doesn't have
+AVPlayer/externalPlaybackVideoGravity	AirPlay video is Apple's; Android's player has no external playback to size
+AVPlayerLayer/setCaptionPreviewProfileID(_:position:text:)	Caption preview profiles are iOS accessibility settings with no Android counterpart
+AVPlayerLayer/stopShowingCaptionPreview()	Caption preview profiles are iOS accessibility settings with no Android counterpart
+
+# FairPlay Streaming: Apple's DRM, which Android's media stack doesn't decrypt (it has Widevine instead).
+AVContentKeyResponse/init(fairPlayStreamingKeyResponseData:)	FairPlay Streaming is Apple's DRM; Android's media stack has Widevine instead
+# Capture: the camera effects, formats and hardware controls that only Apple's camera system has.
+AVCaptureAudioDataOutput/spatialAudioChannelLayoutTag	Spatial video and audio capture need Apple's stereo capture pipeline, which Android doesn't have
+AVCaptureControl	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureDeferredPhotoProxy	Deferred photo processing is done by Apple's photo pipeline, which Android doesn't have
+AVCaptureDevice/CenterStageControlMode	Center Stage framing is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/CinematicVideoFocusMode	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoFrameRateRangeForBackgroundReplacement	The system background replacement is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoFrameRateRangeForCenterStage	Center Stage framing is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoFrameRateRangeForCinematicVideo	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoFrameRateRangeForPortraitEffect	The system portrait effect is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoFrameRateRangeForReactionEffectsInProgress	Gesture reaction effects are drawn by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoFrameRateRangeForStudioLight	The system studio light effect is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoMaxZoomFactorForCenterStage	Center Stage framing is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoMaxZoomFactorForCinematicVideo	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoMinZoomFactorForCenterStage	Center Stage framing is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/Format/videoMinZoomFactorForCinematicVideo	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureDevice/MicrophoneMode	The system microphone modes and video effects menu exist only in Apple's Control Center
+AVCaptureDevice/SystemUserInterface	The system microphone modes and video effects menu exist only in Apple's Control Center
+AVCaptureDevice/activeMicrophoneMode	The system microphone modes and video effects menu exist only in Apple's Control Center
+AVCaptureDevice/availableReactionTypes	Gesture reaction effects are drawn by Apple's camera system, which Android doesn't have
+AVCaptureDevice/centerStageControlMode	Center Stage framing is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/centerStageRectOfInterest	Center Stage framing is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/companionDeskViewCamera	Desk View is an Apple-only camera
+AVCaptureDevice/isBackgroundReplacementEnabled	The system background replacement is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/isCenterStageEnabled	Center Stage framing is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/isEdgeLightEnabled	Edge light is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/isPortraitEffectEnabled	The system portrait effect is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/isStudioLightEnabled	The system studio light effect is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/preferredMicrophoneMode	The system microphone modes and video effects menu exist only in Apple's Control Center
+AVCaptureDevice/reactionEffectGesturesEnabled	Gesture reaction effects are drawn by Apple's camera system, which Android doesn't have
+AVCaptureDevice/reactionEffectsEnabled	Gesture reaction effects are drawn by Apple's camera system, which Android doesn't have
+AVCaptureDevice/reactionEffectsInProgress	Gesture reaction effects are drawn by Apple's camera system, which Android doesn't have
+AVCaptureDevice/setCameraLensSmudgeDetectionEnabled(_:detectionInterval:)	Lens smudge detection is done by Apple's camera system, which Android doesn't have
+AVCaptureDevice/setCinematicVideoFixedFocus(at:focusMode:)	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureDevice/setCinematicVideoTrackingFocus(at:focusMode:)	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureDevice/setCinematicVideoTrackingFocus(detectedObjectID:focusMode:)	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureDevice/showSystemUserInterface(_:)	The system microphone modes and video effects menu exist only in Apple's Control Center
+AVCaptureDevice/smartFramingMonitor	Smart framing recommendations come from Apple's camera system, which Android doesn't have
+AVCaptureDeviceInput/isCinematicVideoCaptureEnabled	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureIndexPicker	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureMetadataOutput/requiredMetadataObjectTypesForCinematicVideoCapture	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureMovieFileOutput/automaticallyAdjustsCinematicVideoMetadataCaptureEnabled	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureMovieFileOutput/isCinematicVideoMetadataCaptureEnabled	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVCaptureMovieFileOutput/isSpatialVideoCaptureEnabled	Spatial video and audio capture need Apple's stereo capture pipeline, which Android doesn't have
+AVCapturePhoto/portraitEffectsMatte	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVCapturePhoto/semanticSegmentationMatte(for:)	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVCapturePhotoOutput/availableLivePhotoVideoCodecTypes	Live Photos are an Apple-only photo format
+AVCapturePhotoOutput/availableSemanticSegmentationMatteTypes	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVCapturePhotoOutput/enabledSemanticSegmentationMatteTypes	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVCapturePhotoOutput/isAppleProRAWEnabled	Apple ProRAW is an Apple-only photo format
+AVCapturePhotoOutput/isAppleProRAWPixelFormat(_:)	Apple ProRAW is an Apple-only photo format
+AVCapturePhotoOutput/isAutoDeferredPhotoDeliveryEnabled	Deferred photo processing is done by Apple's photo pipeline, which Android doesn't have
+AVCapturePhotoOutput/isLivePhotoAutoTrimmingEnabled	Live Photos are an Apple-only photo format
+AVCapturePhotoOutput/isLivePhotoCaptureEnabled	Live Photos are an Apple-only photo format
+AVCapturePhotoOutput/isLivePhotoCaptureSuspended	Live Photos are an Apple-only photo format
+AVCapturePhotoOutput/isPortraitEffectsMatteDeliveryEnabled	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVCapturePhotoSettings/enabledSemanticSegmentationMatteTypes	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVCapturePhotoSettings/isPortraitEffectsMatteDeliveryEnabled	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVCapturePhotoSettings/livePhotoMovieFileURL	Live Photos are an Apple-only photo format
+AVCapturePhotoSettings/livePhotoMovieMetadata	Live Photos are an Apple-only photo format
+AVCapturePhotoSettings/livePhotoVideoCodecType	Live Photos are an Apple-only photo format
+AVCaptureReactionEffectState	Gesture reaction effects are drawn by Apple's camera system, which Android doesn't have
+AVCaptureReactionType	Gesture reaction effects are drawn by Apple's camera system, which Android doesn't have
+AVCaptureResolvedPhotoSettings/deferredPhotoProxyDimensions	Deferred photo processing is done by Apple's photo pipeline, which Android doesn't have
+AVCaptureResolvedPhotoSettings/dimensionsForSemanticSegmentationMatte(ofType:)	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVCaptureResolvedPhotoSettings/livePhotoMovieDimensions	Live Photos are an Apple-only photo format
+AVCaptureResolvedPhotoSettings/portraitEffectsMatteDimensions	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVCaptureSession/addControl(_:)	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSession/canAddControl(_:)	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSession/controls	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSession/controlsDelegate	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSession/controlsDelegateCallbackQueue	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSession/maxControlsCount	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSession/removeControl(_:)	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSession/setControlsDelegate(_:queue:)	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSessionControlsDelegate	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSlider	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSmartFramingMonitor	Smart framing recommendations come from Apple's camera system, which Android doesn't have
+AVCaptureSpatialAudioMetadataSampleGenerator	Spatial video and audio capture need Apple's stereo capture pipeline, which Android doesn't have
+AVCaptureSystemExposureBiasSlider	Camera Control is the iPhone camera button; Android has no such hardware control
+AVCaptureSystemZoomSlider	Camera Control is the iPhone camera button; Android has no such hardware control
+AVMetadataCinematicVideoMetadataObject	Cinematic video is recorded by Apple's camera system, which Android doesn't have
+AVPortraitEffectsMatte	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVSemanticSegmentationMatte	Person and segmentation mattes come from Apple's depth pipeline, which Android's camera doesn't provide
+AVSpatialVideoConfiguration	Spatial video and audio capture need Apple's stereo capture pipeline, which Android doesn't have
+# CoreAudioTypes' layout tag, which spatialAudioChannelLayoutTag above returns.
+AudioChannelLayoutTag	Spatial video and audio capture need Apple's stereo capture pipeline, which Android doesn't have
+# Capture: more of Apple's camera system and accessories.
+AVCaptureFraming	Smart framing is Apple's camera feature (with AVCaptureSmartFramingMonitor); Android's camera has no framing monitor
+AVCaptureDeviceInput/unfollowExternalSyncDevice()	External sync devices are Apple camera accessories with no Android API
+AVProVideoStorage	Pro video storage is space iOS sets aside for ProRes recording; Android has no reserved recording storage
+AVCaptureMovieFileOutput/usesProVideoStorage	Pro video storage is space iOS sets aside for ProRes recording; Android has no reserved recording storage
+AVCaptureSession/configuresApplicationAudioSessionForBluetoothHighQualityRecording	High-quality Bluetooth recording is an AirPods recording mode; Android records Bluetooth headsets over the hands-free profile only

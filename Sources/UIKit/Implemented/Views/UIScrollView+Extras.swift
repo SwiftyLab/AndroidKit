@@ -19,7 +19,7 @@ import DeveloperToolsSupport
 // only containers marked with the interaction get the effect.
 
 /// One edge's effect (`UIScrollView.topEdgeEffect` and the others).
-@MainActor open class UIScrollEdgeEffect: NSObject {
+@preconcurrency @MainActor open class UIScrollEdgeEffect: NSObject {
     let _edge: UIRectEdge
     weak var _scrollView: UIScrollView?
 
@@ -34,7 +34,7 @@ import DeveloperToolsSupport
 }
 
 extension UIScrollEdgeEffect {
-    @MainActor open class Style: NSObject {
+    @preconcurrency @MainActor open class Style: NSObject {
         let _name: String
         init(_name: String) {
             self._name = _name
@@ -64,7 +64,7 @@ extension UIScrollView {
 
 /// Marks a view as holding elements that float over a scroll view's edge (buttons over the bottom of a
 /// list, say): the scroll view's edge effect covers the content behind it.
-@MainActor open class UIScrollEdgeElementContainerInteraction: NSObject, UIInteraction {
+@preconcurrency @MainActor open class UIScrollEdgeElementContainerInteraction: NSObject, UIInteraction {
     open var edge: UIRectEdge = .bottom { didSet { _changed() } }
     open weak var scrollView: UIScrollView? {
         didSet {
@@ -221,7 +221,7 @@ extension UIScrollView {
 /// Extends its content view's look under the safe area's edges (iOS 26's background extension effect, which
 /// mirrors and blurs the content there). Here the content is laid out inside the safe area, and the parts
 /// beyond it show the content view's background color (no mirrored blur).
-@MainActor open class UIBackgroundExtensionView: UIView {
+@preconcurrency @MainActor open class UIBackgroundExtensionView: UIView {
     open var contentView: UIView? {
         didSet {
             guard contentView !== oldValue else { return }

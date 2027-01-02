@@ -166,3 +166,53 @@ import Testing
         #expect(SoftwareRenderer.coversOpaquely(background, stale))
     }
 }
+
+/// A shadow that excludes its shape (glass's) draws only outside the layer that casts it, so a translucent layer
+/// doesn't show it through itself; an ordinary one still does, as Core Animation's does.
+@Suite struct ShadowKnockoutTests {
+    private func render(excludesShape: Bool) -> (items: [DrawItem], bitmap: Bitmap) {
+        var layer = RenderNode()
+        layer.transform = .translation(20, 20)
+        layer.bounds = SIMD4(0, 0, 80, 30)
+        layer.cornerRadius = 15
+        layer.backgroundColor = Color(r: 0.24, g: 0.24, b: 0.24, a: 0.24)
+        layer.shadow = RenderNode.Shadow(color: Color(r: 0, g: 0, b: 0, a: 0.5), radius: 8, offset: SIMD2(0, 2),
+                                         rect: SIMD4(0, 0, 80, 30), cornerRadius: 15, excludesShape: excludesShape)
+        var root = RenderNode()
+        root.bounds = SIMD4(0, 0, 120, 70)
+        root.children = [layer]
+        let items = DrawList.make(root, scale: 1, viewport: SIMD2(120, 70))
+        var bitmap = Bitmap(width: 120, height: 70)
+        SoftwareRenderer().render(items, into: &bitmap, clear: Color(r: 1, g: 1, b: 1, a: 1))
+        return (items, bitmap)
+    }
+
+    @Test func excludedShapeStaysClearInside() {
+        let (items, bitmap) = render(excludesShape: true)
+        let shadow = items.first { if case .shadow = $0.fill { true } else { false } }
+        #expect(shadow?.knockout == SIMD2(0, -2))
+        for (x, y) in [(60, 35), (30, 35), (90, 35), (60, 23), (60, 47)] {
+            #expect(bitmap.color(x: x, y: y).r > 0.99, "(\(x), \(y)): \(bitmap.color(x: x, y: y))")
+        }
+        // Below the shape, the shadow.
+        #expect(bitmap.color(x: 60, y: 53).r < 0.95)
+    }
+
+    @Test func ordinaryShadowShowsThroughATranslucentLayer() {
+        let (items, bitmap) = render(excludesShape: false)
+        #expect(items.allSatisfy { $0.knockout == nil })
+        #expect(bitmap.color(x: 60, y: 35).r < 0.8)
+    }
+
+    @Test func perspectiveKnockoutMatchesTheFlatOne() {
+        // Through the projective path (a perspective transform that's the identity on the plane).
+        var m = Matrix4.translation(20, 20)
+        m[0, 3] = 1e-6
+        let item = DrawItem(transform: m, rect: SIMD4(0, 2, 80, 30), radii: SIMD4(repeating: 15),
+                            color: Color(r: 0, g: 0, b: 0, a: 0.5), fill: .shadow(sigma: 4), knockout: SIMD2(0, -2))
+        var bitmap = Bitmap(width: 120, height: 70)
+        SoftwareRenderer().render([item], into: &bitmap, clear: Color(r: 1, g: 1, b: 1, a: 1))
+        #expect(bitmap.color(x: 60, y: 35).r > 0.99)
+        #expect(bitmap.color(x: 60, y: 53).r < 0.95)
+    }
+}

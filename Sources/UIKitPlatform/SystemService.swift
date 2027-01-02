@@ -143,6 +143,15 @@ extension SystemService {
     public func deviceColors() -> DeviceColors? { nil }
 }
 
+/// A system service that also shows the system's own Settings pages, by intent action
+/// (`android.settings.ACCESSIBILITY_SETTINGS`, `android.settings.CAPTIONING_SETTINGS`, …).
+public protocol SystemSettingsService: AnyObject {
+    /// Whether some activity shows the page.
+    func canOpenSystemSettings(action: String) -> Bool
+    /// Shows the page; returns whether an activity started.
+    func openSystemSettings(action: String) -> Bool
+}
+
 /// Platform services (`PlatformServices`) that include the system service. `JNIServices` adopts it.
 public protocol SystemServicesProviding: AnyObject {
     var system: (any SystemService)? { get }
@@ -225,10 +234,25 @@ public final class HeadlessSystem: SystemService, SystemPlatform {
 
     public func openAppSettings() -> Bool { openedSettings += 1; return true }
 
+    /// The Settings pages `openSystemSettings(action:)` showed, by action.
+    public var openedSystemSettings: [String] = []
+    /// The Settings pages that can be shown, by action.
+    public var openableSystemSettings: Set<String> = ["android.settings.ACCESSIBILITY_SETTINGS", "android.settings.CAPTIONING_SETTINGS"]
+
     public func takeLaunchIntent() -> LaunchIntent? {
         defer { launchIntent = nil }
         return launchIntent
     }
 
     public func setShortcuts(_ shortcuts: [AppShortcut]) { self.shortcuts = shortcuts }
+}
+
+extension HeadlessSystem: SystemSettingsService {
+    public func canOpenSystemSettings(action: String) -> Bool { openableSystemSettings.contains(action) }
+
+    public func openSystemSettings(action: String) -> Bool {
+        guard canOpenSystemSettings(action: action) else { return false }
+        openedSystemSettings.append(action)
+        return true
+    }
 }

@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UIVideoEditorControllerDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UIVideoEditorControllerDelegate: NSObjectProtocol {
     func videoEditorController(_ editor: UIVideoEditorController, didFailWithError error: any Error)
     func videoEditorController(_ editor: UIVideoEditorController, didSaveEditedVideoToPath editedVideoPath: String)
     func videoEditorControllerDidCancel(_ editor: UIVideoEditorController)

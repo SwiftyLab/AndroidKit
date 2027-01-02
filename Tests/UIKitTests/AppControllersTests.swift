@@ -464,6 +464,27 @@ extension SharedStateTests {
         #expect(builder.menu(for: .edit)?.children.map(\.title) == ["Duplicate", "Cut"])
     }
 
+    @Test func shortcutsOverlayDeduplicatesCommandsWhoseInputBecomesUnavailable() {
+        final class TransientShortcut: UIKeyCommand {
+            private var available = true
+            override var input: String? {
+                defer { available = false }
+                return available ? super.input : nil
+            }
+        }
+        withApp { _ in
+            let root = UIViewController()
+            _ = window(root, key: true)
+            let a = TransientShortcut(title: "Earlier", action: "earlier:", input: "a", modifierFlags: .command)
+            let b = TransientShortcut(title: "Later", action: "later:", input: "b", modifierFlags: .command)
+            root.addKeyCommand(a)
+            root.addKeyCommand(b)
+            let shortcuts = _ShortcutsOverlay.commands().filter { $0 === a || $0 === b }
+            #expect(shortcuts.count == 1)
+            #expect(_ShortcutsOverlay.commands().allSatisfy { $0 !== a && $0 !== b })
+        }
+    }
+
     @Test func shortcutsOverlayListsDiscoverableCommands() {
         final class Shortcuts: UIViewController {
             override var keyCommands: [UIKeyCommand]? {

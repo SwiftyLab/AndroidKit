@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UISearchControllerDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UISearchControllerDelegate: NSObjectProtocol {
     func didDismissSearchController(_ searchController: UISearchController)
     func didPresentSearchController(_ searchController: UISearchController)
     func presentSearchController(_ searchController: UISearchController)

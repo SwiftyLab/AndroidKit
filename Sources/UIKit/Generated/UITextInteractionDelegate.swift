@@ -16,7 +16,7 @@ import UserNotifications
 import Symbols
 import DeveloperToolsSupport
 
-@MainActor public protocol UITextInteractionDelegate: NSObjectProtocol {
+@preconcurrency @MainActor public protocol UITextInteractionDelegate: NSObjectProtocol {
     func interactionDidEnd(_ interaction: UITextInteraction)
     func interactionShouldBegin(_ interaction: UITextInteraction, at point: CGPoint) -> Bool
     func interactionWillBegin(_ interaction: UITextInteraction)

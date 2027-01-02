@@ -1,21 +1,34 @@
 import Foundation
 
-// UIKitStubGen: writes UIKit's whole public API for Android, as stubs that trap until implemented.
+// UIKitStubGen: writes UIKit's whole public API for Android, and that of every other framework module, as stubs
+// that trap until implemented.
 //
 //   swift run --package-path Tools/UIKitStubGen UIKitStubGen [--root <package root>] [--dump-values]
+//       [--allow-partial-symbols] [--frameworks <Module,Module,...>] [--no-frameworks]
 //
 // Reads build/symbols/ios (iOS SDK symbol graphs), build/symbols/android (the Android SDK's Foundation and
-// stdlib, to know what exists there) and build/symbols/values.json (real constant values, optional);
+// stdlib, to know what exists there) and build/symbols/values.json (real constant values). Without the last two,
+// hundreds of generated files would change (constants turn into stubs, Foundation types into placeholders), so
+// it stops unless --allow-partial-symbols is given;
 // writes Sources/UIKit/Generated, the stub regions of Sources/UIKit/Implemented, the placeholder modules,
-// and build/stubgen-report.txt. `make symbols stubs` runs the whole pipeline.
+// Sources/<Module>/Generated for each framework module in Config.frameworkModules (from its iOS graphs, minus what
+// AndroidKit declares by hand), and build/stubgen-report.txt. `make symbols stubs` runs the whole pipeline.
+// Tools/UIKitStubGen/Unavailable/<Module>.tsv lists API that can't work on Android: it's generated
+// `@available(Android, unavailable)`.
 
 var root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 var dumpValues = false
+var allowPartialSymbols = false
+var onlyFrameworks: Set<String>?
+var frameworks = true
 var args = CommandLine.arguments.dropFirst()
 while let arg = args.popFirst() {
     switch arg {
     case "--root": root = URL(fileURLWithPath: args.popFirst() ?? ".")
     case "--dump-values": dumpValues = true
+    case "--allow-partial-symbols": allowPartialSymbols = true
+    case "--frameworks": onlyFrameworks = Set((args.popFirst() ?? "").split(separator: ",").map(String.init))
+    case "--no-frameworks": frameworks = false
     default: FileHandle.standardError.write(Data("unknown argument \(arg)\n".utf8)); exit(2)
     }
 }
@@ -28,7 +41,8 @@ func loadGraphs() throws -> (ios: [SymbolGraph], android: [SymbolGraph]) {
     let ios = try SymbolGraphLoader.loadModule("UIKit", in: iosDir) + SymbolGraphLoader.loadModule("UIUtilities", in: iosDir)
     let androidDir = symbols.appendingPathComponent("android")
     let android = try FileManager.default.contentsOfDirectory(atPath: androidDir.path)
-        .filter { $0.hasSuffix(".symbols.json") }.sorted()
+        .filter { $0.hasSuffix(".symbols.json") && !Config.frameworkOnlyAndroidModules.contains(SymbolGraphLoader.moduleName(of: $0)) }
+        .sorted()
         .map { try SymbolGraphLoader.load(androidDir.appendingPathComponent($0)) }
     return (ios, android)
 }
@@ -50,7 +64,18 @@ do {
     let implementedDir = uikitDir.appendingPathComponent("Implemented")
     let implemented = try Implemented.scan([implementedDir])
     let valuesURL = symbols.appendingPathComponent("values.json")
-    let values = FileManager.default.fileExists(atPath: valuesURL.path) ? try ConstantValues(contentsOf: valuesURL) : ConstantValues()
+    let hasValues = FileManager.default.fileExists(atPath: valuesURL.path)
+    if !allowPartialSymbols && (!hasValues || android.isEmpty) {
+        let missing = !hasValues ? "build/symbols/values.json (run make stub-values)" : "build/symbols/android (run make symbols)"
+        FileHandle.standardError.write(Data("""
+            UIKitStubGen: \(missing) is missing, so the output would differ from the committed files in hundreds
+            of places. Make it first, or pass --allow-partial-symbols to generate anyway.
+
+            """.utf8))
+        exit(1)
+    }
+    let values = hasValues ? try ConstantValues(contentsOf: valuesURL) : ConstantValues()
+    try Placeholders.checkForClashes(config: config, root: root)
 
     var androidPaths = Set<String>()
     var nsObjectMembers: [Symbol] = []
@@ -65,6 +90,7 @@ do {
 
     var emitter = Emitter(model: model, resolver: resolver, config: config, implemented: implemented,
                           values: values, androidNSObjectMembers: nsObjectMembers)
+    emitter.unavailable = try UnavailableList.load(module: "UIKit", directory: root.appendingPathComponent("Tools/UIKitStubGen/Unavailable"))
     emitter.androidPaths = androidPaths
     emitter.externalClasses = externalClasses
     var files = emitter.uikitFiles()
@@ -95,7 +121,10 @@ do {
         try contents.write(to: generatedDir.appendingPathComponent(fileName), atomically: true, encoding: .utf8)
     }
 
-    try Placeholders.write(config: config, root: root)
+    try Placeholders.write(config: config, root: root, skipping: frameworks ? Set(Config.frameworkModules.map(\.name)) : [])
+    if !emitter.unavailable.isEmpty {
+        print("Unavailable/UIKit.tsv: \(emitter.unavailableCount) UIKit declarations marked unavailable on Android")
+    }
 
     var report = "UIKitStubGen report\n\n"
     report += "types \(emitter.stats.types), stub members \(emitter.stats.stubs), real generated members \(emitter.stats.real), hand-written members \(emitter.stats.implemented)\n\n"
@@ -103,6 +132,11 @@ do {
     for u in emitter.unresolved.sorted(by: { $0.path < $1.path }) { report += "  \(u.path)  [\(u.type)]\n" }
     report += "\nDropped: \(emitter.model.dropped.count)\n"
     for d in emitter.model.dropped.sorted(by: { $0.path < $1.path }) { report += "  \(d.path)  [\(d.reason)]\n" }
+    if frameworks {
+        let result = try FrameworkGenerator.run(root: root, config: config, values: values, uikitModel: model,
+                                                only: onlyFrameworks)
+        report += "\n" + result
+    }
     try report.write(to: root.appendingPathComponent("build/stubgen-report.txt"), atomically: true, encoding: .utf8)
 
     let missing = Dictionary(grouping: emitter.unresolved, by: \.type).mapValues(\.count).sorted { $0.value > $1.value }

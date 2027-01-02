@@ -17,7 +17,7 @@ import DeveloperToolsSupport
 // commands and key commands. They're drawn by _MenuView (MenuView.swift) when a button, a bar button item, a
 // context menu interaction or an edit menu shows them.
 
-@MainActor open class UIMenu: UIMenuElement {
+@preconcurrency @MainActor open class UIMenu: UIMenuElement {
     var _identifier = UIMenu.Identifier("com.apple.menu.dynamic." + UUID().uuidString)
     var _options: UIMenu.Options = []
     var _children: [UIMenuElement] = []
@@ -25,22 +25,22 @@ import DeveloperToolsSupport
     public override init() { super.init() }
     public required init?(coder: NSCoder) { super.init(coder: coder) }
 
-    @MainActor public convenience init(title: String = "", image: UIImage? = nil, identifier: UIMenu.Identifier? = nil, options: UIMenu.Options = [], children: [UIMenuElement] = []) {
+    @preconcurrency @MainActor public convenience init(title: String = "", image: UIImage? = nil, identifier: UIMenu.Identifier? = nil, options: UIMenu.Options = [], children: [UIMenuElement] = []) {
         self.init(title: title, subtitle: nil, image: image, preferredImageVisibility: .automatic, identifier: identifier, options: options,
                   preferredElementSize: .automatic, children: children)
     }
 
-    @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, identifier: UIMenu.Identifier? = nil, options: UIMenu.Options = [], children: [UIMenuElement] = []) {
+    @preconcurrency @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, identifier: UIMenu.Identifier? = nil, options: UIMenu.Options = [], children: [UIMenuElement] = []) {
         self.init(title: title, subtitle: subtitle, image: image, preferredImageVisibility: .automatic, identifier: identifier, options: options,
                   preferredElementSize: .automatic, children: children)
     }
 
-    @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, identifier: UIMenu.Identifier? = nil, options: UIMenu.Options = [], preferredElementSize: UIMenu.ElementSize = .automatic, children: [UIMenuElement] = []) {
+    @preconcurrency @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, identifier: UIMenu.Identifier? = nil, options: UIMenu.Options = [], preferredElementSize: UIMenu.ElementSize = .automatic, children: [UIMenuElement] = []) {
         self.init(title: title, subtitle: subtitle, image: image, preferredImageVisibility: .automatic, identifier: identifier, options: options,
                   preferredElementSize: preferredElementSize, children: children)
     }
 
-    @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, preferredImageVisibility: UIMenuElement.ImageVisibility = .automatic, identifier: UIMenu.Identifier? = nil, options: UIMenu.Options = [], preferredElementSize: UIMenu.ElementSize = .automatic, children: [UIMenuElement] = []) {
+    @preconcurrency @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, preferredImageVisibility: UIMenuElement.ImageVisibility = .automatic, identifier: UIMenu.Identifier? = nil, options: UIMenu.Options = [], preferredElementSize: UIMenu.ElementSize = .automatic, children: [UIMenuElement] = []) {
         self.init()
         _title = title
         _subtitle = subtitle
@@ -83,7 +83,7 @@ import DeveloperToolsSupport
     // MARK: @generated stubs end
 }
 
-@MainActor open class UIMenuDisplayPreferences: NSObject {
+@preconcurrency @MainActor open class UIMenuDisplayPreferences: NSObject {
     /// How many lines a title may wrap to; 0 means the system's default (two).
     open var maximumNumberOfTitleLines = 0
 
@@ -96,7 +96,7 @@ import DeveloperToolsSupport
 
 /// Elements that are made when the menu shows them. The provider is called with a completion that takes the
 /// elements; the menu shows a loading row until then. Cached ones keep their elements after the first time.
-@MainActor open class UIDeferredMenuElement: UIMenuElement {
+@preconcurrency @MainActor open class UIDeferredMenuElement: UIMenuElement {
     typealias _Provider = (@escaping ([UIMenuElement]) -> Void) -> Void
     var _provider: _Provider?
     var _cachesElements = true
@@ -151,7 +151,7 @@ import DeveloperToolsSupport
 
 extension UIDeferredMenuElement {
     /// What a responder hands a focus-based deferred element (`usingFocus`) from `provider(for:)`.
-    @MainActor open class Provider: NSObject {
+    @preconcurrency @MainActor open class Provider: NSObject {
         var _provider: ((@escaping ([UIMenuElement]) -> Void) -> Void)?
 
         public override init() { super.init() }
@@ -168,7 +168,7 @@ extension UIDeferredMenuElement {
 
 /// A menu element that sends an action up the responder chain (`UIApplication.sendAction(_:to:from:for:)`),
 /// which reaches targets that adopt `SelectorPerforming` and the standard edit actions of responders.
-@MainActor open class UICommand: UIMenuElement, UIMenuLeaf {
+@preconcurrency @MainActor open class UICommand: UIMenuElement, UIMenuLeaf {
     var _action = Selector("")
     var _propertyList: Any?
     var _alternates: [UICommandAlternate] = []
@@ -177,22 +177,22 @@ extension UIDeferredMenuElement {
     public override init() { super.init() }
     public required init?(coder: NSCoder) { super.init(coder: coder) }
 
-    @MainActor public convenience init(title: String = "", image: UIImage? = nil, action: Selector, propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
+    @preconcurrency @MainActor public convenience init(title: String = "", image: UIImage? = nil, action: Selector, propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
         self.init(title: title, subtitle: nil, image: image, selectedImage: nil, preferredImageVisibility: .automatic, action: action, propertyList: propertyList,
                   alternates: alternates, discoverabilityTitle: discoverabilityTitle, attributes: attributes, state: state)
     }
 
-    @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, action: Selector, propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
+    @preconcurrency @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, action: Selector, propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
         self.init(title: title, subtitle: subtitle, image: image, selectedImage: nil, preferredImageVisibility: .automatic, action: action, propertyList: propertyList,
                   alternates: alternates, discoverabilityTitle: discoverabilityTitle, attributes: attributes, state: state)
     }
 
-    @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, selectedImage: UIImage? = nil, action: Selector, propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
+    @preconcurrency @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, selectedImage: UIImage? = nil, action: Selector, propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
         self.init(title: title, subtitle: subtitle, image: image, selectedImage: selectedImage, preferredImageVisibility: .automatic, action: action, propertyList: propertyList,
                   alternates: alternates, discoverabilityTitle: discoverabilityTitle, attributes: attributes, state: state)
     }
 
-    @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, selectedImage: UIImage? = nil, preferredImageVisibility: UIMenuElement.ImageVisibility = .automatic, action: Selector, propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
+    @preconcurrency @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, selectedImage: UIImage? = nil, preferredImageVisibility: UIMenuElement.ImageVisibility = .automatic, action: Selector, propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
         self.init()
         _setUp(title: title, subtitle: subtitle, image: image, selectedImage: selectedImage, preferredImageVisibility: preferredImageVisibility,
                action: action, propertyList: propertyList, alternates: alternates, discoverabilityTitle: discoverabilityTitle,
@@ -242,7 +242,7 @@ extension UIDeferredMenuElement {
     // MARK: @generated stubs end
 }
 
-@MainActor open class UICommandAlternate: NSObject {
+@preconcurrency @MainActor open class UICommandAlternate: NSObject {
     let _title: String
     let _action: Selector
     let _modifierFlags: UIKeyModifierFlags
@@ -283,9 +283,11 @@ extension UIDeferredMenuElement {
 /// A hardware keyboard shortcut. A responder lists its shortcuts in `keyCommands`; when one's keys are
 /// pressed, its action goes to the first responder in the chain from that responder that can perform it
 /// (see `_KeyCommandRouter`).
-@MainActor open class UIKeyCommand: UICommand {
+@preconcurrency @MainActor open class UIKeyCommand: UICommand {
     var _input: String?
     var _modifierFlags: UIKeyModifierFlags = []
+    /// Run in place of sending the action, for commands SwiftUI makes from its buttons and menu commands.
+    package var _perform: (@MainActor () -> Void)?
 
     public override init() { super.init() }
     public required init?(coder: NSCoder) { super.init(coder: coder) }
@@ -300,13 +302,13 @@ extension UIDeferredMenuElement {
                   modifierFlags: modifierFlags, propertyList: nil, alternates: [], discoverabilityTitle: discoverabilityTitle, attributes: [], state: .off)
     }
 
-    @MainActor public convenience init(title: String = "", image: UIImage? = nil, action: Selector, input: String, modifierFlags: UIKeyModifierFlags = [], propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
+    @preconcurrency @MainActor public convenience init(title: String = "", image: UIImage? = nil, action: Selector, input: String, modifierFlags: UIKeyModifierFlags = [], propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
         self.init(title: title, subtitle: nil, image: image, selectedImage: nil, preferredImageVisibility: .automatic, action: action, input: input,
                   modifierFlags: modifierFlags, propertyList: propertyList, alternates: alternates, discoverabilityTitle: discoverabilityTitle,
                   attributes: attributes, state: state)
     }
 
-    @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, selectedImage: UIImage? = nil, preferredImageVisibility: UIMenuElement.ImageVisibility = .automatic, action: Selector, input: String, modifierFlags: UIKeyModifierFlags = [], propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
+    @preconcurrency @MainActor public convenience init(title: String = "", subtitle: String? = nil, image: UIImage? = nil, selectedImage: UIImage? = nil, preferredImageVisibility: UIMenuElement.ImageVisibility = .automatic, action: Selector, input: String, modifierFlags: UIKeyModifierFlags = [], propertyList: Any? = nil, alternates: [UICommandAlternate] = [], discoverabilityTitle: String? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off) {
         self.init()
         _setUp(title: title, subtitle: subtitle, image: image, selectedImage: selectedImage, preferredImageVisibility: preferredImageVisibility,
                action: action, propertyList: propertyList, alternates: alternates, discoverabilityTitle: discoverabilityTitle,
