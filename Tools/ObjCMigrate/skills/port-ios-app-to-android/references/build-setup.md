@@ -42,7 +42,7 @@ import PackageDescription
 
 // Where AndroidKit is: a local clone, so the build can use its scripts and tools too.
 let androidKit = Context.environment["ANDROIDKIT"] ?? "../../AndroidKit"
-let android: TargetDependencyCondition = .when(platforms: [.android])
+let android: TargetDependencyCondition? = .when(platforms: [.android])
 
 /// Imported into every file of a target, as the iOS build gets them from Objective-C interop and the SDK.
 let importedModules = ["ObjectiveC"]
