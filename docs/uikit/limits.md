@@ -6,7 +6,7 @@ Where UIKit on Android behaves differently from iOS, or does less. Each item sta
 list to read them. The other frameworks list their own limits on their pages.
 
 <details>
-<summary>Limits (42 items)</summary>
+<summary>Limits (43 items)</summary>
 
 - **No Objective-C runtime.** There's no `#selector`, `@objc` or `perform(_:)`. Target-action works with
   closures (`UIAction`, `addAction(_:for:)`, `CADisplayLink(handler:)`), or with targets that adopt
@@ -26,6 +26,11 @@ list to read them. The other frameworks list their own limits on their pages.
 - **Overrides of `observeValue(forKeyPath:of:change:context:)` are strictly nonisolated.** On iOS, where it's an
   Objective-C method, a main-actor class's override may use the class's own `@MainActor` members in Swift 5 and gets
   only warnings in Swift 6. Here it's a Swift method, so that's an error: wrap the body in `MainActor.assumeIsolated`.
+- **App and scene delegates are made with `init(coder:)`.** iOS makes them with `init()` through the Objective-C
+  runtime, but a Swift class value can only call a `required` initializer, so a delegate's own `init()` doesn't run
+  by itself. A delegate that declares `init()` has to declare the required `init(coder:)` too, and
+  [ObjCMigrate](../frameworks/objectivec.md#migrating-objective-c-code) makes Android's copy of it a convenience
+  initializer that calls `init()`. Without the migration, have `init(coder:)` call `self.init()` in the same way.
 - **No storyboard or nib files.** Storyboards and nibs are compiled to Swift by [IBCodegen](interface-builder.md)
   and registered in code (see [App controllers](navigation-and-presentation.md#app-controllers)), not read from
   compiled files at run time. As on iOS, a missing storyboard, scene, segue or nib stops the app:

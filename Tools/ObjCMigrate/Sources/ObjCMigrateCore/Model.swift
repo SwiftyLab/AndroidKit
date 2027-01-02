@@ -91,6 +91,7 @@ public enum Change: String, Sendable, CaseIterable, Comparable {
     case madeInternal = "declarations made internal"
     case kvoAnnouncement = "key-value observing announcements"
     case runtimeCondition = "canImport(ObjectiveC) conditions made _runtime(_ObjC)"
+    case delegateInitializer = "app and scene delegates' init(coder:) made to call init()"
     case importAdded = "imports of ObjectiveC"
 
     public static func < (lhs: Change, rhs: Change) -> Bool {

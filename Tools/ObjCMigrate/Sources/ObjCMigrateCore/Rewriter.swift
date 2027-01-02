@@ -112,8 +112,11 @@ final class Rewriter: SyntaxRewriter {
 
     override func visit(_ node: MemberBlockItemListSyntax) -> MemberBlockItemListSyntax {
         var items: [MemberBlockItemSyntax] = []
+        let coderInit = rewritesDeclarations ? Rewriter.delegateCoderInitializer(in: node) : nil
         for item in node {
-            if selectors == .split, options.mode == .shared, platform == .shared, hasDirectSelector(Syntax(item)),
+            if let coderInit, item.decl.id == coderInit.id, let made = callingInit(item, coderInit) {
+                items.append(made)
+            } else if selectors == .split, options.mode == .shared, platform == .shared, hasDirectSelector(Syntax(item)),
                let split = splitMember(item) {
                 items.append(split)
             } else {
@@ -124,6 +127,61 @@ final class Rewriter: SyntaxRewriter {
             }
         }
         return MemberBlockItemListSyntax(items)
+    }
+
+    // MARK: App and scene delegates' initializers
+
+    /// The delegate classes UIKit makes from a class value.
+    static let delegateProtocols: Set<String> = [
+        "UIApplicationDelegate", "UISceneDelegate", "UIWindowSceneDelegate",
+        "UIKit.UIApplicationDelegate", "UIKit.UISceneDelegate", "UIKit.UIWindowSceneDelegate",
+    ]
+
+    /// iOS makes the app delegate, and a scene delegate, with `init()`, through the Objective-C runtime. A Swift
+    /// class value can only call a `required` initializer, so UIKit on Android makes them with `init(coder:)`,
+    /// which skips a delegate's own `init()`. A delegate that has one has to declare `init(coder:)` too (it's
+    /// required): this is that initializer, when it doesn't already call `self.init()`.
+    static func delegateCoderInitializer(in members: MemberBlockItemListSyntax) -> InitializerDeclSyntax? {
+        guard let owner = members.parent?.parent?.as(ClassDeclSyntax.self) else { return nil }
+        let inherited = owner.inheritanceClause?.inheritedTypes.map(\.type.trimmedDescription) ?? []
+        let isMain = Syntaxes.has(["main", "UIApplicationMain"], in: owner.attributes)
+        guard isMain || inherited.contains(where: delegateProtocols.contains) else { return nil }
+        let initializers = members.compactMap { $0.decl.as(InitializerDeclSyntax.self) }
+        let hasOwnInit = initializers.contains {
+            $0.signature.parameterClause.parameters.isEmpty && $0.optionalMark == nil
+                && !Syntaxes.hasModifier(.convenience, in: $0.modifiers)
+        }
+        guard hasOwnInit else { return nil }
+        return initializers.first { decl in
+            let parameters = decl.signature.parameterClause.parameters
+            return parameters.count == 1 && parameters.first?.firstName.text == "coder"
+                && !Syntaxes.hasModifier(.convenience, in: decl.modifiers)
+        }
+    }
+
+    /// The delegate's `init(coder:)` as a convenience initializer that calls `init()`. In shared code, iOS keeps
+    /// the original. Nil when the split can't be printed.
+    func callingInit(_ item: MemberBlockItemSyntax, _ decl: InitializerDeclSyntax) -> MemberBlockItemSyntax? {
+        let attributes = decl.attributes.isEmpty ? "" : decl.attributes.trimmedDescription + " "
+        let modifiers = decl.modifiers.map(\.trimmedDescription) + ["convenience"]
+        let header = attributes + modifiers.joined(separator: " ") + " init" + (decl.optionalMark?.text ?? "")
+            + decl.signature.trimmedDescription
+        let android = header + " { self.init() }"
+        let text: String
+        if androidOnly {
+            text = item.leadingTrivia.description + android + item.trailingTrivia.description
+        } else {
+            let ios = sibling(selectors: .keep, platform: .apple).rewrite(item)
+            guard let parsed = Syntaxes.parseMembers(android).first else { return nil }
+            text = splitText(item, ios: ios, android: Syntax(parsed), returns: false)
+        }
+        let parsed = Syntaxes.parseMembers(text)
+        guard parsed.count == 1, let first = parsed.first, !first.hasError else {
+            report(.runtimeFeature, item, "couldn't make this delegate's init(coder:) call init(); do it by hand")
+            return nil
+        }
+        state.count(.delegateInitializer)
+        return first
     }
 
     /// The text of a split: the iOS copy under `#if _runtime(_ObjC)`, the Android one under `#else`.

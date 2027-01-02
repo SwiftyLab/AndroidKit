@@ -1255,3 +1255,96 @@ struct CommandTests {
         }
     }
 }
+
+/// iOS makes app and scene delegates with `init()`; Android's UIKit can only call their `init(coder:)`.
+struct DelegateInitializerTests {
+    let source = """
+    import UIKit
+
+    @main
+    class AppDelegate: UIResponder, UIApplicationDelegate {
+        var window: UIWindow?
+        let store: Store
+
+        override init() {
+            store = Store()
+            super.init()
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+    }
+    """
+
+    @Test func anAppDelegatesOwnInitRunsOnAndroid() {
+        let result = migrate(source, mode: .android)
+        #expect(result.migrated == """
+        import UIKit
+
+        @main
+        class AppDelegate: UIResponder, UIApplicationDelegate {
+            var window: UIWindow?
+            let store: Store
+
+            override init() {
+                store = Store()
+                super.init()
+            }
+
+            required convenience init?(coder: NSCoder) { self.init() }
+        }
+        """)
+        #expect(result.changes[.delegateInitializer] == 1)
+    }
+
+    @Test func sharedCodeKeepsTheCoderInitializerForIOS() {
+        #expect(migrate(source).migrated == """
+        import UIKit
+
+        @main
+        class AppDelegate: UIResponder, UIApplicationDelegate {
+            var window: UIWindow?
+            let store: Store
+
+            override init() {
+                store = Store()
+                super.init()
+            }
+
+            #if _runtime(_ObjC)
+            required init?(coder: NSCoder) {
+                fatalError("init(coder:) has not been implemented")
+            }
+            #else
+            required convenience init?(coder: NSCoder) { self.init() }
+            #endif
+        }
+        """)
+    }
+
+    @Test func aSceneDelegateIsMadeTheSameWay() {
+        let result = migrate("""
+        final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+            override init() { super.init() }
+            required init?(coder: NSCoder) { super.init(coder: coder) }
+        }
+        """, mode: .android)
+        #expect(result.migrated.contains("required convenience init?(coder: NSCoder) { self.init() }"))
+    }
+
+    @Test func otherClassesAndDelegatesWithoutAnInitAreLeftAlone() {
+        let others = """
+        class Panel: UIView {
+            override init() { super.init(frame: .zero) }
+            required init?(coder: NSCoder) { fatalError() }
+        }
+
+        class AppDelegate: UIResponder, UIApplicationDelegate {
+            init(store: Int) { super.init() }
+            required init?(coder: NSCoder) { fatalError() }
+        }
+        """
+        #expect(migrate(others, mode: .android).migrated == others)
+    }
+}
