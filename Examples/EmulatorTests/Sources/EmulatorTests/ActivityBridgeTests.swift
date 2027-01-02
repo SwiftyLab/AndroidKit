@@ -220,7 +220,9 @@ func testActivityBridges(in view: UIView) async throws {
     accessibility.send(.contentChanged)
     accessibility.announce("Saved")
     accessibility.send(.screenChanged(title: nil))
-    for _ in 0..<200 {
+    // Android's accessibility and notification callbacks can take seconds on a loaded emulator.
+    let deadline = ContinuousClock.now + .seconds(15)
+    while ContinuousClock.now < deadline {
         if tree.stateChanges > 0 && !deliveries.isEmpty && !notifications.isEmpty && !responses.isEmpty { break }
         try await Task.sleep(for: .milliseconds(20))
     }
