@@ -41,7 +41,10 @@ private struct ApproveDelivery: AppIntent, UndoableIntent {
                                       style: UIAlertAction.Style = .default, entry: String? = nil,
                                       operation: @escaping @MainActor () async throws -> T) async throws -> T {
         let task = Task { @MainActor in try await operation() }
-        for _ in 0..<200 where root.presentedViewController == nil { await Task.yield() }
+        // Waits for the alert with a deadline: a fixed number of yields can run out on a busy machine before
+        // the operation's task presents it.
+        let clock = ContinuousClock(), deadline = clock.now + .seconds(10)
+        while root.presentedViewController == nil, clock.now < deadline { await Task.yield() }
         let alert = try #require(root.presentedViewController as? UIAlertController)
         animate()
         #expect(alert.title == title)

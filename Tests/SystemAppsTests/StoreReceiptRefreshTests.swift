@@ -45,7 +45,9 @@ extension StoreKitStoreTests {
             #expect(transaction.transactionState == .purchasing)
             queue.finishTransaction(transaction)
             #expect(queue.transactions.count == 1)
-            for _ in 0..<1000 where transaction.transactionState == .purchasing { await Task.yield() }
+            // Waits with a deadline: a fixed number of yields can run out on a busy machine.
+            let deadline = ContinuousClock.now + .seconds(10)
+            while transaction.transactionState == .purchasing, ContinuousClock.now < deadline { await Task.yield() }
             #expect(transaction.transactionState == .failed)
             #expect(transaction.error != nil)
             queue.finishTransaction(transaction)
