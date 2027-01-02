@@ -94,6 +94,8 @@ import DeveloperToolsSupport
     open var type: UIEvent.EventType { .touches }
     open var subtype: UIEvent.EventSubtype { .none }
     var _touches: [UITouch] = []
+    /// Each moved touch's earlier positions that the platform batched into this event, oldest first, then the touch.
+    var _coalesced: [ObjectIdentifier: [UITouch]] = [:]
 
     /// The event a window is delivering, while it does: the event controls send with their actions.
     static var _delivering: UIEvent?
@@ -116,8 +118,10 @@ import DeveloperToolsSupport
     open var buttonMask: UIEvent.ButtonMask { _touches.contains { $0.type == .indirectPointer } ? .primary : [] }
     /// The hardware keyboard's modifier keys held as the event happened.
     open var modifierFlags: UIKeyModifierFlags { _KeyCommandRouter.modifierFlags }
-    /// Android batches no extra samples for UIKit, so a touch's coalesced touches are just itself.
-    @discardableResult open func coalescedTouches(for touch: UITouch) -> [UITouch]? { _touches.contains(touch) ? [touch] : nil }
+    /// The positions Android batched into this move (its history), oldest first, ending with the touch itself.
+    @discardableResult open func coalescedTouches(for touch: UITouch) -> [UITouch]? {
+        _touches.contains(touch) ? _coalesced[ObjectIdentifier(touch)] ?? [touch] : nil
+    }
     @discardableResult open func predictedTouches(for touch: UITouch) -> [UITouch]? { _touches.contains(touch) ? [] : nil }
 
     open func touches(for gesture: UIGestureRecognizer) -> Set<UITouch>? {
@@ -144,6 +148,7 @@ import DeveloperToolsSupport
     func handle(_ pointers: [PlatformTouch], windows: [UIWindow], scale: CGFloat, send: (UIEvent) -> Void) {
         guard let first = pointers.first else { return }
         let time = first.timestamp
+        event._coalesced = [:]
         for p in pointers {
             let point = CGPoint(x: CGFloat(p.x) / scale, y: CGFloat(p.y) / scale)
             switch p.phase {
@@ -190,6 +195,28 @@ import DeveloperToolsSupport
                 }
                 if let window = touch.window {
                     let local = CGPoint(x: point.x - window.frame.minX, y: point.y - window.frame.minY)
+                    if p.phase == .moved, !p.history.isEmpty {
+                        var prior = touch._location
+                        var samples: [UITouch] = p.history.map { sample in
+                            let earlier = UITouch(id: p.id)
+                            earlier.phase = .moved
+                            earlier.timestamp = sample.timestamp
+                            earlier.force = CGFloat(sample.pressure)
+                            earlier.majorRadius = CGFloat(sample.majorRadius) / scale
+                            earlier.type = touch.type
+                            earlier.window = window
+                            earlier.view = touch.view
+                            earlier._tilt = touch._tilt
+                            earlier._orientation = touch._orientation
+                            earlier._startLocation = touch._startLocation
+                            earlier._previousLocation = prior
+                            prior = CGPoint(x: CGFloat(sample.x) / scale - window.frame.minX, y: CGFloat(sample.y) / scale - window.frame.minY)
+                            earlier._location = prior
+                            return earlier
+                        }
+                        samples.append(touch)
+                        event._coalesced[ObjectIdentifier(touch)] = samples
+                    }
                     touch._previousLocation = touch._location
                     touch._location = local
                 }

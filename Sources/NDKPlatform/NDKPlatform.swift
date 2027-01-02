@@ -582,6 +582,15 @@ public final class NDKPlatform: Platform {
                 touch.tilt = AMotionEvent_getAxisValue(e, Int32(AMOTION_EVENT_AXIS_TILT), i)
                 touch.orientation = AMotionEvent_getOrientation(e, i)
             }
+            // Android batches the moves of one frame into one event, the earlier ones as its history.
+            if phase == .moved {
+                touch.history = (0..<AMotionEvent_getHistorySize(e)).map { h in
+                    PlatformTouchSample(x: AMotionEvent_getHistoricalX(e, i, h), y: AMotionEvent_getHistoricalY(e, i, h),
+                                        timestamp: Double(AMotionEvent_getHistoricalEventTime(e, h)) / 1e9,
+                                        pressure: AMotionEvent_getHistoricalPressure(e, i, h),
+                                        majorRadius: AMotionEvent_getHistoricalTouchMajor(e, i, h) / 2)
+                }
+            }
             touches.append(touch)
         }
         client?.platformTouches(touches)

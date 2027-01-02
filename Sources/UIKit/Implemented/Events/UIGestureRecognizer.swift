@@ -508,6 +508,13 @@ extension UIGestureRecognizer.State {
     }
 
     open override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        // A single finger's positions batched into this move count toward the velocity, at their own times.
+        if liveTouches.count == 1, let earlier = event.coalescedTouches(for: liveTouches[0])?.dropLast(), !earlier.isEmpty {
+            for sample in earlier {
+                current = CGPoint(x: sample._location.x - origin.x + offset.x, y: sample._location.y - origin.y + offset.y)
+                addSample(sample.timestamp)
+            }
+        }
         measure(liveTouches)
         addSample(event.timestamp)
         if state == .possible {

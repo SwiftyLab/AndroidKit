@@ -30,6 +30,23 @@ public enum TouchPhase: Sendable { case began, moved, stationary, ended, cancell
 
 public enum TouchTool: Sendable { case finger, stylus, mouse }
 
+/// A pointer's position at an earlier moment of a batched move, in window pixels and seconds since boot.
+public struct PlatformTouchSample: Sendable, Equatable {
+    public var x: Float
+    public var y: Float
+    public var timestamp: Double
+    public var pressure: Float
+    public var majorRadius: Float
+
+    public init(x: Float, y: Float, timestamp: Double, pressure: Float = 1, majorRadius: Float = 0) {
+        self.x = x
+        self.y = y
+        self.timestamp = timestamp
+        self.pressure = pressure
+        self.majorRadius = majorRadius
+    }
+}
+
 /// One pointer of a touch event. Positions are in window pixels; time is seconds since boot.
 public struct PlatformTouch: Sendable {
     public var id: Int
@@ -44,6 +61,8 @@ public struct PlatformTouch: Sendable {
     /// clockwise), in radians (`AXIS_TILT`, `AXIS_ORIENTATION`); 0 for fingers and mice.
     public var tilt: Float = 0
     public var orientation: Float = 0
+    /// Earlier positions of a move, oldest first, that the platform batched into this one (Android's history).
+    public var history: [PlatformTouchSample] = []
 
     public init(id: Int, phase: TouchPhase, x: Float, y: Float, timestamp: Double, pressure: Float = 1,
                 majorRadius: Float = 0, tool: TouchTool = .finger) {
