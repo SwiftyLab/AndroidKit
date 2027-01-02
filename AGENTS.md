@@ -48,6 +48,7 @@ names, signatures and constant values.
 | `Tests/<Module>Tests` | Swift Testing suites. `Tests/ReexportTests` checks what each module re-exports. |
 | `Tools/UIKitStubGen` | The stub generator: Config.swift, the `Unavailable/*.tsv` lists, and the iOS and Android symbol graphs. |
 | `Tools/ObjCMigrate`, `Tools/IBCodegen`, `Tools/BundlePacker` | The app migration tools: Objective-C interop, storyboards and xibs to Swift, and iOS resources to `Bundle.main`. Each is a package of its own. |
+| `Tools/AppSetup`, `Scripts/setup-app.sh` | The one-command setup: it writes an app's `Android/` folder from its Xcode project, and installs the porting skill. |
 | `Tools/ObjCMigrate/skills/port-ios-app-to-android` | An agent skill for porting an app (see [docs/porting-an-app.md](docs/porting-an-app.md)). |
 | `Examples/HelloUIKit`, `Examples/FrameworksDemo` | The demo app (one demo per area, and a Frameworks screen) and a smoke test of the other frameworks. |
 | `Scripts/` | Packaging (`package-apk.sh`, `package-gradle.sh`, `collect-libs.sh`), `check-docs.py`, `check-jni.py`. |
@@ -76,6 +77,7 @@ when to run it. The common ones:
 | Gradle packaging, `Bundle.main`, BundlePacker | `make test-tools`, then `make apk PACKAGING=gradle` |
 | `Tools/ObjCMigrate`, the ObjectiveC macros, `OutletStripper` | `swift test --package-path Tools/ObjCMigrate` |
 | `Tools/IBCodegen` | `swift test --package-path Tools/IBCodegen` (also checks `make ib-fixtures` is up to date) |
+| `Tools/AppSetup`, `Scripts/setup-app.sh` | `swift test --package-path Tools/AppSetup`, and ShellCheck |
 | `Tools/UIKitStubGen` | `swift test --package-path Tools/UIKitStubGen` (macOS) |
 | Docs, README, CONTRIBUTING | `python3 Scripts/check-docs.py` |
 | Any test | `make lint-tests` |

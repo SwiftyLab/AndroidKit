@@ -20,12 +20,63 @@ It ends with a report: what was changed, what does nothing on Android, and which
 
 On this page:
 
+- [Setting up in one command](#setting-up-in-one-command)
 - [Installing the skill](#installing-the-skill)
 - [What's in it](#whats-in-it)
 
+## Setting up in one command
+
+In the app's repository, run:
+
+```sh
+bash <(curl -fsSL https://raw.githubusercontent.com/SwiftyLab/AndroidKit/main/Scripts/setup-app.sh)
+```
+
+or `<AndroidKit clone>/Scripts/setup-app.sh` from a clone. It does phases 1 to 3, and installs the skill:
+
+1. **Checks the toolchain** and offers to install what's missing: colima and Docker, a JDK, the Android SDK's
+   platform tools and NDK r30. It starts colima if Docker isn't running.
+2. **Gets AndroidKit**: the clone the script is in, or a clone in `~/.androidkit` (`ANDROIDKIT_HOME`). It builds
+   the build and Gradle containers if they're missing.
+3. **Surveys the app** with the skill's `survey.py`, into `<app>/Android/.generated/survey.txt`.
+4. **Writes `Android/`** with [Tools/AppSetup](../Tools/AppSetup), from the Xcode project. Then it reads the app target,
+   the framework targets it depends on and their build settings, and the `Info.plist`. It writes each file of
+   `references/build-setup.md`, filled in:
+   - a target per module, with the AndroidKit products its imports need;
+   - the manifest's ID, versions, URL schemes, queried schemes and permissions;
+   - `dependencies.txt`, with Google's libraries for what the code uses (Play Billing for StoreKit purchases, say);
+   - empty stand-ins for the third-party modules, in `<app>/Android/StandIns`.
+
+   `<app>/Android/setup-report.md` lists what it found, what it left out and what's left to do.
+5. **Installs the skill** for the agents you pick: Claude Code for the repository or for all projects, Codex,
+   `.agents/skills`, or another folder. A link keeps it current with the AndroidKit clone; a copy can be committed.
+6. **Builds the lowest module** once, which also builds AndroidKit. That takes 20 minutes or more.
+
+Then ask the agent to port the app. The skill starts from the report. The script asks before each install or long
+step, and running it again keeps the files that are there.
+
+<details>
+<summary>Its options</summary>
+
+| Option | What it does |
+| --- | --- |
+| `--yes` | Takes every default without asking. |
+| `--skills <list>` | Where to install the skill: `claude-project`, `claude-user`, `codex`, `agents`, a folder, or `none`, separated by commas. |
+| `--copy`, `--link` | Copies the skill, or links to the clone (the default). |
+| `--androidkit <folder>`, `--ref <ref>` | An AndroidKit clone to use, or the branch or tag to clone. |
+| `--project <path>`, `--app <target>` | The Xcode project and app target, when there's more than one. |
+| `--ca-bundle <pem>` | Root certificates for a TLS-inspecting proxy (default `$CA_BUNDLE`), kept in the git-ignored `<app>/Android/local.mk`. |
+| `--skip-toolchain`, `--no-build` | Skips the toolchain checks, or the first build. |
+| `--force` | Replaces the `Android/` files the setup wrote before. |
+
+Tools/AppSetup also runs on its own:
+`swift run --package-path <AndroidKit>/Tools/AppSetup app-setup --androidkit <AndroidKit> --repo <app repository>`.
+
+</details>
+
 ## Installing the skill
 
-Copy the skill's folder to where your agent looks for skills. For Claude Code, that's the app repository's
+The [one-command setup](#setting-up-in-one-command) installs it. By hand, copy the skill's folder to where your agent looks for skills. For Claude Code, that's the app repository's
 `.claude/skills/` folder, for that project only, or `~/.claude/skills/` for every project:
 
 ```sh

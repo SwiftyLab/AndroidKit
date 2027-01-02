@@ -43,6 +43,7 @@ The package builds for Linux and Android only, in a Docker container. Follow
 | Interface Builder codegen tests (macOS or Linux; they also check that `make ib-fixtures` is up to date) | `swift test --package-path Tools/IBCodegen` |
 | Links, paths, file names, `make` targets and products the README, this file and the docs mention, if you change any | `Scripts/check-docs.py` (on the Mac, with python3) |
 | Objective-C migration tool tests (macOS or Linux), if you change it, `OutletStripper` or the ObjectiveC macros | `swift test --package-path Tools/ObjCMigrate` |
+| App setup tests (macOS), if you change `Tools/AppSetup` or the build setup templates | `swift test --package-path Tools/AppSetup` |
 
 For pull requests targeting `main`, GitHub Actions runs the Linux tests, the Android builds, emulator checks and
 snapshots, and the stub generator and Interface Builder codegen tests. Run the others yourself when your change touches what they

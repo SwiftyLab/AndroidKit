@@ -10,6 +10,11 @@ Foundation's companions, MapKit, CoreLocation and about forty more), so ordinary
 as an Android app. A port is mostly build setup and mechanical migration, not a rewrite. This skill walks through it
 in phases. Do them in order, and finish each phase's check before starting the next.
 
+**If `Android/setup-report.md` exists,** AndroidKit's one-command setup (`Scripts/setup-app.sh`) has done phases 1 to 3:
+it surveyed the app (`Android/.generated/survey.txt`), checked the toolchain and wrote `Android/` from the templates
+in [references/build-setup.md](references/build-setup.md). Read the report, show the user its module list,
+stand-ins and the frameworks AndroidKit lacks, check `Android/` against what phase 3 asks for, and go on with phase 4.
+
 ## Ground rules
 
 - **The iOS app keeps working.** Never change what the iOS build compiles or does. Put the Android build in a folder
@@ -134,7 +139,9 @@ ibcodegen generate --output Android/Sources/<Module>/Generated/InterfaceBuilder 
 - Give every module's Swift with `--swift-sources <Module>=…`, and AndroidKit's UIKit with `--framework-sources`.
   Then it can resolve custom classes, outlets and actions the way iOS's nib loader does.
 - Call each module's `registerAll()` once at launch, before anything loads a nib or storyboard, under
-  `#if os(Android)`. The app delegate's `init` or the top of `application(_:willFinishLaunchingWithOptions:)` works.
+  `#if os(Android)`: at the top of `application(_:willFinishLaunchingWithOptions:)`. AndroidKit loads the main
+  storyboard (`UIMainStoryboardFile`, or a scene's `UISceneStoryboardFile`) just after it. A `generate.sh` the setup
+  wrote makes `AndroidInterfaceBuilder.registerAll()`, which registers every module's.
 - `ibcodegen coverage` reports how much of each document the generator understands. Read its warnings: each one is
   a place where Android may differ from iOS.
 
