@@ -551,6 +551,46 @@ extension SharedStateTests {
         #expect(!search.showsSearchResultsController)
     }
 
+    @Test func aTapOnASearchResultSelectsIt() async throws {
+        final class Results: UITableViewController, UISearchResultsUpdating {
+            var rows: [String] = []
+            var selected: [Int] = []
+            func updateSearchResults(for searchController: UISearchController) {
+                rows = (searchController.searchBar.text ?? "").isEmpty ? [] : (0..<8).map { "Result \($0)" }
+                if isViewLoaded { tableView.reloadData() }
+            }
+            override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
+            override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+                let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+                cell.textLabel?.text = rows[indexPath.row]
+                return cell
+            }
+            override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) { selected.append(indexPath.row) }
+        }
+        let w = window()
+        let home = UIViewController()
+        let results = Results(style: .plain)
+        let search = UISearchController(searchResultsController: results)
+        search.searchResultsUpdater = results
+        home.navigationItem.searchController = search
+        home.navigationItem.hidesSearchBarWhenScrolling = false
+        home.definesPresentationContext = true
+        let nav = UINavigationController(rootViewController: home)
+        w.rootViewController = nav
+        w.layoutIfNeeded()
+        _ = search.searchBar.searchTextField.becomeFirstResponder()
+        search.searchBar.searchTextField.insertText("x")
+        try await settle()
+        w.layoutIfNeeded()
+        let row = results.tableView.rectForRow(at: IndexPath(row: 2, section: 0))
+        let point = results.tableView.convert(CGPoint(x: row.midX, y: row.midY), to: w)
+        let hit = w.hitTest(point, with: nil)
+        #expect(hit?.isDescendant(of: results.tableView) == true, "hit \(String(describing: hit))")
+        ScrollTouchDriver(window: w).tap(point)
+        #expect(results.selected == [2])
+        search.isActive = false
+    }
+
     // MARK: Regressions
 
     @Test func appearanceCopyKeepsItsTypeWithoutAnAnnotation() {

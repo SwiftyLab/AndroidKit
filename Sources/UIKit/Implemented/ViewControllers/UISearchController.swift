@@ -209,6 +209,9 @@ import DeveloperToolsSupport
         let tap = UITapGestureRecognizer { [weak self] r in
             if r.state == .ended { self?._dimTapped() }
         }
+        // Only a tap on the dimmed background itself ends the search: the results are inside the overlay,
+        // and a tap on them must reach them uncancelled.
+        tap.delegate = _OverlayOnlyTouches.shared
         overlay.addGestureRecognizer(tap)
         _dimTap = tap
         view = overlay
@@ -300,4 +303,14 @@ import DeveloperToolsSupport
 
     // MARK: @generated stubs begin UISearchController
     // MARK: @generated stubs end
+}
+
+/// Lets a gesture recognizer take only the touches that land on its own view, not on its subviews.
+@MainActor private final class _OverlayOnlyTouches: NSObject, UIGestureRecognizerDelegate {
+    /// One for every search controller: it keeps no state, and a recognizer holds its delegate weakly.
+    static let shared = _OverlayOnlyTouches()
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        touch.view === gestureRecognizer.view
+    }
 }
