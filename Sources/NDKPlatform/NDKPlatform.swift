@@ -90,6 +90,7 @@ public final class NDKPlatform: Platform {
         presenter = nil
         contentRect = ARect()
         activePointers = [:]
+        pointerPositions = [:]
         // A frame callback or inset poll pending when the old activity died found no host and was dropped, so
         // its flag would stay set and block every later frame (a black screen) or poll.
         frameRequested = false
@@ -494,6 +495,15 @@ public final class NDKPlatform: Platform {
     // MARK: Input
 
     private var activePointers: [Int32: TouchPhase] = [:]
+    /// Where each pointer down was last reported.
+    private var pointerPositions: [Int32: (x: Float, y: Float)] = [:]
+
+    /// Moves of pointers already down, reported before the event that ends them.
+    private func deliverMoves(_ touches: [PlatformTouch]) {
+        guard !touches.isEmpty else { return }
+        for t in touches { pointerPositions[Int32(t.id)] = (t.x, t.y) }
+        client?.platformTouches(touches)
+    }
 
     /// Ctrl+Z goes straight to UIKit: Gboard would take back one letter at a time itself, behind the undo
     /// manager's back.
@@ -531,6 +541,22 @@ public final class NDKPlatform: Platform {
             return client.platformScroll(scroll)
         }
         let count = Int(AMotionEvent_getPointerCount(e))
+        // A busy app can get a finger's lift without the moves before it (Android drops moves that pile up). iOS always
+        // reports the finger moving there first, and recognizers need that to see a drag rather than a tap.
+        if masked == Int32(AMOTION_EVENT_ACTION_UP) || masked == Int32(AMOTION_EVENT_ACTION_POINTER_UP) {
+            let lifting = AMotionEvent_getPointerId(e, index)
+            let x = AMotionEvent_getX(e, index), y = AMotionEvent_getY(e, index)
+            if activePointers[lifting] != nil, let last = pointerPositions[lifting], abs(last.x - x) > 0.5 || abs(last.y - y) > 0.5 {
+                deliverMoves((0..<count).compactMap { i in
+                    let id = AMotionEvent_getPointerId(e, i)
+                    guard activePointers[id] != nil else { return nil }
+                    return PlatformTouch(id: Int(id), phase: .moved, x: AMotionEvent_getX(e, i), y: AMotionEvent_getY(e, i),
+                                         timestamp: time, pressure: AMotionEvent_getPressure(e, i),
+                                         majorRadius: AMotionEvent_getTouchMajor(e, i) / 2,
+                                         tool: Self.tool(AMotionEvent_getToolType(e, i)))
+                })
+            }
+        }
         var touches: [PlatformTouch] = []
         for i in 0..<count {
             let id = AMotionEvent_getPointerId(e, i)
@@ -547,12 +573,8 @@ public final class NDKPlatform: Platform {
             // A pointer the client never saw begin (e.g. it went down while paused) starts now.
             if activePointers[id] == nil, phase == .moved || phase == .stationary { phase = .began }
             if phase == .ended || phase == .cancelled { activePointers[id] = nil } else { activePointers[id] = phase }
-            let tool: TouchTool
-            switch AMotionEvent_getToolType(e, i) {
-            case Int32(AMOTION_EVENT_TOOL_TYPE_STYLUS): tool = .stylus
-            case Int32(AMOTION_EVENT_TOOL_TYPE_MOUSE): tool = .mouse
-            default: tool = .finger
-            }
+            pointerPositions[id] = activePointers[id] == nil ? nil : (AMotionEvent_getX(e, i), AMotionEvent_getY(e, i))
+            let tool = Self.tool(AMotionEvent_getToolType(e, i))
             var touch = PlatformTouch(id: Int(id), phase: phase, x: AMotionEvent_getX(e, i), y: AMotionEvent_getY(e, i),
                                       timestamp: time, pressure: AMotionEvent_getPressure(e, i),
                                       majorRadius: AMotionEvent_getTouchMajor(e, i) / 2, tool: tool)
@@ -564,6 +586,14 @@ public final class NDKPlatform: Platform {
         }
         client?.platformTouches(touches)
         return true
+    }
+
+    private static func tool(_ type: Int32) -> TouchTool {
+        switch type {
+        case Int32(AMOTION_EVENT_TOOL_TYPE_STYLUS): return .stylus
+        case Int32(AMOTION_EVENT_TOOL_TYPE_MOUSE): return .mouse
+        default: return .finger
+        }
     }
 
     private var warnedAboutCommittedText = false

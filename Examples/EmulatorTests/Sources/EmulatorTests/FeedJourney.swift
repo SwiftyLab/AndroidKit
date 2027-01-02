@@ -173,6 +173,7 @@ final class FeedPage: UIViewController, UICollectionViewDelegate {
         collection.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collection.backgroundColor = WorkshopStyle.paper
         collection.delegate = self
+        if kind == .nearby { collection.addGestureRecognizer(SlowFirstTouch()) }
         view.addSubview(collection)
         collection.register(SectionHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
                             withReuseIdentifier: "header")
@@ -406,5 +407,26 @@ private final class ChipCell: UICollectionViewCell {
     private func update() {
         contentView.backgroundColor = isSelected ? WorkshopStyle.ink : WorkshopStyle.mint
         title.textColor = isSelected ? .white : WorkshopStyle.ink
+    }
+}
+
+/// Keeps the main thread busy for a moment when the first touch lands, as a slow frame does, then steps aside: the
+/// suite's swipe on the carousel reaches the app as one batched move, as it does on a loaded device.
+private final class SlowFirstTouch: UIGestureRecognizer {
+    private var done = false
+
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if !done {
+            done = true
+            let end = ContinuousClock.now + .milliseconds(400)
+            while ContinuousClock.now < end {}
+        }
+        state = .failed
     }
 }
