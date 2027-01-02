@@ -361,18 +361,16 @@ import DeveloperToolsSupport
             }
             delegate?.scrollViewWillBeginDragging(self)
             _showIndicators()
+            // The move that began the drag may have gone well past the few points (events piled up).
+            _followFinger()
         case .changed:
             guard _isDragging else { return }
             if _isZooming { _rebaseDrag(); return }
-            let now = _panRecognizer.translation(in: self)
-            var t = CGPoint(x: now.x - _dragBaseline.x, y: now.y - _dragBaseline.y)
-            if _lock == .horizontal { t.y = 0 } else if _lock == .vertical { t.x = 0 }
-            let raw = CGPoint(x: _dragStartRaw.x - t.x, y: _dragStartRaw.y - t.y)
-            let o = _rubberBanded(raw)
-            if o != contentOffset { contentOffset = o }
-            _pullStretch(raw)
+            _followFinger()
         case .ended:
             guard _isDragging else { return }
+            // Where the finger lifted, if the last move wasn't seen as a change (the drag began on it).
+            if !_isZooming { _followFinger() }
             let v = _panRecognizer.velocity(in: self)
             _endDrag(velocity: CGPoint(x: -v.x, y: -v.y))
         case .cancelled:
@@ -502,6 +500,17 @@ import DeveloperToolsSupport
     }
 
     /// `1000 · ln(rate)`: the deceleration's exponent per second.
+    /// Moves the content with the finger: the pan's translation less what it took to begin the drag.
+    private func _followFinger() {
+        let now = _panRecognizer.translation(in: self)
+        var t = CGPoint(x: now.x - _dragBaseline.x, y: now.y - _dragBaseline.y)
+        if _lock == .horizontal { t.y = 0 } else if _lock == .vertical { t.x = 0 }
+        let raw = CGPoint(x: _dragStartRaw.x - t.x, y: _dragStartRaw.y - t.y)
+        let o = _rubberBanded(raw)
+        if o != contentOffset { contentOffset = o }
+        _pullStretch(raw)
+    }
+
     private var _decelerationExponent: CGFloat {
         let r = min(max(decelerationRate.rawValue, 0.5), 0.99999)
         return 1000 * log(r)
