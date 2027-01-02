@@ -7,7 +7,9 @@ Android has no Objective-C runtime to decode `.xib` and `.storyboard` files with
 that runs on the Mac or in the container. For each document, it writes a Swift file that builds the objects in
 code. The file sets their attributes, adds their constraints, gestures, cell prototypes and bar items, connects
 outlets and actions, and registers the document. A registry file, `InterfaceBuilderFiles.registerAll()` (rename
-it with `--namespace`), registers them all. The app calls it once at launch, before anything loads a nib:
+it with `--namespace`), registers them all. The app calls it once at launch, before anything loads a nib: at the top of
+`application(_:willFinishLaunchingWithOptions:)`. The main storyboard (`UIMainStoryboardFile`, or a scene
+configuration's `UISceneStoryboardFile`) loads just after that, as the delegate's or scene delegate's window:
 
 <details>
 <summary>More about Interface Builder files</summary>

@@ -30,7 +30,9 @@ list to read them. The other frameworks list their own limits on their pages.
   and registered in code (see [App controllers](navigation-and-presentation.md#app-controllers)), not read from
   compiled files at run time. As on iOS, a missing storyboard, scene, segue or nib stops the app:
   `UINib.instantiate(withOwner:options:)` and `Bundle.loadNibNamed(_:owner:options:)` with a name that isn't
-  registered included.
+  registered included. The main storyboard (`UIMainStoryboardFile`) loads just after
+  `application(_:willFinishLaunchingWithOptions:)`, not before it as on iOS, so the app can register its compiled
+  storyboards there.
 - **Accessibility gaps.** `accessibilityLanguage` isn't passed on, there's no `RangeInfo` (sliders read a
   percentage), a grid's column count comes from its visible cells, rotors are only custom actions, there's no text
   navigation by character or word, `accessibilityTextualContext`, `accessibilityContainerType` or

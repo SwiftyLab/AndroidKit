@@ -561,7 +561,7 @@ open class UIMutableApplicationShortcutItem: UIApplicationShortcutItem {
         super.init()
     }
 
-    /// Kept, but not loaded: scenes get their interface from the scene delegate.
+    /// The storyboard whose initial view controller becomes the scene delegate's window at connection.
     open var storyboard: UIStoryboard?
 
     // MARK: @generated stubs begin UISceneConfiguration

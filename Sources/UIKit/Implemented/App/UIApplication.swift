@@ -260,9 +260,16 @@ extension UIApplication {
         if let delegate {
             let launchOptions = options.isEmpty ? nil : options
             let willFinish = _OptionalRequirement.probe { delegate.application(app, willFinishLaunchingWithOptions: launchOptions) }
+            // The main storyboard's initial view controller, in a window that becomes the delegate's. iOS loads it
+            // before willFinishLaunching; here it comes after, so the app can register its compiled storyboards there.
+            let storyboardWindow = loadMainStoryboard(into: delegate)
             var didFinish: Bool?
             if willFinish != false { didFinish = _OptionalRequirement.probe { delegate.application(app, didFinishLaunchingWithOptions: launchOptions) } }
             if willFinish == false || didFinish == false { shortcutHandled = true; launchRefused = true }
+            // As on iOS, it's shown once launching is done, unless the app already has, or replaced it.
+            if let storyboardWindow, delegate.window === storyboardWindow, !storyboardWindow.isKeyWindow {
+                storyboardWindow.makeKeyAndVisible()
+            }
         }
         NotificationCenter.default.post(name: UIApplication.didFinishLaunchingNotification, object: app,
                                         userInfo: options.isEmpty ? nil : Dictionary(uniqueKeysWithValues: options.map { ($0.key.rawValue, $0.value) }))
@@ -284,6 +291,20 @@ extension UIApplication {
         launched = true
         platform.start(client: self)
         platform.requestFrame()
+    }
+
+    /// The window of `UIMainStoryboardFile`'s initial view controller, set as the delegate's `window`, for an app
+    /// without scenes.
+    private func loadMainStoryboard(into delegate: any UIApplicationDelegate) -> UIWindow? {
+        guard let name = _InfoPlist.mainStoryboardName else { return nil }
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = UIStoryboard(name: name, bundle: nil).instantiateInitialViewController()
+        delegate.window = window
+        if delegate.window !== window {
+            platform.log(.warning, "UIKit: the app delegate must have a window property to use the main storyboard file '\(name)'")
+            return nil
+        }
+        return window
     }
 
     /// Makes the window scene when the app uses scenes: its delegate answers `configurationForConnecting`,
@@ -313,7 +334,21 @@ extension UIApplication {
         }
         scene.delegate = made
         app._scenes.append(scene)
+        // The configuration's storyboard, or the manifest's UISceneStoryboardFile: its initial view controller, in
+        // the scene delegate's window, before it's told of the connection.
+        let storyboard = finalConfig.storyboard
+            ?? _InfoPlist.sceneStoryboardName(configuration: config?.name).map { UIStoryboard(name: $0, bundle: nil) }
+        var storyboardWindow: UIWindow?
+        if let storyboard, let windowDelegate = made as? UIWindowSceneDelegate {
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = storyboard.instantiateInitialViewController()
+            windowDelegate.window = window
+            storyboardWindow = windowDelegate.window === window ? window : nil
+        }
         made.scene(scene, willConnectTo: realSession, options: options)
+        if let storyboardWindow, (made as? UIWindowSceneDelegate)?.window === storyboardWindow, !storyboardWindow.isKeyWindow {
+            storyboardWindow.makeKeyAndVisible()
+        }
         NotificationCenter.default.post(name: UIScene.willConnectNotification, object: scene)
         if let activity = realSession.stateRestorationActivity, let windowDelegate = made as? UIWindowSceneDelegate {
             _ = _OptionalRequirement.probe { windowDelegate.scene(scene, restoreInteractionStateWith: activity) }
@@ -621,12 +656,26 @@ enum _InfoPlist {
         return result
     }
 
-    static func sceneDelegateClassName(configuration name: String?) -> String? {
+    /// The manifest's application scene configuration named `name`, else its first.
+    static func sceneConfiguration(_ name: String?) -> [String: Any]? {
         guard let manifest = dictionary?["UIApplicationSceneManifest"] as? [String: Any],
               let configs = manifest["UISceneConfigurations"] as? [String: Any],
               let app = configs["UIWindowSceneSessionRoleApplication"] as? [[String: Any]] else { return nil }
-        let match = app.first { name == nil || ($0["UISceneConfigurationName"] as? String) == name } ?? app.first
-        return match?["UISceneDelegateClassName"] as? String
+        return app.first { name == nil || ($0["UISceneConfigurationName"] as? String) == name } ?? app.first
+    }
+
+    static func sceneDelegateClassName(configuration name: String?) -> String? {
+        sceneConfiguration(name)?["UISceneDelegateClassName"] as? String
+    }
+
+    static func sceneStoryboardName(configuration name: String?) -> String? {
+        (sceneConfiguration(name)?["UISceneStoryboardFile"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// `UIMainStoryboardFile`, which iOS loads at launch when the app doesn't use scenes.
+    static var mainStoryboardName: String? {
+        guard dictionary?["UIApplicationSceneManifest"] == nil else { return nil }
+        return (dictionary?["UIMainStoryboardFile"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
