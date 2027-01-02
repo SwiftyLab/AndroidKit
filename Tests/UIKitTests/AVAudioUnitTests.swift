@@ -241,11 +241,21 @@ private func render(_ input: [Float], through unit: AVAudioNode, frames: Int) th
             ticks.update { $0 += 1 }
         }
         defer { synchronizer.removeTimeObserver(observer) }
+        let clock = ContinuousClock()
+        let started = clock.now
         synchronizer.setRate(1, time: .zero)
         #expect(synchronizer.rate == 1)
-        try await Task.sleep(for: .milliseconds(300))
+        // Waits for the time to pass 0.15 s and for two ticks, rather than sleeping a fixed time that a busy
+        // machine can overrun.
+        let deadline = started + .seconds(10)
+        while synchronizer.currentTime().seconds < 0.15 || ticks.value < 2, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         let now = synchronizer.currentTime().seconds
-        #expect(now > 0.15 && now < 1)
+        let elapsed = (clock.now - started) / .seconds(1)
+        #expect(now >= 0.15)
+        // At rate 1 the time follows the clock: it can't have moved further than the time since it started.
+        #expect(now <= elapsed + 0.001)
         #expect(ticks.value >= 2)
         synchronizer.rate = 0
         let paused = synchronizer.currentTime()
