@@ -1,4 +1,6 @@
 *.xcodeproj
+# The made-up app Tools/AppSetup's tests read.
+!/Tools/AppSetup/Fixtures/*/*.xcodeproj/
 *.xcworkspace
 Derived/
 .build/
