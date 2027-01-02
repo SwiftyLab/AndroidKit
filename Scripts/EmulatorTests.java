@@ -362,6 +362,8 @@ class EmulatorTests {
         tap(100, 486, "filters-craft");
         snapshot("filters-craft");
         swipe(180, 500, 180, 300, 400, null);
+        // Let the list come to rest: a tap while it still moves stops it part way, with its indicator showing.
+        stableFrame();
         tap(100, 502, "filters-expanded");
         snapshot("filters-expanded");
         tap(290, 208, "filters-cleared");
