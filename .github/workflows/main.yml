@@ -26,7 +26,7 @@ jobs:
       ANDROIDKIT_OPTIMIZE_DEBUG: 1
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Run tests
         run: swift test --build-system native
 
@@ -38,7 +38,7 @@ jobs:
       NDK_VERSION: r30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Download the Android NDK
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/ndk.zip" "https://dl.google.com/android/repository/android-ndk-$NDK_VERSION-linux.zip"
@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # lint-tests.py compares the tests with the base of the change.
           fetch-depth: 0
@@ -100,7 +100,7 @@ jobs:
     env:
       ANDROID_ARCH: x86_64
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Put the Android SDK's tools on PATH
         run: |
           # The runner image has the SDK (ANDROID_HOME) but no longer puts its command-line tools on PATH.
@@ -141,7 +141,7 @@ jobs:
       ANDROID_ARCH: x86_64
       IMAGE: system-images;android-36;google_apis;x86_64
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           name: emulator-${{ matrix.suite }}
@@ -219,7 +219,7 @@ jobs:
     env:
       ANDROID_ARCH: x86_64
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           name: emulator-api
@@ -291,7 +291,7 @@ jobs:
     timeout-minutes: 120
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Compare the public API with the base branch
@@ -317,7 +317,7 @@ jobs:
     env:
       ANDROID_ARCH: x86_64
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Put the Android SDK's tools on PATH
         run: |
           sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
@@ -342,7 +342,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           name: release-smoke
@@ -370,7 +370,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Check the Swift sources' JNI lookups against the Java
         run: python3 Scripts/check-jni.py
       - name: Compile the Play library bridges and check the Swift calls to them
@@ -382,7 +382,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Run tests
         run: swift test --package-path Tools/UIKitStubGen
 
@@ -392,7 +392,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Run tests
         run: swift test --package-path Tools/IBCodegen
 
@@ -402,7 +402,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Run tests
         run: swift test --package-path Tools/ObjCMigrate
 
@@ -412,6 +412,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Run tests
         run: swift test --package-path Tools/AppSetup
