@@ -191,6 +191,8 @@ private final class StudioDirectory: UITableViewController, UISearchControllerDe
         let query = searchController.searchBar.text?.lowercased() ?? ""
         studios = query.isEmpty ? catalog : catalog.filter { $0.0.lowercased().contains(query) }
         tableView.reloadData()
+        // The keyboard's first letter, which the suite deletes once it's in the field.
+        if query == "z" { report("screen search-typed") }
         if query == "ochre" {
             do {
                 try check("UISearchController", searchController.isActive && searchController.searchBar.showsCancelButton

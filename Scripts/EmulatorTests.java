@@ -317,7 +317,10 @@ class EmulatorTests {
     void testControllerStacks() throws Exception {
         snapshot("studios");
         tap(160, 98, "searching");
-        command("shell", "input", "keyevent", "KEYCODE_Z", "KEYCODE_DEL");
+        // A key event, then a delete once it's typed: sent together, the delete can come first.
+        command("shell", "input", "keyevent", "KEYCODE_Z");
+        awaitScreen("search-typed");
+        command("shell", "input", "keyevent", "KEYCODE_DEL");
         command("shell", "input", "text", "ochre");
         awaitScreen("filtered");
         tap(325, 50, "search-dismissed");
