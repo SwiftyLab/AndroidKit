@@ -641,17 +641,21 @@ extension UIApplication {
     }
 }
 
-/// The app's `assets/Info.plist`, read once: iOS apps keep their scene manifest there.
+/// The app's Info.plist, read once: iOS apps keep their scene manifest and main storyboard there. It's the APK's
+/// `assets/Info.plist`, else the main bundle's (where Gradle packaging's BundlePacker puts it).
 enum _InfoPlist {
     nonisolated(unsafe) static var cached: [String: Any]?? = nil
+    /// The bundle to read when the APK has no `assets/Info.plist`, when it isn't `Bundle.main`: for tests.
+    nonisolated(unsafe) static var bundle: Bundle?
 
     static var dictionary: [String: Any]? {
         if let cached { return cached }
-        var result: [String: Any]?
-        if let bytes = Platforms.current?.asset(named: "Info.plist"),
-           let plist = try? PropertyListSerialization.propertyList(from: Data(bytes), options: [], format: nil) {
-            result = plist as? [String: Any]
+        var data = Platforms.current?.asset(named: "Info.plist").map { Data($0) }
+        if data == nil {
+            let path = ((bundle ?? .main).bundlePath as NSString).appendingPathComponent("Info.plist")
+            data = FileManager.default.contents(atPath: path)
         }
+        let result = data.flatMap { try? PropertyListSerialization.propertyList(from: $0, options: [], format: nil) } as? [String: Any]
         cached = .some(result)
         return result
     }

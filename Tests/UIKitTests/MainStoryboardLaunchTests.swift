@@ -116,6 +116,24 @@ extension SharedStateTests {
             }
         }
 
+        @Test func theMainBundlesInfoPlistNamesTheStoryboardWhenTheAPKHasNoneOfItsOwn() throws {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let plist = try PropertyListSerialization.data(fromPropertyList: ["UIMainStoryboardFile": "Main"], format: .xml, options: 0)
+            try plist.write(to: folder.appendingPathComponent("Info.plist"))
+            let bundle = try #require(Bundle(path: folder.path))
+            let previousBundle = _InfoPlist.bundle
+            defer {
+                _InfoPlist.bundle = previousBundle
+                try? FileManager.default.removeItem(at: folder)
+            }
+            _InfoPlist.bundle = bundle
+            try launch(StoryboardApp.self, info: [:]) {
+                _InfoPlist.cached = nil
+                #expect(_InfoPlist.mainStoryboardName == "Main")
+            }
+        }
+
         @Test func aScenesStoryboardFillsItsDelegatesWindowBeforeConnecting() throws {
             let scenes: [String: Any] = ["UIApplicationSceneManifest": ["UISceneConfigurations": ["UIWindowSceneSessionRoleApplication": [
                 ["UISceneConfigurationName": "Default Configuration", "UISceneDelegateClassName": "UIKitTests.StoryboardScene",
