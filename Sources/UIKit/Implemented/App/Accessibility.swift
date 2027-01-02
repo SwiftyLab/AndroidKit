@@ -412,11 +412,16 @@ extension UICollectionReusableView {
     /// the notifications posted since. UIKit calls it after each committed frame.
     func update() {
         guard let service else { return }
-        if service.treeClient !== self {
+        if service.treeClient == nil {
             // A new service (e.g. after Android recreated the activity) has no tree and nothing focused yet.
             service.treeClient = self
             published = false
             dropFocus()
+        } else if service.treeClient !== self {
+            // Something else drives this service's tree: leave it, and publish again once it's handed back.
+            published = false
+            pending = []
+            return
         }
         guard service.exposesElements else {
             published = false
