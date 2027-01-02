@@ -3,8 +3,8 @@ import UIKit
 import UIKitPlatform
 
 /// AgeRangeService on Google Play's Age Signals API, through AndroidKit's AgeSignals bridge, the default
-/// `AgeRangeService.provider`. It answers when the app's Gradle dependencies have `com.google.android.play:age-signals`,
-/// and throws `AgeRangeService.Error.notAvailable` otherwise.
+/// `AgeRangeService.provider`. It answers when the app's Gradle dependencies have `com.google.android.play:age-signals`.
+/// Otherwise requests throw `AgeRangeService.Error.notAvailable`, and no age features apply.
 ///
 /// - `requestAgeRange` asks the user, over the activity, to share their age signals. When they do, Play's age range
 ///   is reported against the app's age gates, as iOS reports it: the lower bound is the highest gate at or under
@@ -64,8 +64,10 @@ public final class PlayAgeSignalsProvider: AgeRangeProvider, @unchecked Sendable
         return AgeRangeService.AgeRange(lowerBound: lowerBound, upperBound: upperBound)
     }
 
+    /// Play's applicable age features, none without the library.
     private func features() async throws -> [Int] {
-        try await ask("features")["features"]?.array?.compactMap(\.int) ?? []
+        guard let service = libraries(), service.isAvailable("AgeSignals") else { return [] }
+        return try await ask("features")["features"]?.array?.compactMap(\.int) ?? []
     }
 
     private func ask(_ operation: String) async throws -> [String: PlayJSON] {

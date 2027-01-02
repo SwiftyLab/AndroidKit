@@ -66,9 +66,14 @@ import UIKitPlatform
     @Test func withoutTheAgeSignalsLibraryAgeRangesArentAvailable() async {
         for play in [FakePlayLibraries(available: []), nil] {
             await #expect(throws: AgeRangeService.Error.notAvailable) { try await request(play) }
-            await #expect(throws: AgeRangeService.Error.notAvailable) {
-                _ = try await PlayAgeSignalsProvider(libraries: { play }).isEligibleForAgeFeatures
-            }
+        }
+    }
+
+    @Test func withoutTheAgeSignalsLibraryNoAgeFeaturesApply() async throws {
+        for play in [FakePlayLibraries(available: []), nil] {
+            let provider = PlayAgeSignalsProvider(libraries: { play })
+            #expect(try await !provider.isEligibleForAgeFeatures)
+            #expect(try await provider.requiredRegulatoryFeatures.isEmpty)
         }
     }
 
