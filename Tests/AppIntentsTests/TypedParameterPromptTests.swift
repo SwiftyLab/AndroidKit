@@ -28,7 +28,9 @@ extension InteractiveIntentJourneyTests {
                                           choice: String = "OK", request: @escaping @MainActor () async throws -> T)
             async throws -> T {
             let pending = Task { @MainActor in try await request() }
-            for _ in 0..<200 where presenter.presentedViewController == nil { await Task.yield() }
+            // Waits with a deadline: a fixed number of yields can run out on a busy machine.
+            let deadline = ContinuousClock.now + .seconds(10)
+            while presenter.presentedViewController == nil, ContinuousClock.now < deadline { await Task.yield() }
             let alert = try #require(presenter.presentedViewController as? UIAlertController)
             finishTransition()
             #expect(alert.title == title)

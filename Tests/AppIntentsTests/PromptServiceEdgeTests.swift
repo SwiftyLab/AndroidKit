@@ -49,7 +49,9 @@ extension InteractiveIntentJourneyTests {
             #expect(_IntentPrompt.presenter() === root)
             for input in ["", "two", "3"] {
                 let pending = Task { @MainActor in try await IntentParameter<Int>(title: "Chairs").requestValue() }
-                for _ in 0..<200 where root.presentedViewController == nil { await Task.yield() }
+                // Waits with a deadline: a fixed number of yields can run out on a busy machine.
+                let deadline = ContinuousClock.now + .seconds(10)
+                while root.presentedViewController == nil, ContinuousClock.now < deadline { await Task.yield() }
                 let alert = try #require(root.presentedViewController as? UIAlertController)
                 finishTransition()
                 let field = try #require(alert.textFields?.first)

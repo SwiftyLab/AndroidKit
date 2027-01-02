@@ -191,7 +191,8 @@ final class _TextTokenizer: NSObject, UITextInputTokenizer {
         textReplacements &+= 1
         inputDelegate?.textWillChange(nil)
         isMutating = true
-        storage.setAttributedString(text)
+        // Copied first: other threads may be reading the app's string.
+        storage.setAttributedString(text === storage ? text : text._ownImmutableCopy())
         isMutating = false
         forgetEdits()
         markedRange = nil

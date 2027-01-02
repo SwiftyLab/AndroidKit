@@ -455,6 +455,41 @@ extension SharedStateTests {
         w.isHidden = true
     }
 
+    @Test func aFrameLeavesATreeAnotherClientOwns() {
+        final class OtherReader: AccessibilityTreeClient {
+            var stateChanges = 0
+            func accessibilityPerform(_ action: AccessibilityAction, on id: Int32) {}
+            func accessibilityFocusDidChange(to id: Int32?, from old: Int32?) {}
+            func accessibilityStateDidChange() { stateChanges += 1 }
+        }
+        let service = TreeService()
+        let platform = HeadlessPlatform()
+        platform.accessibility = service
+        Platforms.current = platform
+        let savedApp = UIApplication._shared
+        UIApplication._shared = UIApplication()
+        defer { UIApplication._shared = savedApp }
+        let w = window()
+        w.addSubview(label("Title", CGRect(x: 0, y: 100, width: 100, height: 30)))
+        builder.update()
+        #expect(service.trees.count == 1)
+
+        let other = OtherReader()
+        service.treeClient = other
+        builder.update()
+        #expect(service.treeClient === other)
+        #expect(service.trees.count == 1)
+        service.treeClient?.accessibilityStateDidChange()
+        #expect(other.stateChanges == 1)
+
+        // Handed back, UIKit publishes its tree again even though it didn't change.
+        service.treeClient = builder
+        builder.update()
+        #expect(service.trees.count == 2)
+        #expect(labels(service.trees[1]) == ["Title"])
+        w.isHidden = true
+    }
+
     @Test func treeHitTestingFindsTheSmallestElement() {
         let w = window()
         let card = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))

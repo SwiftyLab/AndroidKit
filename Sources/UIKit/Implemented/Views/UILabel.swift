@@ -58,6 +58,9 @@ import DeveloperToolsSupport
             return NSAttributedString(string: _text, attributes: _defaultAttributes)
         }
         set {
+            // A copy, as on iOS: changing a mutable string afterwards doesn't change the label, and other
+            // threads may be reading the one it was given.
+            let newValue = newValue?._ownImmutableCopy()
             _attributedText = newValue
             _text = newValue?.string
             // As on iOS, the label's font and text color become those at the start of the text.

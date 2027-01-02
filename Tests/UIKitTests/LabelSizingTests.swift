@@ -98,6 +98,19 @@ extension SharedStateTests {
 @MainActor @Suite(.serialized) struct LabelSizingTests {
     // MARK: textRect(forBounds:limitedToNumberOfLines:)
 
+    /// `attributedText` is a copying property on iOS: changing the string afterwards leaves the label as it was.
+    @Test func aLabelKeepsACopyOfItsAttributedText() {
+        let label = UILabel()
+        let text = NSMutableAttributedString(string: "Draft", attributes: [.font: UIFont.systemFont(ofSize: 14)])
+        label.attributedText = text
+        let size = label.intrinsicContentSize
+        text.append(NSAttributedString(string: " and a much longer ending"))
+        text.addAttribute(.foregroundColor, value: UIColor.red, range: NSRange(location: 0, length: 5))
+        #expect(label.text == "Draft" && label.attributedText?.string == "Draft")
+        #expect(label.attributedText?.attribute(.foregroundColor, at: 0, effectiveRange: nil) == nil)
+        #expect(label.intrinsicContentSize == size)
+    }
+
     /// As on iOS, attributed text gives the label the font and color at its start, which code that builds the
     /// next attributed text from `label.font` relies on.
     @Test func attributedTextSetsTheLabelsFontAndColor() {

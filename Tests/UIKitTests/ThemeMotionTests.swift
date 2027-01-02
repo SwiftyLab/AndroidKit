@@ -294,8 +294,14 @@ extension SharedStateTests {
             let (nav, root, next) = navigation(in: window, rtl: rtl), side: CGFloat = rtl ? -1 : 1
             var start = CACurrentMediaTime()
             nav.pushViewController(next, animated: true)
-            let first = try #require(next.view.layer.presentation())
-            #expect(first.opacity < 0.01 && abs(first.affineTransform().tx - 96 * side) < 2)
+            // The push starts clear and shifted. Read where its animations start: the presentation now
+            // depends on how long a busy runner took since the push.
+            let layer = next.view.layer
+            let moves = (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CABasicAnimation }
+            let fade = try #require(moves.first { $0.keyPath == "opacity" })
+            let shifts = moves.filter { $0.keyPath == "transform" }
+            #expect(fade.fromValue as? Float ?? 1 < 0.01 && !shifts.isEmpty)
+            #expect(abs(shifts.reduce(0) { $0 + (($1.fromValue as? CATransform3D)?.m41 ?? 0) } - 96 * side) < 2)
             #expect(root.view.transform.tx == -96 * side && next.view.transform == .identity)
             frame(at: start + 0.2)
             #expect(next.view.layer.presentation()?.opacity == 1 && nav._transitioning)
